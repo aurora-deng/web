@@ -5,6 +5,7 @@
 #include "backend/application/observability/logging/BusinessLog.h"
 #include "backend/application/modules/shared/transport/BusinessHttpObservation/BusinessHttpObservation.h"
 #include "backend/application/modules/shared/transport/FlatJson/FlatJson.h"
+#include "backend/application/modules/chat/domain/ConversationParticipant/ConversationParticipant.h"
 #include "backend/application/modules/chat/transport/MessageJson/MessageJson.h"
 #include "backend/server/http/RequestContext/RequestContext.h"
 #include <charconv>

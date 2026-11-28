@@ -650,6 +650,13 @@ add_custom_command(
 # ==============================================================================
 if(BUILD_TESTING)
     if(WEBSERVER_ENABLE_PHASE11)
+        # Include the shared HTTP codec first, without accidental umbrella dependencies.
+        add_executable(phase11_business_http_codec_tests
+            tests/phase11/unit/business_http_codec.cpp)
+        target_link_libraries(phase11_business_http_codec_tests PRIVATE
+            webserver_application_support)
+        add_test(NAME phase11_business_http_codec_tests
+            COMMAND phase11_business_http_codec_tests)
         add_executable(phase11_core_tests tests/phase11/unit/core.cpp)
         target_link_libraries(phase11_core_tests PRIVATE webserver_phase11)
         add_test(NAME phase11_core_tests COMMAND phase11_core_tests)
