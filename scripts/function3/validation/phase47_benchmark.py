@@ -13,7 +13,7 @@ import shutil
 import time
 import datetime
 from measurement_noise import digest, analyse, acceptance_result
-from postgres_settings import capture_settings, record_round_settings, verify_test_cluster, psql_environment, capture_activity, activity_delta, benchmark_environment
+from postgres_settings import capture_settings, record_round_settings, verify_test_cluster, psql_environment, capture_activity, activity_delta, benchmark_environment, benchmark_credentials
 from postgres_tuning_gate import evaluate as evaluate_postgres_tuning, validate_tuning_context
 
 SOURCE=Path('/home/pikachu/function3-src');BASE=SOURCE
@@ -32,7 +32,16 @@ parser.add_argument('--calibration-report', type=Path, help='Completed quiet A/A
 parser.add_argument('--baseline-commit-delay-us', type=int, default=0)
 parser.add_argument('--current-commit-delay-us', type=int, default=1000)
 parser.add_argument('--commit-siblings', type=int, default=5)
+parser.add_argument('--credential-directory', type=Path, help='Explicit private test-only directory containing localhost.crt, localhost.key and token.key; no secret bytes enter reports')
 a=parser.parse_args()
+credentials = {'WEB_TLS_CERT': '/home/pikachu/phase11-data/function3/runtime/localhost.crt',
+               'WEB_TLS_KEY': '/home/pikachu/phase11-data/function3/runtime/localhost.key',
+               'WEB_PHASE11_TOKEN_KEY_FILE': str(ROOT/'current.token.key')}
+if a.credential_directory is not None:
+    try:
+        credentials = benchmark_credentials(a.credential_directory)
+    except (OSError, ValueError):
+        parser.error('Invalid or unsafe explicit test credential directory; no database work was performed')
 if a.label and not re.fullmatch(r'[a-z0-9-]{1,40}',a.label):parser.error('label must be a short lowercase directory name')
 if a.synchronous_commit=='off' and not a.diagnostic:parser.error('Asynchronous commit is a non-durable diagnostic control only, never an acceptance configuration')
 if a.rounds<1 or a.operations<10:parser.error('positive rounds and >=10 operations required')
@@ -114,9 +123,9 @@ for round_number in range(1,rounds+1):
         env.update({'WEB_SERVER_PORT':'18094','WEB_SERVER_REACTORS':'2','WEB_HTTP_WORKERS':'4','WEB_WS_WORKERS':'4','WEB_GRPC_ADDRESS':'127.0.0.1:50064',
                     'WEB_PHASE11_DATABASE':f'host=/home/pikachu/phase11-data/function3/pg/run port=55434 user=function3_test_admin dbname={db}',
                     'WEB_PHASE11_DB_WORKERS':'4','WEB_PHASE11_DB_POOL':'4','WEB_FUNCTION3_ENABLE':'1',
-                    'WEB_PHASE11_TOKEN_KEY_FILE':str(ROOT/'current.token.key'),
                     'WEB_PHASE11_FILE_ROOT':str(OUT/(variant+'-files')),'WEB_FUNCTION3_MEDIA_ROOT':str(OUT/(variant+'-media')),
-                    'WEB_TLS_CERT':'/home/pikachu/phase11-data/function3/runtime/localhost.crt','WEB_TLS_KEY':'/home/pikachu/phase11-data/function3/runtime/localhost.key','WEB_TLS_PORT':'18444'})
+                    'WEB_TLS_PORT':'18444'})
+        env.update(credentials)
         # Session-only, equal on both sides. Never ALTER SYSTEM or disable durability.
         options = "-c track_wal_io_timing=on -c track_io_timing=on -c synchronous_commit="+a.synchronous_commit
         if a.postgres_tuning:

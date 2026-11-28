@@ -296,3 +296,13 @@ r2 / r3 暴露并最终定位历史反转缺陷，r4 四组 CTest 三轮全过�
 - r44 前后选定 TLS 集群所有 overflow 指标均为 0，连接失败为 0；历史 `upstream_cx_destroy_remote_with_active_rq=1` 未增长。该窗口没有证据支持扩大熔断阈值，故保持不变；它不能解释或抹去早先页面的连接提前终止事件。
 - 同时仍在编译依赖，所有本轮网关耗时仅作诊断，不作为优化收益或容量结论。没有访问真实用户数据、业务日志或登录凭据，也没有更改配置 / 重启服务。
 - 证据：`optimization-gateway-protocol-r38.json`、`optimization-gateway-admin-diagnostic-r43.json`、`optimization-gateway-counters-reuse-r44.json`。最新 r39 source CI 仍为 48 项登记、47 通过、Windows Observer HTTP 未请求，并覆盖 CMake 辅助文件进入源码指纹的新增回归。
+
+## 2026-11-28 构建兼容性与测试凭据隔离
+
+- TLS 构建检查已扩展为真正的 C++ 编译、链接探测，不运行探测程序、不建立网络连接。除拒绝导出 BoringSSL 目标外，也拒绝实际头文件污染和未解析符号；强制生成可执行文件，不能被外层 STATIC_LIBRARY 探测模式绕过。7 项专项测试、r125 的 57 项源码与 Observer HTTP 检查全部通过，提交 `4e56d44` 已推送至 Function3.7。
+- Linux 实测定位到“系统 OpenSSL 库 + 用户依赖前缀中的 BoringSSL 头文件”不一致。修复仅在隔离目录内复制公开系统头文件并校正编译顺序，不改系统安装、依赖源码或 backend/server。r117 配置成功，但构建触及 20 分钟上限，已停止自己拥有的进程组并保留证据；r128 从已有对象增量续建。尚不据此宣称主服务、Worker 链接或启动通过。
+- r127 只读核验了两套有专用标记、Socket-only 的 PostgreSQL 测试库身份和有效参数。fsync、synchronous_commit、full_page_writes 均开启；未读取用户行、未改参数、未写库。这是测试环境前置核验，不是调参收益结论。r126 因 Windows 工作树 CRLF 与已提交 LF 摘要不同而在查询前拒绝；改用已提交 Git blob 的精确摘要后重试，旧记录保留，未放宽安全摘要比较。
+- 性能脚本新增 `--credential-directory /absolute/private-test-directory`，其中只引用 localhost.crt、localhost.key、token.key；校验绝对路径、目录与私密文件权限、所有权、常规文件和大小，拒绝符号链接。校验本身不读取密钥内容，并在任何数据库操作前完成；环境变量只传文件引用，秘密字节不进入报告。为兼容旧调用保留原默认引用，后续本轮隔离验收必须显式传入新生成的测试专用目录，不能借用日常服务凭据。
+- 凭据引用的离线测试覆盖错误路径、权限、文件类型和大小，并用禁止 read_text/read_bytes 的模拟证明校验不读取秘密；PostgreSQL 设置相关测试现为 14 项；新增入口后的 r130 源码与 Observer HTTP 回归再次 57 项全部通过。没有执行正式部署、数据库写入、系统服务调整或旧版本清理。
+
+本地证据相对 validation-runs/20261126-function37：source-ci-r125.json、source-ci-r130.json、tls-header-repair-r117.log、tls-header-resume-r128.log、isolated-pg-metadata-r126.log、isolated-pg-metadata-r127.log。构建的中间百分比不是总体验收进度，不能将“已提交”或“配置成功”当作“已上线”。

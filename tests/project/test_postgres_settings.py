@@ -1,5 +1,8 @@
-﻿"""Synthetic pg_settings responses; never launches psql or connects to a database."""
+"""Synthetic pg_settings responses; never launches psql or connects to a database."""
 import copy
+from contextlib import ExitStack
+import os
+import stat
 from pathlib import Path
 from types import SimpleNamespace
 import sys
@@ -20,6 +23,49 @@ def response(database="function3_baseline_test", **changes):
     values.update(changes)
     return "\n".join("\t".join((database, name, value, "", "user", "default", "false"))
                      for name, value in sorted(values.items())) + "\n"
+
+
+class BenchmarkCredentials(unittest.TestCase):
+    def validate(self, *, missing=False, symlink=False, indirect=False, public_directory=False,
+                 public_key=False, wrong_owner=False, regular=True, size=64):
+        root = ROOT / "__mock_test_credentials__"
+        def metadata(path):
+            directory = path == root
+            mode = (stat.S_IFDIR | (0o755 if public_directory else 0o700)) if directory else (
+                (stat.S_IFREG if regular else stat.S_IFIFO) |
+                (0o644 if public_key and path.name == "localhost.key" else 0o600))
+            return SimpleNamespace(st_mode=mode, st_uid=getattr(os, "getuid", lambda: 0)() + int(wrong_owner), st_size=size)
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(Path, "resolve", lambda path, **kw: root.parent / "redirected" if indirect else path))
+            stack.enter_context(patch.object(Path, "is_symlink", return_value=symlink))
+            stack.enter_context(patch.object(Path, "is_dir", return_value=not missing))
+            stack.enter_context(patch.object(Path, "stat", metadata))
+            stack.enter_context(patch.object(Path, "read_bytes", side_effect=AssertionError("must not read secrets")))
+            stack.enter_context(patch.object(Path, "read_text", side_effect=AssertionError("must not read secrets")))
+            return settings.benchmark_credentials(root)
+
+    def test_only_explicit_references_returned_without_reading_secrets(self):
+        refs = self.validate()
+        self.assertEqual(set(refs), {"WEB_TLS_CERT", "WEB_TLS_KEY", "WEB_PHASE11_TOKEN_KEY_FILE"})
+        self.assertTrue(all(Path(value).parent == ROOT / "__mock_test_credentials__" for value in refs.values()))
+        with self.assertRaises(ValueError): settings.benchmark_credentials("relative-test-directory")
+
+    def test_symlinks_missing_and_redirected_directories_are_rejected(self):
+        for option in ("missing", "symlink", "indirect"):
+            with self.subTest(option=option), self.assertRaises(ValueError): self.validate(**{option: True})
+
+    def test_private_permissions_regular_files_and_sizes_are_required(self):
+        cases = ({"public_directory": True}, {"public_key": True}, {"regular": False}, {"size": 0}, {"size": 1024 * 1024 + 1})
+        if hasattr(os, "getuid"): cases += ({"wrong_owner": True},)
+        for case in cases:
+            with self.subTest(case=case), self.assertRaises(ValueError): self.validate(**case)
+
+    def test_harness_validates_explicit_credentials_before_database_work(self):
+        script = (ROOT / "scripts/function3/validation/phase47_benchmark.py").read_text(encoding="utf-8-sig")
+        self.assertIn("--credential-directory", script)
+        self.assertIn("env.update(credentials)", script)
+        self.assertLess(script.index("credentials = benchmark_credentials("), script.index("ROOT.mkdir("))
+        self.assertEqual(script.count("'/home/pikachu/phase11-data/function3/runtime/localhost.key'"), 1)
 
 
 class SettingsSnapshots(unittest.TestCase):

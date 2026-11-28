@@ -9,6 +9,7 @@ import json
 import math
 from pathlib import Path
 import shlex
+import stat
 import subprocess
 
 try:
@@ -211,6 +212,30 @@ ACTIVITY_SQL = """SELECT json_build_object(
         FROM pg_stat_user_tables WHERE schemaname='public' AND relname IN (
         'users','user_sessions','conversations','conversation_members','messages','outbox_events','user_presence','contact_preferences'))
 )"""
+
+
+def benchmark_credentials(directory):
+    """Validate explicit test-only file references without reading secret bytes."""
+    root = Path(directory)
+    if (not root.is_absolute() or root.is_symlink() or root.resolve(strict=True) != root
+            or not root.is_dir()):
+        raise ValueError("test credential directory must be an absolute regular directory")
+    info = root.stat()
+    if info.st_mode & 0o077 or (hasattr(os, "getuid") and info.st_uid != os.getuid()):
+        raise ValueError("test credential directory must be private and owned by the caller")
+    references = {"WEB_TLS_CERT": root / "localhost.crt",
+                  "WEB_TLS_KEY": root / "localhost.key",
+                  "WEB_PHASE11_TOKEN_KEY_FILE": root / "token.key"}
+    for name, path in references.items():
+        if path.is_symlink() or path.resolve(strict=True) != path:
+            raise ValueError("test credentials cannot use symlinks")
+        info = path.stat()
+        if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= 1024 * 1024:
+            raise ValueError("test credentials must be bounded regular files")
+        if (hasattr(os, "getuid") and info.st_uid != os.getuid()) or (
+                name != "WEB_TLS_CERT" and info.st_mode & 0o077):
+            raise ValueError("test private credential permissions are not safe")
+    return {name: str(path) for name, path in references.items()}
 
 
 def benchmark_environment(source):
