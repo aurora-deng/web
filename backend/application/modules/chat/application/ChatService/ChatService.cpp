@@ -24,7 +24,7 @@ Conversation ChatService::requireConversation(ConversationId conversation) const
 }
 
 ConversationMember ChatService::requireMember(
-    UserId user, ConversationId conversation) const
+    UserId user, ConversationId conversation, bool *aiAccount) const
 {
     const auto actor=users_.findUser(user);
     if(!actor||actor->disabled)
@@ -33,6 +33,8 @@ ConversationMember ChatService::requireMember(
     if (!member)
         throw ApplicationError(ErrorCode::Forbidden,
                                "user is not a conversation member");
+    if (aiAccount)
+        *aiAccount = actor->aiAccount;
     return *member;
 }
 
@@ -340,7 +342,8 @@ AppendMessageResult ChatService::sendMessage(
     if (current.state != ConversationState::Active)
         throw ApplicationError(ErrorCode::Conflict,
                                "conversation has been dissolved");
-    const auto membership = requireMember(sender, conversation);
+    bool senderIsAi = false;
+    const auto membership = requireMember(sender, conversation, &senderIsAi);
     if (membership.mutedUntil && *membership.mutedUntil > now)
         throw ApplicationError(ErrorCode::Forbidden,
                                "group member is currently muted");
@@ -354,11 +357,12 @@ AppendMessageResult ChatService::sendMessage(
             social_.blockedEitherDirection(sender, peer->userId))
             throw ApplicationError(ErrorCode::Forbidden,
                                    "direct messages are blocked by a privacy rule");
-        const auto senderUser = users_.findUser(sender);
         const auto peerUser = users_.findUser(peer->userId);
-        if (!senderUser || !peerUser)
+        if (!peerUser)
             throw ApplicationError(ErrorCode::NotFound, "direct user not found");
-        if (!senderUser->aiAccount && !peerUser->aiAccount &&
+        // 发送者状态已在本事务的 requireMember 中读取并验证；只复用其 AI 标记，
+        // 不跨请求缓存账号或权限，也不重复执行同一条用户查询。
+        if (!senderIsAi && !peerUser->aiAccount &&
             !social_.areFriends(sender, peer->userId))
             throw ApplicationError(ErrorCode::Forbidden,
                                    "direct messages require friendship");

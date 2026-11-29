@@ -88,7 +88,8 @@ public:
 
 private:
     ConversationMember requireMember(UserId user,
-                                     ConversationId conversation) const;
+                                     ConversationId conversation,
+                                     bool *aiAccount = nullptr) const;
     Conversation requireConversation(ConversationId conversation) const;
     Conversation requireActiveGroup(ConversationId conversation) const;
     AppendMessageResult sendMessage(UserId sender,

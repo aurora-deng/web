@@ -1,0 +1,29 @@
+{
+  "schema": "chat-send-user-lookup-v1",
+  "baselineCommit": "c66a6066270e354c2d9cb61d2ed08269eabea837",
+  "baselineSenderReads": 2,
+  "candidateSenderReads": 1,
+  "measurement": "Baseline source inspection and candidate repository-call assertions; no latency inference.",
+  "nativeChatReliabilityPassed": true,
+  "realPostgresMeasured": false,
+  "ackP99BeforeMs": null,
+  "ackP99AfterMs": null,
+  "telemetryTestDouble": true,
+  "realChatServiceAndMemoryRepositories": true,
+  "authorizationCases": [
+    "normal direct",
+    "idempotent retry",
+    "conflicting retry",
+    "non-friend",
+    "blocked peer",
+    "AI sender",
+    "AI peer",
+    "disabled sender",
+    "blocked AI"
+  ],
+  "sourceSha256Lf": {
+    "backend/application/modules/chat/application/ChatService/ChatService.cpp": "ecddbce95aa281635a2d657713d063002ba52da1a594f19db1621613f96d40bf",
+    "backend/application/modules/chat/application/ChatService/ChatService.h": "180993ac0d469a599c456ff32d5c9dc839b7610faed23583292d509f50a5a256",
+    "tests/phase11/unit/chat_reliability.cpp": "35bcd9161dcf81eefe3c5a0e2a80cd9410f9c25bda33edcd49a5617e89499e4e"
+  }
+}

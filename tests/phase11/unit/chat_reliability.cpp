@@ -3,6 +3,7 @@
 #include "tests/phase11/unit/RepositoryContract.h"
 
 #include <iostream>
+#include <map>
 #include <stdexcept>
 
 using namespace webserver::phase11;
@@ -23,9 +24,79 @@ template<class Operation> void error(ErrorCode code, Operation operation)
     throw std::runtime_error("operation did not reject");
 }
 
+class CountingUsers final : public IUserRepository
+{
+public:
+    explicit CountingUsers(InMemoryStore &store) : store_(store) {}
+    User create(User user) override { return store_.create(std::move(user)); }
+    std::optional<User> findUser(UserId id) const override
+    {
+        ++reads[id];
+        auto user = store_.findUser(id);
+        if (user && disabled == id)
+            user->disabled = true;
+        return user;
+    }
+    std::optional<User> findUserByName(std::string_view name) const override
+    { return store_.findUserByName(name); }
+    bool updateProfile(UserId id, std::string name, std::string bio) override
+    { return store_.updateProfile(id, std::move(name), std::move(bio)); }
+    bool updateAvatar(UserId id, std::optional<FileId> file) override
+    { return store_.updateAvatar(id, file); }
+    mutable std::map<UserId, unsigned> reads;
+    std::optional<UserId> disabled;
+private:
+    InMemoryStore &store_;
+};
+
+void directSendLookupContract(TimePoint now)
+{
+    InMemoryStore store;
+    CountingUsers users(store);
+    ChatService chat(store, users, store, store, store, store, store);
+    const auto sender = users.create({0, "lookup-sender", "Sender", {}, "hash", false, false, now});
+    const auto peer = users.create({0, "lookup-peer", "Peer", {}, "hash", false, false, now});
+    const auto bot = users.create({0, "lookup-bot", "Bot", {}, "hash", false, true, now});
+    {
+        auto transaction = store.beginTransaction();
+        const auto request = store.createFriendRequest({0, sender.id, peer.id, FriendRequestState::Pending, now, {}});
+        require(store.decideFriendRequest(request.id, peer.id, FriendRequestState::Accepted, now), "friendship setup failed");
+        transaction->commit();
+    }
+    const auto conversation = chat.createDirectConversation(sender.id, peer.id, now);
+    users.reads.clear();
+    const auto sent = chat.sendText(sender.id, conversation.id, "lookup-once", "body", now);
+    require(sent.inserted, "direct message not inserted");
+    require(users.reads[sender.id] == 1 && users.reads[peer.id] == 1,
+            "direct send repeated the active sender lookup");
+    users.reads.clear();
+    require(!chat.sendText(sender.id, conversation.id, "lookup-once", "body", now).inserted,
+            "direct retry duplicated message");
+    require(users.reads[sender.id] == 1, "retry repeated sender lookup");
+    error(ErrorCode::Conflict, [&] { chat.sendText(sender.id, conversation.id, "lookup-once", "changed", now); });
+    store.blockUser(peer.id, sender.id, now);
+    error(ErrorCode::Forbidden, [&] { chat.sendText(sender.id, conversation.id, "blocked", "body", now); });
+    store.unblockUser(peer.id, sender.id);
+    store.removeFriendship(sender.id, peer.id);
+    error(ErrorCode::Forbidden, [&] { chat.sendText(sender.id, conversation.id, "not-friends", "body", now); });
+
+    // AI 账号仍可私聊，但必须保留拉黑与每次发送的禁用状态检查。
+    const auto aiConversation = chat.createDirectConversation(bot.id, sender.id, now);
+    users.reads.clear();
+    require(chat.sendText(bot.id, aiConversation.id, "bot-send", "body", now).inserted, "AI sender was rejected");
+    require(users.reads[bot.id] == 1, "AI sender repeated lookup");
+    require(chat.sendText(sender.id, aiConversation.id, "bot-peer", "body", now).inserted, "AI peer was rejected");
+    users.disabled = sender.id;
+    error(ErrorCode::Forbidden, [&] { chat.sendText(sender.id, aiConversation.id, "disabled", "body", now); });
+    users.disabled.reset();
+    store.blockUser(sender.id, bot.id, now);
+    error(ErrorCode::Forbidden, [&] { chat.sendText(bot.id, aiConversation.id, "blocked-bot", "body", now); });
+}
+
 int main()
 {
     const auto now = TimePoint{std::chrono::seconds{1000}};
+    directSendLookupContract(now);
     InMemoryStore contract;
     test::runRepositoryContract({contract, contract, contract, contract,
                                 contract, contract, contract}, now);
