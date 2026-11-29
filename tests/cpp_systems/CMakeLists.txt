@@ -3,6 +3,11 @@ target_link_libraries(nebula_workflow_contract PRIVATE nebula_workflow_observer)
 add_test(NAME nebula_workflow_contract COMMAND nebula_workflow_contract)
 set_tests_properties(nebula_workflow_contract PROPERTIES TIMEOUT 30 LABELS cpp-systems)
 
+add_executable(nebula_workflow_runtime_contract WorkflowRuntimeContract/WorkflowRuntimeContract.cpp)
+target_link_libraries(nebula_workflow_runtime_contract PRIVATE nebula_workflow)
+add_test(NAME nebula_workflow_runtime_contract COMMAND nebula_workflow_runtime_contract)
+set_tests_properties(nebula_workflow_runtime_contract PROPERTIES TIMEOUT 30 LABELS cpp-systems)
+
 if(TARGET nebula_workflow_sqlite)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     add_executable(nebula_workflow_recovery WorkflowRecovery/WorkflowRecovery.cpp)

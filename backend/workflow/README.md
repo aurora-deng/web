@@ -22,4 +22,12 @@
 
 支持多个流程定义，不等于同一个执行器同时接纳无限运行。一个 `DagExecutor` 实例同一时刻只接纳一轮；需要多流程并行时由装配层分配有界的独立执行器，不能取消现有接纳保护。
 
+现在可使用 [WorkflowRuntime](WorkflowRuntime/WorkflowRuntime.h) 统一装配：构造时固定同时运行数（1–8）与每轮 worker 数，总 worker 不超过 16。`run(graph, options)` 可由不同调用线程同时进入；容量满时返回 `workflow_busy`，相同运行 ID 已活跃时返回 `workflow_run_active`，不建立无界等待队列。每轮持有独立执行器与事件状态；取消或超时后，迟到工作未退出前仍占据原名额。
+
+`FleetAgent(reader, runtime, provider)` 可显式注入同一个运行入口，与其它业务图共享总容量。原构造函数仍保持单执行器行为。运行入口必须比 Agent 与所有活动调用活得更久；共享的 Reader/Provider 必须具备线程安全性，工作流引擎不会替适配器加锁。
+
+非持久执行的幂等键现在包含工作流名、运行 ID 和节点 ID，防止不同定义使用相同运行 ID/节点名时碰撞。该值属于不透明键，调用方不得按旧格式拆解。`DurableWorkflow` 仍显式覆盖为日志已有的稳定操作键，不修改既有持久账本或未决外部动作。
+
 `tests/cpp_systems/WorkflowContract/WorkflowContract.cpp` 验证同一个通用执行器先后运行不同定义、重复节点名与再次运行原图，结果和观测事件不会跨流程串用；原有并发接纳拒绝测试仍保留。
+
+`WorkflowRuntimeContract` 验证不同图真实重叠执行、重复运行拒绝、满载拒绝、事件与结果隔离、取消和迟到任务排空。Agent 契约还验证真实提案应用与另一张只读图共享该入口。多流程专项已加入 C++ CI 必需测试集合，缺失即失败。

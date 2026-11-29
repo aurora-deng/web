@@ -2,7 +2,7 @@
 
 #include "../../ports/ProposalProvider/ProposalProvider.h"
 #include "../../ports/TaskEvidenceReader/TaskEvidenceReader.h"
-#include "backend/workflow/DagExecutor/DagExecutor.h"
+#include "backend/workflow/WorkflowRuntime/WorkflowRuntime.h"
 
 namespace nebula::agent {
 
@@ -19,12 +19,16 @@ struct Answer {
 class FleetAgent {
 public:
     explicit FleetAgent(TaskEvidenceReader& reader, ProposalProvider* provider = nullptr);
+    // Opt in to shared, bounded multi-workflow admission. The caller owns the
+    // runtime and must provide thread-safe adapters if this agent is shared.
+    FleetAgent(TaskEvidenceReader& reader, workflow::WorkflowRuntime& runtime, ProposalProvider* provider = nullptr);
     Answer run(const Request& request, workflow::RunOptions options);
 
 private:
     TaskEvidenceReader& reader_;
     ProposalProvider* provider_;
-    workflow::DagExecutor executor_{1};
+    std::unique_ptr<workflow::DagExecutor> executor_;
+    workflow::WorkflowRuntime* runtime_{};
 };
 
 }

@@ -1,0 +1,489 @@
+{
+  "schema": "retained-noise-context-review-v1",
+  "source": "pg-stability-context-r141.json",
+  "sourceSha256": "d8ffd9093b0235813285721673d816545071c309f60e9fb8e714f6b447914aab",
+  "readOnlyAnalysis": true,
+  "remoteReexecuted": false,
+  "oldEvidenceChanged": false,
+  "noise": {
+    "rounds": 10,
+    "absolutePairDifferenceP95Percent": 16.956845633433407,
+    "level": "NOISY",
+    "outliersRemoved": 0
+  },
+  "rows": [
+    {
+      "round": 1,
+      "variant": "baseline",
+      "ackP99Ms": 17.278,
+      "fastQps": 48251.77,
+      "ackSamples": 3600,
+      "errors": 0,
+      "cpuPercent": {
+        "executing": 69.066,
+        "idle": 29.24,
+        "iowait": 1.694,
+        "steal": 0.0
+      },
+      "swapPages": {
+        "pswpin": 0,
+        "pswpout": 0
+      },
+      "rssPeakKiB": 33740,
+      "threadsPeak": 45
+    },
+    {
+      "round": 2,
+      "variant": "baseline",
+      "ackP99Ms": 17.522,
+      "fastQps": 47310.02,
+      "ackSamples": 3600,
+      "errors": 0,
+      "cpuPercent": {
+        "executing": 69.144,
+        "idle": 29.146,
+        "iowait": 1.71,
+        "steal": 0.0
+      },
+      "swapPages": {
+        "pswpin": 0,
+        "pswpout": 0
+      },
+      "rssPeakKiB": 33640,
+      "threadsPeak": 45
+    },
+    {
+      "round": 3,
+      "variant": "baseline",
+      "ackP99Ms": 21.128,
+      "fastQps": 48533.34,
+      "ackSamples": 3600,
+      "errors": 0,
+      "cpuPercent": {
+        "executing": 68.338,
+        "idle": 29.939,
+        "iowait": 1.723,
+        "steal": 0.0
+      },
+      "swapPages": {
+        "pswpin": 0,
+        "pswpout": 0
+      },
+      "rssPeakKiB": 33556,
+      "threadsPeak": 45
+    },
+    {
+      "round": 4,
+      "variant": "baseline",
+      "ackP99Ms": 17.496,
+      "fastQps": 48160.67,
+      "ackSamples": 3600,
+      "errors": 0,
+      "cpuPercent": {
+        "executing": 69.696,
+        "idle": 28.642,
+        "iowait": 1.662,
+        "steal": 0.0
+      },
+      "swapPages": {
+        "pswpin": 0,
+        "pswpout": 0
+      },
+      "rssPeakKiB": 33548,
+      "threadsPeak": 45
+    },
+    {
+      "round": 5,
+      "variant": "baseline",
+      "ackP99Ms": 18.858,
+      "fastQps": 48808.51,
+      "ackSamples": 3600,
+      "errors": 0,
+      "cpuPercent": {
+        "executing": 69.307,
+        "idle": 29.054,
+        "iowait": 1.639,
+        "steal": 0.0
+      },
+      "swapPages": {
+        "pswpin": 0,
+        "pswpout": 0
+      },
+      "rssPeakKiB": 33644,
+      "threadsPeak": 45
+    },
+    {
+      "round": 6,
+      "variant": "baseline",
+      "ackP99Ms": 17.88,
+      "fastQps": 47601.71,
+      "ackSamples": 3600,
+      "errors": 0,
+      "cpuPercent": {
+        "executing": 69.459,
+        "idle": 28.895,
+        "iowait": 1.646,
+        "steal": 0.0
+      },
+      "swapPages": {
+        "pswpin": 0,
+        "pswpout": 0
+      },
+      "rssPeakKiB": 33484,
+      "threadsPeak": 45
+    },
+    {
+      "round": 7,
+      "variant": "baseline",
+      "ackP99Ms": 20.142,
+      "fastQps": 48080.33,
+      "ackSamples": 3600,
+      "errors": 0,
+      "cpuPercent": {
+        "executing": 69.268,
+        "idle": 29.045,
+        "iowait": 1.687,
+        "steal": 0.0
+      },
+      "swapPages": {
+        "pswpin": 0,
+        "pswpout": 0
+      },
+      "rssPeakKiB": 33472,
+      "threadsPeak": 45
+    },
+    {
+      "round": 8,
+      "variant": "baseline",
+      "ackP99Ms": 22.4,
+      "fastQps": 47025.05,
+      "ackSamples": 3600,
+      "errors": 0,
+      "cpuPercent": {
+        "executing": 75.86,
+        "idle": 21.627,
+        "iowait": 2.513,
+        "steal": 0.0
+      },
+      "swapPages": {
+        "pswpin": 25,
+        "pswpout": 0
+      },
+      "rssPeakKiB": 33428,
+      "threadsPeak": 45
+    },
+    {
+      "round": 9,
+      "variant": "baseline",
+      "ackP99Ms": 21.079,
+      "fastQps": 34454.82,
+      "ackSamples": 3600,
+      "errors": 0,
+      "cpuPercent": {
+        "executing": 70.773,
+        "idle": 27.386,
+        "iowait": 1.841,
+        "steal": 0.0
+      },
+      "swapPages": {
+        "pswpin": 79,
+        "pswpout": 0
+      },
+      "rssPeakKiB": 33684,
+      "threadsPeak": 45
+    },
+    {
+      "round": 10,
+      "variant": "baseline",
+      "ackP99Ms": 17.372,
+      "fastQps": 47958.23,
+      "ackSamples": 3600,
+      "errors": 0,
+      "cpuPercent": {
+        "executing": 69.239,
+        "idle": 29.082,
+        "iowait": 1.679,
+        "steal": 0.0
+      },
+      "swapPages": {
+        "pswpin": 0,
+        "pswpout": 0
+      },
+      "rssPeakKiB": 33540,
+      "threadsPeak": 45
+    },
+    {
+      "round": 1,
+      "variant": "current",
+      "ackP99Ms": 19.352,
+      "fastQps": 48313.84,
+      "ackSamples": 3600,
+      "errors": 0,
+      "cpuPercent": {
+        "executing": 68.341,
+        "idle": 29.92,
+        "iowait": 1.738,
+        "steal": 0.0
+      },
+      "swapPages": {
+        "pswpin": 0,
+        "pswpout": 0
+      },
+      "rssPeakKiB": 33456,
+      "threadsPeak": 45
+    },
+    {
+      "round": 2,
+      "variant": "current",
+      "ackP99Ms": 18.182,
+      "fastQps": 48943.43,
+      "ackSamples": 3600,
+      "errors": 0,
+      "cpuPercent": {
+        "executing": 68.952,
+        "idle": 29.346,
+        "iowait": 1.702,
+        "steal": 0.0
+      },
+      "swapPages": {
+        "pswpin": 0,
+        "pswpout": 0
+      },
+      "rssPeakKiB": 33876,
+      "threadsPeak": 45
+    },
+    {
+      "round": 3,
+      "variant": "current",
+      "ackP99Ms": 19.118,
+      "fastQps": 47572.26,
+      "ackSamples": 3600,
+      "errors": 0,
+      "cpuPercent": {
+        "executing": 68.918,
+        "idle": 29.337,
+        "iowait": 1.745,
+        "steal": 0.0
+      },
+      "swapPages": {
+        "pswpin": 0,
+        "pswpout": 0
+      },
+      "rssPeakKiB": 33576,
+      "threadsPeak": 45
+    },
+    {
+      "round": 4,
+      "variant": "current",
+      "ackP99Ms": 17.349,
+      "fastQps": 48462.99,
+      "ackSamples": 3600,
+      "errors": 0,
+      "cpuPercent": {
+        "executing": 68.524,
+        "idle": 29.721,
+        "iowait": 1.755,
+        "steal": 0.0
+      },
+      "swapPages": {
+        "pswpin": 0,
+        "pswpout": 0
+      },
+      "rssPeakKiB": 33384,
+      "threadsPeak": 45
+    },
+    {
+      "round": 5,
+      "variant": "current",
+      "ackP99Ms": 19.839,
+      "fastQps": 48556.29,
+      "ackSamples": 3600,
+      "errors": 0,
+      "cpuPercent": {
+        "executing": 68.914,
+        "idle": 29.299,
+        "iowait": 1.787,
+        "steal": 0.0
+      },
+      "swapPages": {
+        "pswpin": 7,
+        "pswpout": 0
+      },
+      "rssPeakKiB": 33584,
+      "threadsPeak": 45
+    },
+    {
+      "round": 6,
+      "variant": "current",
+      "ackP99Ms": 17.69,
+      "fastQps": 47738.55,
+      "ackSamples": 3600,
+      "errors": 0,
+      "cpuPercent": {
+        "executing": 69.064,
+        "idle": 29.202,
+        "iowait": 1.734,
+        "steal": 0.0
+      },
+      "swapPages": {
+        "pswpin": 0,
+        "pswpout": 0
+      },
+      "rssPeakKiB": 33680,
+      "threadsPeak": 45
+    },
+    {
+      "round": 7,
+      "variant": "current",
+      "ackP99Ms": 17.69,
+      "fastQps": 48415.06,
+      "ackSamples": 3600,
+      "errors": 0,
+      "cpuPercent": {
+        "executing": 68.673,
+        "idle": 29.661,
+        "iowait": 1.666,
+        "steal": 0.0
+      },
+      "swapPages": {
+        "pswpin": 0,
+        "pswpout": 0
+      },
+      "rssPeakKiB": 33700,
+      "threadsPeak": 45
+    },
+    {
+      "round": 8,
+      "variant": "current",
+      "ackP99Ms": 18.484,
+      "fastQps": 45029.22,
+      "ackSamples": 3600,
+      "errors": 0,
+      "cpuPercent": {
+        "executing": 69.243,
+        "idle": 28.998,
+        "iowait": 1.759,
+        "steal": 0.0
+      },
+      "swapPages": {
+        "pswpin": 0,
+        "pswpout": 0
+      },
+      "rssPeakKiB": 33816,
+      "threadsPeak": 45
+    },
+    {
+      "round": 9,
+      "variant": "current",
+      "ackP99Ms": 17.64,
+      "fastQps": 49248.28,
+      "ackSamples": 3600,
+      "errors": 0,
+      "cpuPercent": {
+        "executing": 69.145,
+        "idle": 29.231,
+        "iowait": 1.624,
+        "steal": 0.0
+      },
+      "swapPages": {
+        "pswpin": 0,
+        "pswpout": 0
+      },
+      "rssPeakKiB": 33700,
+      "threadsPeak": 45
+    },
+    {
+      "round": 10,
+      "variant": "current",
+      "ackP99Ms": 18.318,
+      "fastQps": 48446.21,
+      "ackSamples": 3600,
+      "errors": 0,
+      "cpuPercent": {
+        "executing": 69.039,
+        "idle": 29.33,
+        "iowait": 1.631,
+        "steal": 0.0
+      },
+      "swapPages": {
+        "pswpin": 0,
+        "pswpout": 0
+      },
+      "rssPeakKiB": 33440,
+      "threadsPeak": 45
+    }
+  ],
+  "pairs": [
+    {
+      "round": 1,
+      "signedAckP99DifferencePercent": 12.003704132422754,
+      "anySwapIn": false
+    },
+    {
+      "round": 2,
+      "signedAckP99DifferencePercent": 3.76669329985162,
+      "anySwapIn": false
+    },
+    {
+      "round": 3,
+      "signedAckP99DifferencePercent": -9.51344187807649,
+      "anySwapIn": false
+    },
+    {
+      "round": 4,
+      "signedAckP99DifferencePercent": -0.8401920438957378,
+      "anySwapIn": false
+    },
+    {
+      "round": 5,
+      "signedAckP99DifferencePercent": 5.202036271078581,
+      "anySwapIn": true
+    },
+    {
+      "round": 6,
+      "signedAckP99DifferencePercent": -1.0626398210290655,
+      "anySwapIn": false
+    },
+    {
+      "round": 7,
+      "signedAckP99DifferencePercent": -12.173567669546214,
+      "anySwapIn": false
+    },
+    {
+      "round": 8,
+      "signedAckP99DifferencePercent": -17.482142857142847,
+      "anySwapIn": true
+    },
+    {
+      "round": 9,
+      "signedAckP99DifferencePercent": -16.314815693344087,
+      "anySwapIn": true
+    },
+    {
+      "round": 10,
+      "signedAckP99DifferencePercent": 5.44554455445545,
+      "anySwapIn": false
+    }
+  ],
+  "observations": {
+    "rowsWithSwapIn": 3,
+    "noisyRoundsWithSwapIn": [
+      8,
+      9
+    ],
+    "noisyRoundsWithoutSwapIn": [
+      1,
+      7
+    ],
+    "rssPeakKiBRange": [
+      33384,
+      33876
+    ],
+    "threadsPeakRange": [
+      45,
+      45
+    ]
+  },
+  "rootCauseConfirmed": false,
+  "conclusion": "Memory paging is an observed interference candidate in rounds 8/9; rounds 1/7 also exceed 10% with no recorded swap-in. Paging alone cannot explain all noise. No samples removed, no thresholds changed, no server tuning applied."
+}

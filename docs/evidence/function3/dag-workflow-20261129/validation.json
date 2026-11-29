@@ -1,0 +1,135 @@
+{
+  "schema": "dag-workflow-local-validation-v1",
+  "baseCommit": "4e17b33b0c02a78bf8cd28b339762fdb48d47cc8",
+  "reproductionsBeforeFix": {
+    "frontendTests": 7,
+    "frontendPassed": 5,
+    "frontendFailed": 2,
+    "cppKeyIsolationCompiled": true,
+    "cppKeyIsolationExit": 1
+  },
+  "native": [
+    {
+      "name": "workflow",
+      "compileExit": 0,
+      "runExit": 0,
+      "output": "Workflow contracts passed: graph, fork/join, retry, timeout, cancellation, multiple definitions"
+    },
+    {
+      "name": "runtime",
+      "compileExit": 0,
+      "runExit": 0,
+      "output": "Workflow runtime passed: parallel definitions, bounded admission, identity isolation, cancellation and drain"
+    },
+    {
+      "name": "agent",
+      "compileExit": 0,
+      "runExit": 0,
+      "output": "Fleet Agent contract passed: 38 fixed proposal and evidence cases"
+    }
+  ],
+  "frontend": {
+    "name": "frontend-all",
+    "exitCode": 0,
+    "tests": 116,
+    "pass": 116,
+    "fail": 0
+  },
+  "python": [
+    {
+      "name": "test_cpp_systems_gate",
+      "exitCode": 0,
+      "seconds": 0.953,
+      "tests": 3
+    },
+    {
+      "name": "test_application_layout",
+      "exitCode": 0,
+      "seconds": 6.562,
+      "tests": 14
+    },
+    {
+      "name": "test_layout_evidence",
+      "exitCode": 0,
+      "seconds": 3.735,
+      "tests": 8
+    },
+    {
+      "name": "test_frontend_graph",
+      "exitCode": 0,
+      "seconds": 0.984,
+      "tests": 8
+    },
+    {
+      "name": "test_frontend_release_assets",
+      "exitCode": 0,
+      "seconds": 0.563,
+      "tests": 2
+    },
+    {
+      "name": "test_source_inventory",
+      "exitCode": 0,
+      "seconds": 0.609,
+      "tests": 3
+    },
+    {
+      "name": "test_runtime_delivery",
+      "exitCode": 0,
+      "seconds": 1.328,
+      "tests": 11
+    },
+    {
+      "name": "test_workflow_catalog",
+      "exitCode": 0,
+      "seconds": 0.5,
+      "tests": 13
+    },
+    {
+      "name": "check_boundaries",
+      "exitCode": 0,
+      "seconds": 1.578
+    },
+    {
+      "name": "check_workflows",
+      "exitCode": 0,
+      "seconds": 0.219
+    }
+  ],
+  "sourceSha256Lf": {
+    "backend/agent/application/FleetAgent/FleetAgent.cpp": "f6834614949326ef296812a0a221dbcaccd8c97228bdc1967c3f7ae2ab775a81",
+    "backend/agent/domain/FleetProposal/FleetProposal.cpp": "688c180fd3c8022fc7bcea2f1d0612d738a80281a45258023bef66ab42cb9846",
+    "backend/agent/domain/SkillCatalog/SkillCatalog.cpp": "7728da05a563254421b50e491203d8ddfc2c915240ba2d2afa669967a60496b1",
+    "backend/fleet/domain/FleetTypes/FleetTypes.cpp": "775b322be81d3720133314555f31fe98e11da20c7997fe90c5a2507a13eeb49b",
+    "backend/fleet/domain/RobotSkills/RobotSkills.cpp": "8688522627ef4fd6269338ec220499fc68b065682d8ce96b19078ec10b01d13f",
+    "backend/workflow/DagExecutor/DagExecutor.cpp": "af9eea8c6a9f35f583eacb8540ba62e8b8c655f2884b47a9d89b44bb2842e5c5",
+    "backend/workflow/ObserverEvents/ObserverEvents.cpp": "3420197702b624431ec4dc9ee8eb6d74fc948335ff8b97b62823d40aa65ce5ab",
+    "backend/workflow/WorkerPool/WorkerPool.cpp": "4927b17715fea0d15f17cad94848a547b93227f36a6c30b2507ffafffce69c35",
+    "backend/workflow/WorkflowGraph/WorkflowGraph.cpp": "02bd8ce3b5ea3b478b2f05d9897ef4a6d59ebf6a3dd814d9f24a0af56c89a2c8",
+    "backend/workflow/WorkflowRuntime/WorkflowRuntime.cpp": "77d96e2330ffbf990ee2e9ba79578c7c86d2e738c931cafc9d73dd7a6e906d00",
+    "frontend/phase11/shared/AgentRuntime/DagExecutor.js": "401c0a593e8213eb79b60aaa191dbc0417b1d54fc56ed588aeabb664614bf21b",
+    "tests/cpp_systems/AgentContract/AgentContract.cpp": "239d47a8e75a6de7c13b0964a87988edd4eab442fe245ebee9d045ab6949beb6",
+    "tests/cpp_systems/WorkflowContract/WorkflowContract.cpp": "4981532a890c7e891c2802a80e862b8cf1a11d4351c1dada1fc8b60e32f631a7",
+    "tests/cpp_systems/WorkflowRuntimeContract/WorkflowRuntimeContract.cpp": "f1ec2e8c288ed3af3de910b43ecab97b5ed1693748ef2463c689e0b812e76a83",
+    "tests/function3/frontend/agent_runtime.test.mjs": "dccbf6ec7ecf0e5301c9e9dabfb9c2380ad9b26a2137db2129102e5b18d29019"
+  },
+  "realPostgresMeasured": false,
+  "vmSynced": false,
+  "vmStarted": false,
+  "fullAckAARerun": false,
+  "historicalNoiseUnchanged": "NOISY",
+  "sanitizers": "Not executed locally; GitHub C++ matrix is a separate verification.",
+  "nativeTelemetry": "Real workflow executor, WorkerPool and Agent; no telemetry or executor test double.",
+  "passed": true,
+  "frontendAssetVersion": "2dd6e49eb0414a7e",
+  "vmConnection": {
+    "bash": "E:/git/Git/bin/bash.exe",
+    "ssh": "E:/git/Git/usr/bin/ssh.exe",
+    "attempted": true,
+    "exitCode": 1,
+    "stage": "MSYS startup before SSH",
+    "error": "NtCreateDirectoryObject failed with 0xC0000022 in current sandbox",
+    "authenticationAttempted": false,
+    "privateKeyRead": false,
+    "securityConfigurationChanged": false
+  }
+}

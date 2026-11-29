@@ -202,6 +202,15 @@ void multipleWorkflowDefinitions() {
     require(completed == std::vector<std::string>{"catalog.first.v1:first-run",
             "catalog.second.v1:second-run", "catalog.first.v1:first-again"},
             "workflow event identities must preserve the selected definition");
+
+    const auto operationKey = [&](std::string definition) {
+        const WorkflowGraph selected(std::move(definition), {{"same_node", {}, [](const NodeContext& context) {
+            return WorkResult{WorkStatus::success, std::string(context.idempotencyKey), {}};
+        }}});
+        return executor.run(selected, {.runId = "same-run"}).nodes.front().value;
+    };
+    require(operationKey("catalog.first.v1") != operationKey("catalog.second.v1"),
+            "different workflows shared an idempotency key for the same run and node");
 }
 
 void benchmark() {

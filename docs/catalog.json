@@ -1024,6 +1024,12 @@
       "kind": "document"
     },
     {
+      "path": "docs/function3/dag-workflow-noise-report.md",
+      "title": "DAG、多工作流与噪声处理报告",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
       "path": "docs/function3/model-benchmark.md",
       "title": "离线合成模型对比",
       "category": "function3",

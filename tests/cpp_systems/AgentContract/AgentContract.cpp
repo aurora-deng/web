@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <array>
 #include <iostream>
+#include <atomic>
+#include <semaphore>
 #include <stdexcept>
 #include <thread>
 #include <utility>
@@ -76,10 +78,43 @@ void expectFailure(const Answer& answer, std::string_view code) {
             std::ranges::any_of(answer.run.nodes, [&](const auto& node) { return node.errorCode == code; }), code);
 }
 
+void sharedWorkflowRuntime() {
+    WorkflowRuntime runtime(2, 1);
+    struct BlockingReader final : TaskEvidenceReader {
+        std::binary_semaphore entered{0};
+        std::atomic_bool release{false};
+        EvidenceResult read(std::string_view id, std::stop_token stop, Clock::time_point) override {
+            entered.release();
+            while (!release && !stop.stop_requested()) std::this_thread::yield();
+            return fixture(id);
+        }
+    } reader;
+    FleetAgent agent(reader, runtime);
+    Answer answer;
+    std::exception_ptr failure;
+    std::jthread proposal([&](std::stop_token stop) {
+        try { answer = agent.run({Intent::review, {"failed"}}, {.runId = "shared-proposal", .stop = stop}); }
+        catch (...) { failure = std::current_exception(); }
+    });
+    require(reader.entered.try_acquire_for(std::chrono::seconds{2}), "injected Agent did not start");
+    const WorkflowGraph audit("audit.evidence.v1", {{"read_task_status", {}, [](const NodeContext&) {
+        return WorkResult{WorkStatus::success, "independent audit", {}};
+    }}});
+    const auto other = runtime.run(audit, {.runId = "shared-audit"});
+    require(other.state == State::success && other.nodes.front().value == "independent audit" &&
+            runtime.activeRuns() == 1, "Agent did not share runtime with another workflow");
+    reader.release = true;
+    proposal.join();
+    if (failure) std::rethrow_exception(failure);
+    require(answer.run.state == State::success && answer.proposal && runtime.activeRuns() == 0,
+            "shared Agent result or admission was lost");
+}
+
 }
 
 int main() {
     try {
+        sharedWorkflowRuntime();
         FixtureReader reader;
         FixtureProvider provider;
         FleetAgent rules(reader);

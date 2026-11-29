@@ -30,4 +30,6 @@ CI 是持续集成：把源码检查、编译、隔离验证等流程自动编�
 
 `backend/workflow/` 是通用执行引擎，不是“只支持一种业务”的目录。现有 Agent 提案和审批分别构造 `WorkflowGraph` 并执行；未来的新业务图应留在自己的业务领域，复用引擎，而不是加入一个全局大 switch。具体接口与生命周期见 [业务工作流说明](../../../backend/workflow/README.md)。
 
+需要同时运行不同业务图时，注入同一个有界 `WorkflowRuntime`，共享运行名额；不要为每次请求创建新线程池。现有单个 DagExecutor 的一次一图保护继续保留。`nebula_workflow_runtime_contract` 是原生 CI 必需测试，覆盖容量、隔离与取消后的排空。专项根因与验收边界见 [DAG、多工作流与噪声处理报告](../../function3/dag-workflow-noise-report.md)。
+
 [复现与交付](reproduce.md) · [C++ 系统验证](cpp-systems.md)

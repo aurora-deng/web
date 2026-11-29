@@ -257,7 +257,9 @@ private:
         for (const auto dep : step.dependencies) {
             inputs.push_back({graph_.steps()[dep].node.id, slots_[dep].result.value});
         }
-        auto key = options_.runId + ":" + step.node.id;
+        // Identifiers exclude ':', so different graph/run/node triples cannot
+        // alias. DurableWorkflow supplies its persisted legacy key separately.
+        auto key = graph_.name() + ":" + options_.runId + ":" + step.node.id;
         transition(index, State::started);
         workers_.submit([node = &step.node, attempt, wakeup = signals_, runId = options_.runId,
                          trace = options_.traceId, key = std::move(key), number = slot.result.attempts, clock = options_.now,

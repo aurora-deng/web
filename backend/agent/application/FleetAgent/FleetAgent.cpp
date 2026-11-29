@@ -29,7 +29,10 @@ std::string_view plannerName(PlannerSource source) {
 }
 
 FleetAgent::FleetAgent(TaskEvidenceReader& reader, ProposalProvider* provider)
-    : reader_(reader), provider_(provider) {}
+    : reader_(reader), provider_(provider), executor_(std::make_unique<DagExecutor>(1)) {}
+
+FleetAgent::FleetAgent(TaskEvidenceReader& reader, WorkflowRuntime& runtime, ProposalProvider* provider)
+    : reader_(reader), provider_(provider), runtime_(&runtime) {}
 
 Answer FleetAgent::run(const Request& request, RunOptions options) {
     std::vector<TaskEvidence> evidence;
@@ -97,7 +100,7 @@ Answer FleetAgent::run(const Request& request, RunOptions options) {
         }},
     });
 
-    auto run = executor_.run(graph, std::move(options));
+    auto run = runtime_ ? runtime_->run(graph, std::move(options)) : executor_->run(graph, std::move(options));
     const auto read = std::ranges::find(run.nodes, "read_task_status", &NodeResult::nodeId);
     if (read->state != State::success) evidence.clear();
     std::optional<Proposal> verified;

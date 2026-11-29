@@ -113,8 +113,12 @@ export function defineDag(nodes, target, { workflow = 'workflow.v1', concurrency
     callerSignal?.throwIfAborted();
     if (runs >= maxRuns) throw Object.assign(new Error('DAG 执行容量已满'), { code: 'dag_busy' });
     const deadline = new AbortController();
+    const expiresAt = performance.now() + deadlineMs;
     const signal = callerSignal ? AbortSignal.any([callerSignal, deadline.signal]) : deadline.signal;
     const timer = setTimeout(() => deadline.abort(timeout('工作流超时')), deadlineMs);
+    const checkRunDeadline = () => {
+      if (!deadline.signal.aborted && performance.now() >= expiresAt) deadline.abort(timeout('工作流超时'));
+    };
     const runId = token(12), emit = events(workflow, traceId, runId, onEvent);
     const running = new Map();
     runs++;
@@ -122,6 +126,7 @@ export function defineDag(nodes, target, { workflow = 'workflow.v1', concurrency
     for (const name of reachable) for (const predecessor of order.get(name).needs) emit('dag.edge', { predecessor, successor: name });
 
     async function invoke(name, node, dependencies) {
+      checkRunDeadline();
       const blocked = dependencies.find(dependency => dependency.state !== 'success');
       if (signal.aborted || (blocked && !node.acceptIncomplete)) {
         const error = signal.aborted ? signal.reason : blocked.error;
@@ -137,21 +142,30 @@ export function defineDag(nodes, target, { workflow = 'workflow.v1', concurrency
         let started, alarm, attemptSignal;
         try {
           const release = await workers.acquire(signal);
+          checkRunDeadline();
           if (signal.aborted) { release(); signal.throwIfAborted(); }
           started = performance.now();
           const deadline = new AbortController();
+          const nodeExpiresAt = Math.min(expiresAt, started + node.timeoutMs);
           attemptSignal = AbortSignal.any([signal, deadline.signal]);
-          alarm = setTimeout(() => deadline.abort(timeout('节点超时：' + name)), node.timeoutMs);
+          const checkAttemptDeadline = () => {
+            checkRunDeadline();
+            if (!deadline.signal.aborted && performance.now() >= nodeExpiresAt) deadline.abort(timeout('节点超时：' + name));
+            attemptSignal.throwIfAborted();
+          };
+          alarm = setTimeout(() => deadline.abort(timeout('节点超时：' + name)), Math.max(0, Math.ceil(nodeExpiresAt - performance.now())));
           emit('dag.node', { ...identity, state: 'started', inputCount: node.needs.length }, spanId);
           const task = Promise.resolve().then(() => {
-            attemptSignal.throwIfAborted();
+            checkAttemptDeadline();
             return node.execute(input, values, attemptSignal,
               { runId, traceId, spanId, attempt, idempotencyKey: runId + '.' + name, upstream });
           });
           // A worker owns its slot until the actual operation exits, including late completions.
           task.then(release, release);
           const value = await waitWithSignal(task, attemptSignal);
-          attemptSignal.throwIfAborted();
+          // A synchronous task or a throttled tab can delay timer callbacks.
+          // Fence the result with the monotonic deadline before any successor.
+          checkAttemptDeadline();
           emit('dag.node', { ...identity, state: 'success', durationMs: performance.now() - started,
             outputCount: Number(value !== undefined) }, spanId);
           return { state: 'success', value };
@@ -179,6 +193,7 @@ export function defineDag(nodes, target, { workflow = 'workflow.v1', concurrency
 
     try {
       const result = await run(target);
+      checkRunDeadline();
       signal.throwIfAborted();
       if (result.state !== 'success') throw result.error ?? new Error('DAG 节点未完成');
       emit('dag.run', { state: 'success' });

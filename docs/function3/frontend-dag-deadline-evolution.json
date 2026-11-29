@@ -1,0 +1,10 @@
+{
+  "schema": "reviewed-frontend-asset-evolution-v1",
+  "path": "frontend/phase11/asset-manifest.json",
+  "baseCommit": "4e17b33b0c02a78bf8cd28b339762fdb48d47cc8",
+  "migrationSha256": "c478e6e87fa01b0e81180cba472796feb37ed37b99eb272ba9e6dcc866a7843d",
+  "implementationSha256": "eab29dfb243c3dda5eb6046cb744f730a708ec4597ab46fa06aa7e6644c2d314",
+  "version": "2dd6e49eb0414a7e",
+  "nativeFiles": 145,
+  "reason": "前端 DAG 增加单调截止时间检查，修复同步任务阻塞定时器后仍推进后继节点；旧懒加载与目录迁移证据保留。"
+}

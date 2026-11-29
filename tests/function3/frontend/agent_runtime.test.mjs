@@ -91,6 +91,39 @@ test('cancellation propagates to the worker and a failed dependency cannot dispa
   assert(stopped);
 });
 
+test('a synchronous node cannot outrun its timer and dispatch a commit after its deadline', async () => {
+  let commits = 0;
+  const graph = defineDag({
+    read: { needs: [], timeoutMs: 5, execute() {
+      const until = performance.now() + 25;
+      while (performance.now() < until) { /* Keep the timer callback from running. */ }
+      return 'late';
+    } },
+    commit: { needs: ['read'], effect: 'commit', execute() { commits++; } },
+  }, 'commit', { deadlineMs: 1000 });
+  const events = [];
+  await assert.rejects(graph(null, undefined, { onEvent: event => events.push(event) }), { name: 'TimeoutError' });
+  assert.equal(commits, 0);
+  assert(events.some(event => event.fields.nodeId === 'read' && event.fields.state === 'timeout'));
+  assert(events.some(event => event.fields.nodeId === 'commit' && event.fields.state === 'skipped'));
+});
+
+test('the whole workflow deadline is checked between synchronous nodes before a commit', async () => {
+  let commits = 0;
+  const work = () => {
+    const until = performance.now() + 18;
+    while (performance.now() < until) { /* Microtasks finish before overdue timers. */ }
+    return 1;
+  };
+  const graph = defineDag({
+    first: { needs: [], execute: work },
+    second: { needs: ['first'], execute: work },
+    commit: { needs: ['second'], effect: 'commit', execute() { commits++; } },
+  }, 'commit', { deadlineMs: 30 });
+  await assert.rejects(graph(), { name: 'TimeoutError' });
+  assert.equal(commits, 0);
+});
+
 test('embodied agent coordination binds the same frame and refuses stale, untrusted or blocked results', async () => {
   const started = 5000;
   const missionInput = { workspaceId: 'workcell-1', missionId: 'mission-1' };

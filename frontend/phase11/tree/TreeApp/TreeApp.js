@@ -1,29 +1,29 @@
-import { TreePageNavigation } from '../TreePageNavigation/TreePageNavigation.js?v=4559f335b009b016';
-import { TreePageTransition } from '../TreePageTransition/TreePageTransition.js?v=4559f335b009b016';
-import { treeApi } from "../TreeApi/TreeApi.js?v=4559f335b009b016";
-import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=4559f335b009b016";
-import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=4559f335b009b016';
-import { openTreeAuthor } from '../../shared/TreeAuthorCard/TreeAuthorCard.js?v=4559f335b009b016';
-import { ActivityPublisher } from '../../shared/ActivityPublisher/ActivityPublisher.js?v=4559f335b009b016';
-import { CategoryRanking } from '../CategoryRanking/CategoryRanking.js?v=4559f335b009b016';
-import { trainingConsentControl } from '../TrainingConsent/TrainingConsent.js?v=4559f335b009b016';
-import { paintDiscussion } from '../../shared/DiscussionThreads/DiscussionThreads.js?v=4559f335b009b016';
-import { storyText } from '../StoryPreview/StoryPreview.js?v=4559f335b009b016';
-import { recordPublicCategoryView } from '../../shared/PersonalAgent/PersonalAgent.js?v=4559f335b009b016';
-import { preferenceSite } from '../../shared/PersonalAgent/PreferenceStore.js?v=4559f335b009b016';
-import { companionSession } from '../../shared/ClientBootstrap/ClientBootstrap.js?v=4559f335b009b016';
+import { TreePageNavigation } from '../TreePageNavigation/TreePageNavigation.js?v=2dd6e49eb0414a7e';
+import { TreePageTransition } from '../TreePageTransition/TreePageTransition.js?v=2dd6e49eb0414a7e';
+import { treeApi } from "../TreeApi/TreeApi.js?v=2dd6e49eb0414a7e";
+import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=2dd6e49eb0414a7e";
+import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=2dd6e49eb0414a7e';
+import { openTreeAuthor } from '../../shared/TreeAuthorCard/TreeAuthorCard.js?v=2dd6e49eb0414a7e';
+import { ActivityPublisher } from '../../shared/ActivityPublisher/ActivityPublisher.js?v=2dd6e49eb0414a7e';
+import { CategoryRanking } from '../CategoryRanking/CategoryRanking.js?v=2dd6e49eb0414a7e';
+import { trainingConsentControl } from '../TrainingConsent/TrainingConsent.js?v=2dd6e49eb0414a7e';
+import { paintDiscussion } from '../../shared/DiscussionThreads/DiscussionThreads.js?v=2dd6e49eb0414a7e';
+import { storyText } from '../StoryPreview/StoryPreview.js?v=2dd6e49eb0414a7e';
+import { recordPublicCategoryView } from '../../shared/PersonalAgent/PersonalAgent.js?v=2dd6e49eb0414a7e';
+import { preferenceSite } from '../../shared/PersonalAgent/PreferenceStore.js?v=2dd6e49eb0414a7e';
+import { companionSession } from '../../shared/ClientBootstrap/ClientBootstrap.js?v=2dd6e49eb0414a7e';
 mountNavigation('tree');
-import { VoiceRecorder } from '../VoiceRecorder/VoiceRecorder.js?v=4559f335b009b016';
-import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=4559f335b009b016';
-import { AnnouncementPlayer } from '../../shared/AnnouncementPlayer/AnnouncementPlayer.js?v=4559f335b009b016';
-import { formatChatTime } from '../../shared/TimeFormat/TimeFormat.js?v=4559f335b009b016';
+import { VoiceRecorder } from '../VoiceRecorder/VoiceRecorder.js?v=2dd6e49eb0414a7e';
+import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=2dd6e49eb0414a7e';
+import { AnnouncementPlayer } from '../../shared/AnnouncementPlayer/AnnouncementPlayer.js?v=2dd6e49eb0414a7e';
+import { formatChatTime } from '../../shared/TimeFormat/TimeFormat.js?v=2dd6e49eb0414a7e';
 
 const randomId = () => globalThis.crypto?.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,'0')).join('');
 const $ = selector => document.querySelector(selector);
 const api = new BusinessApi();
 const discussionStyle = document.createElement('link');
 discussionStyle.rel = 'stylesheet';
-discussionStyle.href = '/phase11/shared/DiscussionThreads/DiscussionThreads.css?v=4559f335b009b016';
+discussionStyle.href = '/phase11/shared/DiscussionThreads/DiscussionThreads.css?v=2dd6e49eb0414a7e';
 document.head.append(discussionStyle);
 const state = { posts: [], ranks: [], rankedPosts: [], total: '0', before: '', previous: [], detail: null,
   replyBefore: '', categories: [], recorded: null, since: '', keyword: '', replies: [], authorOnly: false, replyTarget: null, reportPost: null };
@@ -59,7 +59,7 @@ function updateScene(){
   scene?.update([...visible.values()],Number(state.total),state.ranks);
 }
 function ensureScene(){
-  sceneLoading??=import('../TreeScene/TreeScene.js?v=4559f335b009b016').then(({TreeScene})=>{
+  sceneLoading??=import('../TreeScene/TreeScene.js?v=2dd6e49eb0414a7e').then(({TreeScene})=>{
     scene=new TreeScene($('#scene'),openPost);
     scene.setVisible(document.body.dataset.treeView==='tree');updateScene();
   }).catch(()=>{

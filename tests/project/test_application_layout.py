@@ -46,10 +46,11 @@ class ApplicationLayout(unittest.TestCase):
             with self.subTest(artifact=name):
                 data = (ROOT / name).read_bytes()
                 if name == 'frontend/phase11/asset-manifest.json':
-                    evolution = json.loads((ROOT / 'docs/function3/frontend-lazy-assistant-evolution.json').read_text(encoding='utf-8'))
-                    original = subprocess.check_output(['git', 'show', evolution['baseCommit'] + ':' + name], cwd=ROOT)
-                    self.assertTrue(matches_text_digest(original, expected), 'migration manifest baseline changed')
-                    expected = reviewed_frontend_manifest_digest(expected, evolution)
+                    for record in ('frontend-lazy-assistant-evolution.json', 'frontend-dag-deadline-evolution.json'):
+                        evolution = json.loads((ROOT / 'docs/function3' / record).read_text(encoding='utf-8'))
+                        original = subprocess.check_output(['git', 'show', evolution['baseCommit'] + ':' + name], cwd=ROOT)
+                        self.assertTrue(matches_text_digest(original, expected), 'reviewed manifest baseline changed')
+                        expected = reviewed_frontend_manifest_digest(expected, evolution)
                 if name == 'docs/contracts/business-routes.json':
                     # Only source-location metadata follows moved C++ files.
                     text = data.decode('utf-8')

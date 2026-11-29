@@ -1,5 +1,5 @@
-import { filesApi } from "../../files/FilesApi/FilesApi.js?v=4559f335b009b016";
-import { createChatScope } from '../ChatScope/ChatScope.js?v=4559f335b009b016';
+import { filesApi } from "../../files/FilesApi/FilesApi.js?v=2dd6e49eb0414a7e";
+import { createChatScope } from '../ChatScope/ChatScope.js?v=2dd6e49eb0414a7e';
 export const dependencies={"resources":["$","elements","state","sender"],"commands":["setStatus","toast","createClientId","setButtonBusy","api","declaredMediaType","uploadFile","formatBytes","appendMessage","failPendingMessage","sendSocket","readAiTarget","refreshCancelButton","showSelectedFile"],"types":[],"events":true};
 /** Composer UI subscriptions. All listeners belong to the page lifecycle. */
 export function bindComposer(context) {
