@@ -300,9 +300,19 @@ r2 / r3 暴露并最终定位历史反转缺陷，r4 四组 CTest 三轮全过�
 ## 2026-11-28 构建兼容性与测试凭据隔离
 
 - TLS 构建检查已扩展为真正的 C++ 编译、链接探测，不运行探测程序、不建立网络连接。除拒绝导出 BoringSSL 目标外，也拒绝实际头文件污染和未解析符号；强制生成可执行文件，不能被外层 STATIC_LIBRARY 探测模式绕过。7 项专项测试、r125 的 57 项源码与 Observer HTTP 检查全部通过，提交 `4e56d44` 已推送至 Function3.7。
-- Linux 实测定位到“系统 OpenSSL 库 + 用户依赖前缀中的 BoringSSL 头文件”不一致。修复仅在隔离目录内复制公开系统头文件并校正编译顺序，不改系统安装、依赖源码或 backend/server。r117 配置成功，但构建触及 20 分钟上限，已停止自己拥有的进程组并保留证据；r128 从已有对象增量续建。尚不据此宣称主服务、Worker 链接或启动通过。
+- Linux 实测定位到“系统 OpenSSL 库 + 用户依赖前缀中的 BoringSSL 头文件”不一致。修复仅在隔离目录内复制公开系统头文件并校正编译顺序，不改系统安装、依赖源码或 backend/server。r117 配置成功，但构建触及 20 分钟上限，已停止自己拥有的进程组并保留证据；r128 从已有对象增量续建完成，构建 557.787 秒、隔离安装 0.175 秒，检查 1880 份对象依赖文件未再发现用户前缀中的 OpenSSL 头文件污染；旧超时记录不改写。主服务与 Worker 的后续结果见下方闭环复核。
 - r127 只读核验了两套有专用标记、Socket-only 的 PostgreSQL 测试库身份和有效参数。fsync、synchronous_commit、full_page_writes 均开启；未读取用户行、未改参数、未写库。这是测试环境前置核验，不是调参收益结论。r126 因 Windows 工作树 CRLF 与已提交 LF 摘要不同而在查询前拒绝；改用已提交 Git blob 的精确摘要后重试，旧记录保留，未放宽安全摘要比较。
 - 性能脚本新增 `--credential-directory /absolute/private-test-directory`，其中只引用 localhost.crt、localhost.key、token.key；校验绝对路径、目录与私密文件权限、所有权、常规文件和大小，拒绝符号链接。校验本身不读取密钥内容，并在任何数据库操作前完成；环境变量只传文件引用，秘密字节不进入报告。为兼容旧调用保留原默认引用，后续本轮隔离验收必须显式传入新生成的测试专用目录，不能借用日常服务凭据。
 - 凭据引用的离线测试覆盖错误路径、权限、文件类型和大小，并用禁止 read_text/read_bytes 的模拟证明校验不读取秘密；PostgreSQL 设置相关测试现为 14 项；新增入口后的 r130 源码与 Observer HTTP 回归再次 57 项全部通过。没有执行正式部署、数据库写入、系统服务调整或旧版本清理。
 
 本地证据相对 validation-runs/20261126-function37：source-ci-r125.json、source-ci-r130.json、tls-header-repair-r117.log、tls-header-resume-r128.log、isolated-pg-metadata-r126.log、isolated-pg-metadata-r127.log。构建的中间百分比不是总体验收进度，不能将“已提交”或“配置成功”当作“已上线”。
+
+### 隔离 Linux 闭环复核
+
+- r121：新的真实编译、链接探测在 Linux 配置阶段成功。主服务与 ONNX Worker 完整链接成功，无缺失动态依赖，未发现可执行文件自带未加前缀的 SSL_CTX_new / SSL_new / TLS_server_method 定义；gRPC Provider 与共享 HTTP codec 两项原生契约均返回 0。没有运行正式主服务或连接数据库。
+- r124：真实 Worker 两轮启停 / 恢复通过，证书验证开启，TLSv1.3 与 h2 协商成功；错误 CA、错误主机名均拒绝。生产模式短令牌、缺失 TLS 凭据均拒绝启动。CPU 绑定为 2、3，nice=5，两次停止约 0.11 秒，最后 ownedWorkerStopped=true。此处模型根为空，不把空载 RSS 或停止耗时当作真实模型推理性能。
+- r133：业务核心、HTTP 鉴权、聊天可靠性、AI 聊天编排、AI 容错、RAG、训练数据、文件权限 8 个已有 C++ 契约目标增量编译并经 CTest 全部通过。只使用内存与临时文件夹具，未访问数据库或加载真实模型。
+- r131：4 个已提交的 PostgreSQL 验证工具以提交 66fd10d 的原始 Git blob 摘要核验后上传到独立工具目录，原隔离源码和正式目录均未覆盖。所需静态输入与既有 wrk 已核实齐全。本轮 A/A 使用显式测试凭据目录，在额外批准后启动；结果尚未计为性能验收通过，不在编译期间测量。
+- 发布边界：本次编译输入仍是 c122fff 的隔离源码子集及逐项登记的 codec / TLS 补丁，不是完整发布 checkout。不得拿该子集的路径指纹冒充完整发布指纹，也不得将验证目录直接当正式部署。backend/server 源码保持冻结；真实模型负载、浏览器首屏 / 登录后页面、完整发布和旧版本清理仍需后续验收。
+
+新增证据：current-build-r121.log、worker-transport-r124.log、selected-cpp-contracts-r133.log、pg-tools-upload-r131.log。此前“仍在构建”的内容是历史阶段状态，以本节已记录结果为后续推进依据。
