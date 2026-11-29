@@ -14,6 +14,8 @@ import time
 import datetime
 from measurement_noise import digest, analyse, acceptance_result
 from benchmark_placement import resolve_placement, placed_command, verify_server_placement
+from chat_ack_stages import read_traces, analyse_ack_stages
+from benchmark_databases import TEST_DATABASES, resolve_database_plan, checked_connection
 from postgres_settings import capture_settings, record_round_settings, verify_test_cluster, psql_environment, capture_activity, activity_delta, benchmark_environment, benchmark_credentials
 from postgres_tuning_gate import evaluate as evaluate_postgres_tuning, validate_tuning_context
 
@@ -35,9 +37,18 @@ parser.add_argument('--baseline-commit-delay-us', type=int, default=0)
 parser.add_argument('--current-commit-delay-us', type=int, default=1000)
 parser.add_argument('--commit-siblings', type=int, default=5)
 parser.add_argument('--credential-directory', type=Path, help='Explicit private test-only directory containing localhost.crt, localhost.key and token.key; no secret bytes enter reports')
+parser.add_argument('--trace-acks',action='store_true',help='Diagnostic-only existing ACK stage instrumentation; excludes DB polling and never evaluates acceptance')
 parser.add_argument('--server-cpus',help='Explicit comma-separated CPUs for only the owned benchmark server; requires disjoint --load-cpus')
 parser.add_argument('--load-cpus',help='Explicit comma-separated CPUs for wrk and synthetic client subprocesses; never changes PostgreSQL or other services')
+parser.add_argument('--allowed-database', action='append', choices=TEST_DATABASES, help='本次允许访问的测试库；ACK 阶段诊断必须显式仅指定 function3_baseline_test')
 a=parser.parse_args()
+if a.trace_acks and (not a.diagnostic or (a.operations + a.mixed_warmup_operations) * 3 // 10 + 4 > 10000):parser.error('ACK tracing requires diagnostic mode and at most 10000 total ACK traces including warmup and readiness')
+try:
+    database_plan = resolve_database_plan(calibration=a.calibration, postgres_tuning=a.postgres_tuning,
+                                          diagnostic=a.diagnostic, trace_acks=a.trace_acks,
+                                          allowed_databases=a.allowed_database)
+except ValueError as error:
+    parser.error(str(error))
 credentials = {'WEB_TLS_CERT': '/home/pikachu/phase11-data/function3/runtime/localhost.crt',
                'WEB_TLS_KEY': '/home/pikachu/phase11-data/function3/runtime/localhost.key',
                'WEB_PHASE11_TOKEN_KEY_FILE': str(ROOT/'current.token.key')}
@@ -92,15 +103,23 @@ if (OUT/'summary.json').exists() or (OUT/'progress.json').exists():raise Runtime
 OUT.mkdir(parents=True,exist_ok=True)
 if not BEFORE.is_file():raise RuntimeError('Save the exact pre-change executable first; no substitute baseline accepted')
 summary={'stage':a.stage,'baselineStage':a.baseline_stage,'mode':'calibration' if a.calibration else 'diagnostic' if a.diagnostic else 'acceptance','roundsRequested':a.rounds,'baselineBinarySha256':binary_hashes['baseline'],'currentBinarySha256':binary_hashes['current'],'configuration':{'reactors':2,'httpWorkers':4,'wsWorkers':4,'databaseWorkers':4,'databasePool':4,'delivery':'local-durable' if a.synchronous_commit=='on' else 'non-durable-diagnostic-only','redis':False,'tts':False,'ai':False,'tlsPort':18444,'diagnostic':a.diagnostic,'synchronousCommit':a.synchronous_commit},'baseline':[],'current':[]}
+summary['configuration']['ackTracing'] = a.trace_acks
+summary['configuration']['databasePlan'] = database_plan
 summary['configuration']['cpuPlacement'] = {key: placement[key] for key in ('mode', 'serverCpus', 'loadCpus', 'inheritedCpus')}
-summary['workload']={'fastWarmupSeconds':3,'fastSeconds':10,'fastThreads':2,'fastConnections':64,'mixedOperations':a.operations,'mixedWarmupOperations':a.mixed_warmup_operations,'mixedWorkers':4,'httpListPercent':50,'historyPercent':20,'chatPercent':30,'residentSse':4,'harnessSha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),'placementSourceSha256':hashlib.sha256(Path(__file__).with_name('benchmark_placement.py').read_bytes()).hexdigest(),'mixedSourceSha256':hashlib.sha256((SOURCE/'benchmarks/function3_mixed.py').read_bytes()).hexdigest(),'measurementContextSourceSha256':hashlib.sha256((SOURCE/'benchmarks/measurement_context.py').read_bytes()).hexdigest(),'treeSourceSha256':hashlib.sha256((SOURCE/'benchmarks/function3_tree_reads.py').read_bytes()).hexdigest(),'supportSourceSha256':hashlib.sha256((SOURCE/'benchmarks/phase15_business_benchmark.py').read_bytes()).hexdigest()}
+summary['workload']={'fastWarmupSeconds':3,'fastSeconds':10,'fastThreads':2,'fastConnections':64,'mixedOperations':a.operations,'mixedWarmupOperations':a.mixed_warmup_operations,'mixedWorkers':4,'httpListPercent':50,'historyPercent':20,'chatPercent':30,'residentSse':4,'harnessSha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),'placementSourceSha256':hashlib.sha256(Path(__file__).with_name('benchmark_placement.py').read_bytes()).hexdigest(),'databaseScopeSourceSha256':hashlib.sha256(Path(__file__).with_name('benchmark_databases.py').read_bytes()).hexdigest(),'ackStagesSourceSha256':hashlib.sha256(Path(__file__).with_name('chat_ack_stages.py').read_bytes()).hexdigest(),'mixedSourceSha256':hashlib.sha256((SOURCE/'benchmarks/function3_mixed.py').read_bytes()).hexdigest(),'measurementContextSourceSha256':hashlib.sha256((SOURCE/'benchmarks/measurement_context.py').read_bytes()).hexdigest(),'treeSourceSha256':hashlib.sha256((SOURCE/'benchmarks/function3_tree_reads.py').read_bytes()).hexdigest(),'supportSourceSha256':hashlib.sha256((SOURCE/'benchmarks/phase15_business_benchmark.py').read_bytes()).hexdigest()}
 summary['environment']={'startedUtc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'kernel':os.uname().release,'cpuCount':os.cpu_count(),'loadAverageStart':os.getloadavg(),'governor':Path('/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor').read_text().strip() if Path('/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor').is_file() else 'unavailable','globalSettingsModified':False,'ioTimingSessionOnly':True}
 if a.postgres_tuning:
     validate_tuning_context(calibration, binary_hashes['baseline'], summary['configuration'], summary['workload'])
 # 复用已存在的基准库，追加缺少的迁移；不创建数据库、不接触原业务库。
 pg='/home/pikachu/phase11-deps/postgresql/18.6/bin/psql'
-baseline_connection='host=/home/pikachu/phase11-data/function3/pg/run port=55434 user=function3_test_admin dbname=function3_baseline_test'
-summary['postgresClusterIdentity'] = verify_test_cluster(pg, baseline_connection, 'function3_baseline_test')
+_, baseline_connection = checked_connection(database_plan, 'baseline')
+# 所有实际目标必须先通过只读身份检查，之后才可能执行迁移或夹具重置。
+identities = {}
+for variant in ('baseline', 'current'):
+    database, connection = checked_connection(database_plan, variant)
+    if database not in identities:
+        identities[database] = verify_test_cluster(pg, connection, database)
+summary['postgresClusterIdentity'] = identities['function3_baseline_test']
 if a.postgres_tuning:
     baseline_options = f" options='-c track_io_timing=on -c track_wal_io_timing=on -c commit_delay={a.baseline_commit_delay_us} -c commit_siblings={a.commit_siblings}'"
     observed = capture_settings(pg, baseline_connection + baseline_options, 'function3_baseline_test')
@@ -108,18 +127,19 @@ if a.postgres_tuning:
     if observed['settings'] != calibrated['postgresSettings']['baseline']:
         raise RuntimeError('Observed baseline settings drifted since calibration; no migrations or reset were performed')
 applied=set(subprocess.check_output([pg,'--no-psqlrc',baseline_connection,'-w','-qAtc','SELECT version FROM phase11_schema_migrations'],text=True,env=psql_environment(),timeout=10).splitlines())
-for migration in sorted((SOURCE/'backend/application/storage/postgres/migrations').glob('*.sql')):
-    if str(int(migration.name.split('_',1)[0])) not in applied:
-        subprocess.run([pg,'--no-psqlrc',baseline_connection,'-w','-v','ON_ERROR_STOP=1','-f',str(migration)],check=True,stdout=subprocess.DEVNULL,env=psql_environment(),timeout=30)
+pending_migrations = [migration for migration in sorted((SOURCE/'backend/application/storage/postgres/migrations').glob('*.sql'))
+                      if str(int(migration.name.split('_',1)[0])) not in applied]
+if a.trace_acks and pending_migrations:
+    raise RuntimeError('ACK 阶段诊断禁止隐式迁移；存在缺失迁移，尚未重置夹具或启动服务')
+for migration in pending_migrations:
+    subprocess.run([pg,'--no-psqlrc',baseline_connection,'-w','-v','ON_ERROR_STOP=1','-f',str(migration)],check=True,stdout=subprocess.DEVNULL,env=psql_environment(),timeout=30)
 rounds=1 if a.diagnostic else a.rounds
 if rounds<1:parser.error('--rounds must be >= 1')
 for round_number in range(1,rounds+1):
     for variant in (('baseline','current') if round_number%2 else ('current','baseline')):
-        folder=BASE if variant=='baseline' else SOURCE;db='function3_baseline_test' if a.calibration or a.postgres_tuning or variant=='baseline' else 'function3_phase11_test'
-        # 两个库本来就是可重置的基准/契约库。每轮清空测试夹具并重置ID，避免不同历史行数
-        # 混入架构对比；真实HTTP夹具库 runtime_test 和原业务 phase11 均不进入此路径。
-        assert db in ('function3_baseline_test','function3_phase11_test')
-        pg='/home/pikachu/phase11-deps/postgresql/18.6/bin/psql';connection=f'host=/home/pikachu/phase11-data/function3/pg/run port=55434 user=function3_test_admin dbname={db}'
+        folder=BASE if variant=='baseline' else SOURCE
+        # 可丢弃测试库不等于已获本次授权；两组必须使用预检过的显式路由。
+        db, connection = checked_connection(database_plan, variant)
         verify_test_cluster(pg, connection, db)
         reset="DO $$DECLARE targets text; BEGIN SELECT string_agg(format('%I.%I',schemaname,tablename),',') INTO targets FROM pg_tables WHERE schemaname='public' AND tablename NOT IN ('phase11_schema_migrations','tree_categories','speech_profiles'); EXECUTE 'TRUNCATE '||targets||' RESTART IDENTITY CASCADE'; END$$;"
         subprocess.run([pg,'--no-psqlrc',connection,'-w','-v','ON_ERROR_STOP=1','-qc',reset],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,env=psql_environment(),timeout=30)
@@ -131,11 +151,13 @@ for round_number in range(1,rounds+1):
         fixture.append(subprocess.check_output([pg,'--no-psqlrc',connection,'-w','-qAtc',"SELECT table_name,column_name,data_type,is_nullable,column_default FROM information_schema.columns WHERE table_schema='public' ORDER BY table_name,ordinal_position"],text=True,env=psql_environment(),timeout=10))
         env=benchmark_environment(os.environ)
         env.update({'WEB_SERVER_PORT':'18094','WEB_SERVER_REACTORS':'2','WEB_HTTP_WORKERS':'4','WEB_WS_WORKERS':'4','WEB_GRPC_ADDRESS':'127.0.0.1:50064',
-                    'WEB_PHASE11_DATABASE':f'host=/home/pikachu/phase11-data/function3/pg/run port=55434 user=function3_test_admin dbname={db}',
+                    'WEB_PHASE11_DATABASE':connection,
                     'WEB_PHASE11_DB_WORKERS':'4','WEB_PHASE11_DB_POOL':'4','WEB_FUNCTION3_ENABLE':'1',
                     'WEB_PHASE11_FILE_ROOT':str(OUT/(variant+'-files')),'WEB_FUNCTION3_MEDIA_ROOT':str(OUT/(variant+'-media')),
                     'WEB_TLS_PORT':'18444'})
         env.update(credentials)
+        if a.trace_acks:
+            env.update(WEB_OBSERVABILITY='1',WEB_CHAT_ACK_TRACE_LIMIT=str((a.operations+a.mixed_warmup_operations)*3//10+4))
         # Session-only, equal on both sides. Never ALTER SYSTEM or disable durability.
         options = "-c track_wal_io_timing=on -c track_io_timing=on -c synchronous_commit="+a.synchronous_commit
         if a.postgres_tuning:
@@ -172,7 +194,8 @@ for round_number in range(1,rounds+1):
             assert not re.search(r'(Socket errors|Non-2xx or 3xx responses)',fast),fast
             destination=OUT/f'{variant}-{round_number}-mixed.json'
             command=['python3',str(SOURCE/'benchmarks/function3_mixed.py'),'--server-pid',str(process.pid),'--operations',str(a.operations),'--warmup-operations',str(a.mixed_warmup_operations),'--output',str(destination)]
-            if a.diagnostic:command+=['--observe-database',db]
+            if a.trace_acks:command+=['--capture-acks']
+            elif a.diagnostic:command+=['--observe-database',db]
             activity_before = capture_activity(pg, env['WEB_PHASE11_DATABASE'], db)
             subprocess.run(placed_command(placement,'load',command),check=True,stdout=subprocess.DEVNULL)
             time.sleep(1.1)  # PG cumulative stats flush outside the measured client workload.
@@ -185,6 +208,9 @@ for round_number in range(1,rounds+1):
             if placement['loadCpus'] is not None and any(mixed['measurementContext']['loadGeneratorCpuAffinity'].get(when) != placement['loadCpus'] for when in ('before','after')):
                 raise RuntimeError('Load-generator affinity differs from the recorded configuration; retain failed evidence')
             entry['mixedWarmup'] = mixed['warmup']
+            if a.trace_acks:
+                log.flush()
+                entry['ackStageDiagnostic'] = analyse_ack_stages(mixed['ackSamples'],read_traces(log.name))
             entry.update(startTicks=ticks,database=db,binarySha256=binary_hashes[variant],configurationSha256=digest(summary['configuration']),workloadSha256=digest(summary['workload']),fixtureSha256=digest(fixture),ackSamples=mixed['durableChatAckSamples'])
             tree_output=OUT/f'{variant}-{round_number}-tree.json'
             subprocess.run(placed_command(placement,'load',['python3',str(SOURCE/'benchmarks/function3_tree_reads.py'),'--output',str(tree_output)]),check=True,stdout=subprocess.DEVNULL)

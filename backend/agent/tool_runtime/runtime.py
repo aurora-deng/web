@@ -1,7 +1,6 @@
 """Fail-closed calls, byte-bounded replies, redacted audit, cooperative deadlines."""
 from __future__ import annotations
 
-import copy
 import hashlib
 import json
 import math
@@ -14,7 +13,7 @@ from contextlib import closing
 from datetime import date, datetime, timezone
 
 from .registry import Effect, Registry
-from .schema import SchemaError, validate
+from .schema import SchemaError
 from .sources import Binding, CallContext, SourceValue
 
 
@@ -30,6 +29,15 @@ class ToolError(Exception):
 
 def encode(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def _copy_json(value):
+    """仅用于已通过参数契约或 json_value 检查的 JSON，不共享可变容器。"""
+    if type(value) is dict:
+        return {key: _copy_json(item) for key, item in value.items()}
+    if type(value) is list:
+        return [_copy_json(item) for item in value]
+    return value
 
 
 def json_value(value, depth=0, budget=None):
@@ -121,7 +129,7 @@ class ToolRuntime:
         self._bindings = {}
 
     def bind(self, name, binding: Binding):
-        spec = self.registry.tool(name)
+        spec = self.registry.tool_policy(name)
         if (not isinstance(binding, Binding) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,96}", binding.source)
                 or not callable(binding.authorize)):
             raise ValueError("invalid_binding")
@@ -150,10 +158,9 @@ class ToolRuntime:
             if not valid_name or not valid_trace or not valid_actor:
                 raise ToolError("invalid")
             try:
-                spec = self.registry.tool(name)
+                spec = self.registry.validate_tool(name, parameters)
             except KeyError:
                 raise ToolError("not_found") from None
-            validate(spec.parameters, parameters)
             if name == "chat.search":
                 if (parameters["scope"] == "conversation") != ("conversationId" in parameters):
                     raise ToolError("invalid")
@@ -168,13 +175,13 @@ class ToolRuntime:
             summary = {key: type(value).__name__ for key, value in parameters.items()}
             audit("started")  # audit unavailable => no side effect
             binding = self._bindings.get(name)
-            if binding is None or binding.authorize(actor_id, name, copy.deepcopy(parameters)) is not True:
+            if binding is None or binding.authorize(actor_id, name, _copy_json(parameters)) is not True:
                 raise ToolError("denied")
             context = CallContext(actor_id, trace_id, min(started + spec.timeout_ms / 1000, deadline) if deadline is not None else started + spec.timeout_ms / 1000)
             if time.monotonic() >= context.deadline:
                 raise ToolError("timeout")
-            observation = (binding.read(copy.deepcopy(parameters), context) if spec.effect == Effect.READ else
-                           binding.write.execute_once(name, copy.deepcopy(parameters), context))
+            observation = (binding.read(_copy_json(parameters), context) if spec.effect == Effect.READ else
+                           binding.write.execute_once(name, _copy_json(parameters), context))
             if time.monotonic() >= context.deadline:
                 raise ToolError("timeout")
             if (not isinstance(observation, SourceValue) or observation.source != binding.source
@@ -185,7 +192,7 @@ class ToolRuntime:
             if age < 0:
                 raise ToolError("invalid")
             json_value(observation.value)
-            value = copy.deepcopy(observation.value)
+            value = observation.value
             truncated = False
             if spec.max_items is not None:
                 # Collection ports must return a list, not hide an unbounded list in a dict.
@@ -196,6 +203,8 @@ class ToolRuntime:
                     bound = min(bound, 2 * parameters["radius"] + 1)
                 if len(value) > bound:
                     value, truncated = value[:bound], True
+            # 整个源结果仍须通过 JSON 边界检查，但只复制允许返回的部分。
+            value = _copy_json(value)
             if name == "material.search" and any(not isinstance(row, dict) or set(row) - {"materialId", "title", "kind", "anchor", "score"} for row in value):
                 raise ToolError("invalid")
             if name == "material.chunk":

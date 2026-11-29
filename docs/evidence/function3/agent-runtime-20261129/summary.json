@@ -1,0 +1,39 @@
+{
+  "schema": "agent-runtime-comparison-v1",
+  "runOrder": [
+    "baseline-1",
+    "candidate-1",
+    "candidate-2",
+    "baseline-2"
+  ],
+  "roundsPerImplementation": 18,
+  "allSamplesRetained": true,
+  "scope": "合成数据、进程内分派，不含数据库、网络或磁盘审计；不能推导聊天 ACK 或线上吞吐收益。",
+  "cases": {
+    "registry_construct": {
+      "baselineMedianUs": 2870.583,
+      "candidateMedianUs": 1812.7271999999998,
+      "reductionPercent": 36.851601225256346
+    },
+    "tool_small": {
+      "baselineMedianUs": 118.60050000000001,
+      "candidateMedianUs": 58.0797,
+      "reductionPercent": 51.02912719592245
+    },
+    "skill_small": {
+      "baselineMedianUs": 216.5461,
+      "candidateMedianUs": 111.5455,
+      "reductionPercent": 48.48879753549013
+    },
+    "tool_bounded_200_to_5": {
+      "baselineMedianUs": 971.5545999999999,
+      "candidateMedianUs": 441.9778,
+      "reductionPercent": 54.508187187832775
+    },
+    "skill_bounded_200_to_5": {
+      "baselineMedianUs": 1102.013,
+      "candidateMedianUs": 501.3543,
+      "reductionPercent": 54.50559113186505
+    }
+  }
+}

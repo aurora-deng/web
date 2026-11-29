@@ -64,7 +64,7 @@ Web 不再单独扩展新框架，只保留工程能力和必要的就业兜底�
 
 - Ubuntu LTS、ROS 2 的一个 LTS 发行版、colcon、ament_cmake。
 - C++17/20、rclcpp、launch、rosbag2、tf2、GoogleTest。
-- clang-format、clang-tidy、GDB、AddressSanitizer/UndefinedBehaviorSanitizer。
+- 代码格式化（clang-format）、静态检查（clang-tidy）、调试器（GDB）、地址与未定义行为检测（AddressSanitizer / UndefinedBehaviorSanitizer）。
 - CMake、Git；Docker 仅用于固定开发环境，不作为学习重点。
 
 ### 项目交付：可观测的多节点数据管线
@@ -96,7 +96,7 @@ Web 不再单独扩展新框架，只保留工程能力和必要的就业兜底�
 
 ### 具体技术栈
 
-- ROS 2 QoS：reliability、durability、history、depth、deadline、lifespan、liveliness。
+- ROS 2 QoS（服务质量）：可靠性（reliability）、持久性（durability）、历史保留策略（history）、队列深度（depth）、截止时间（deadline）、消息寿命（lifespan）、活性（liveliness）。
 - 至少对比两种常用 RMW/DDS 实现，不要求深挖全部源码。
 - Wireshark、ros2 tracing 或 LTTng、perf、top/htop。
 - Linux 网络基础：UDP、组播、socket buffer、丢包与 MTU。
@@ -129,9 +129,9 @@ Web 不再单独扩展新框架，只保留工程能力和必要的就业兜底�
 
 ### 具体技术栈
 
-- Linux pthread、SCHED_FIFO/SCHED_RR、CPU affinity、mlockall。
+- Linux POSIX 线程（pthread）、先进先出 / 轮转实时调度策略（SCHED_FIFO / SCHED_RR）、CPU 亲和性（CPU affinity）、内存驻留锁定（mlockall）。
 - PREEMPT_RT 的概念、安装和对比测试；不要求自行维护内核。
-- cyclictest、perf、ftrace/trace-cmd。
+- 调度延迟测试（cyclictest）、性能分析（perf）、内核跟踪（ftrace / trace-cmd）。
 - C++ 并发：atomic、mutex、condition_variable、有界队列、RAII。
 - 基础无锁思想；只在测量证明锁是瓶颈时实现无锁结构。
 

@@ -48,7 +48,7 @@ Session/Parser
 
 ## 刻意不做（停扩）
 
-- WebSocket / SSE / HTTP/2 / gRPC  
+- 通信协议：WebSocket / SSE / HTTP/2 / gRPC  
 - io_uring / SSL/TLS / NUMA 专项  
 - 继续横向加协议以“凑简历名词”
 

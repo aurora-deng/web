@@ -52,7 +52,7 @@ QPS 能到多少？
 
 ## 2. 核心指标：每个词都讲清楚
 
-### 2.1 QPS（Queries Per Second）
+### 2.1 每秒请求数（QPS，Queries Per Second）
 
 **每秒处理多少个请求。**
 

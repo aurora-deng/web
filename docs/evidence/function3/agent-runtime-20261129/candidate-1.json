@@ -1,0 +1,90 @@
+{
+  "schema": "agent-runtime-microbenchmark-v1",
+  "python": "3.12.7",
+  "iterationsPerRound": 500,
+  "rounds": 9,
+  "warmupCallsPerCase": 100,
+  "databaseAccessed": false,
+  "networkUsed": false,
+  "auditMode": "construct-and-count-no-disk",
+  "allSamplesRetained": true,
+  "implementationHashes": {
+    "catalog.py": "aa7a65e9ad4a6b9b0254dbc771fca3fe3b7a98f80c5954e293ec92a4a561d3e5",
+    "registry.py": "85685733f80bd82d7eb7acec4649df101d415d956288e133707683be69b70e6c",
+    "runtime.py": "9bb4c76d7d21d656cc131d7df1ec13952e13f03510173db20a66e44e6fae8c56",
+    "skills.py": "3fbff7e10dc8e9c9ce43e60abda218fe152c37eb7f806c1ef8674c0313fd48e6"
+  },
+  "cases": {
+    "registry_construct": {
+      "medianUs": 1814.3201999999999,
+      "roundMeanUs": [
+        1784.2194,
+        1827.716,
+        1772.5342,
+        1814.3201999999999,
+        1841.355,
+        1776.8736000000001,
+        1869.5906,
+        1763.1136000000001,
+        1851.675
+      ]
+    },
+    "tool_small": {
+      "medianUs": 60.0178,
+      "roundMeanUs": [
+        68.4222,
+        54.185,
+        61.3528,
+        60.0178,
+        55.8498,
+        63.232,
+        69.82039999999999,
+        56.916199999999996,
+        57.272800000000004
+      ]
+    },
+    "skill_small": {
+      "medianUs": 116.87,
+      "roundMeanUs": [
+        125.8078,
+        132.74939999999998,
+        116.87,
+        110.893,
+        107.7464,
+        107.9556,
+        109.01180000000001,
+        129.0756,
+        128.0586
+      ]
+    },
+    "tool_bounded_200_to_5": {
+      "medianUs": 444.4028,
+      "roundMeanUs": [
+        468.065,
+        423.1752,
+        485.472,
+        439.5528,
+        419.242,
+        476.57840000000004,
+        429.293,
+        444.4028,
+        450.62440000000004
+      ]
+    },
+    "skill_bounded_200_to_5": {
+      "medianUs": 501.22720000000004,
+      "roundMeanUs": [
+        472.5358,
+        494.3536,
+        501.22720000000004,
+        514.164,
+        486.4726,
+        522.9467999999999,
+        501.4814,
+        506.12359999999995,
+        499.5218
+      ]
+    }
+  },
+  "auditRecords": 55212
+}

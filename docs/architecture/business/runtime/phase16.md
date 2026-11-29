@@ -185,7 +185,7 @@ python3 scripts/phase11/phase16-soak.py \
 
 ## 10. 验证结果与限制
 
-- Linux Release：93/93；Debug：93/93；ASan + LSan + UBSan：93/93。
+- Linux 发布构建（Release）：93/93；调试构建（Debug）：93/93；地址、泄漏与未定义行为检测（ASan + LSan + UBSan）：93/93。
 - 轮询和主动唤醒 A/B：各三轮，业务错误均为 0。
 - 15 秒稳定性 smoke：30/30 成功。
 - PostgreSQL 停止/恢复：liveness 200，readiness 503 → 200，无需重启 Web 进程。

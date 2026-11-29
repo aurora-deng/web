@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-11-28",
+  "generated": "2026-11-29",
   "scope": "public human-readable documents; raw evidence and local account files excluded",
   "documents": [
     {
@@ -1018,6 +1018,12 @@
       "kind": "document"
     },
     {
+      "path": "docs/function3/ack-stage-diagnosis.md",
+      "title": "ACK 阶段诊断与噪声修复记录",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
       "path": "docs/function3/model-benchmark.md",
       "title": "离线合成模型对比",
       "category": "function3",
@@ -1685,7 +1691,7 @@
     },
     {
       "path": "docs/testing/TESTING.md",
-      "title": "Testing and runtime verification",
+      "title": "测试与运行时验证",
       "category": "testing",
       "kind": "document"
     },

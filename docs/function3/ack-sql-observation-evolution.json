@@ -1,0 +1,10 @@
+{
+  "schema": "reviewed-ack-observation-evolution-v1",
+  "path": "backend/application/observability/tracing/ChatAckTrace.h",
+  "baseCommit": "f67c932848d3a99a8422f1fea48ff71692b1e558",
+  "sourceWorktreeBaseCommit": "a0e93e4c774d7fcc9d76074b2e6ffa14d8a38976",
+  "migrationSemanticSha256": "8eddf5234c6ab870d177cacecb0dfacd1f24b9b32446481000b3d2198d73f05c",
+  "implementationSemanticSha256": "591a5bb468c5d9f6e15f508effcec9f8e107bdbd4a8849a74b7b55ade738e337",
+  "reason": "经本次授权新增默认关闭、有界且不接收 SQL 文本或参数的提交前驱动调用与线程 CPU 数值观测。保留原迁移哈希，不将行为变更描述成目录迁移。",
+  "regressionTest": "tests/function3/unit/chat_ack_trace.cpp"
+}

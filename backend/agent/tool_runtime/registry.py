@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from enum import Enum
 from types import MappingProxyType
 
-from .schema import SchemaError, check_schema
+from .schema import SchemaError, check_schema, validate
 
 
 class Precondition(str, Enum):
@@ -48,6 +48,23 @@ class SkillSpec:
     description: str = ""
 
 
+@dataclass(frozen=True)
+class _ToolPolicy:
+    effect: Effect
+    max_bytes: int
+    timeout_ms: int
+    max_age_seconds: int
+    max_items: int | None
+
+
+@dataclass(frozen=True)
+class _SkillPolicy:
+    effect: Effect
+    preconditions: tuple[Precondition, ...]
+    timeout_ms: int
+    version: int
+
+
 _INTERNAL = {"database", "idatabase", "itransaction", "postgresstore", "transaction", "sql", "shell", "filesystem", "fetch", "begin", "commit", "rollback"}
 
 
@@ -79,6 +96,8 @@ class Registry:
     def __init__(self):
         self._tools = {}
         self._skills = {}
+        self._tool_policies = {}
+        self._skill_policies = {}
 
     def add_tool(self, spec: ToolSpec):
         _parameters(spec)
@@ -93,6 +112,8 @@ class Registry:
         if (spec.name, spec.version) in self._tools:
             raise ValueError("duplicate_tool")
         self._tools[spec.name, spec.version] = copy.deepcopy(spec)
+        self._tool_policies[spec.name, spec.version] = _ToolPolicy(
+            spec.effect, spec.max_bytes, spec.timeout_ms, spec.max_age_seconds, spec.max_items)
 
     def add_skill(self, spec: SkillSpec):
         _parameters(spec)
@@ -106,6 +127,8 @@ class Registry:
         if (spec.name, spec.version) in self._skills:
             raise ValueError("duplicate_skill")
         self._skills[spec.name, spec.version] = copy.deepcopy(spec)
+        self._skill_policies[spec.name, spec.version] = _SkillPolicy(
+            spec.effect, tuple(spec.preconditions), spec.timeout_ms, spec.version)
 
     @property
     def tools(self):
@@ -120,6 +143,21 @@ class Registry:
 
     def skill(self, name, version=1):
         return copy.deepcopy(self._skills[name, version])
+
+
+    def tool_policy(self, name, version=1):
+        """只返回不可变的执行限制，不把内部参数契约交给调用者。"""
+        return self._tool_policies[name, version]
+
+    def validate_tool(self, name, parameters, version=1):
+        spec = self._tools[name, version]
+        validate(spec.parameters, parameters)
+        return self._tool_policies[name, version]
+
+    def validate_skill(self, name, parameters, version=1):
+        spec = self._skills[name, version]
+        validate(spec.parameters, parameters)
+        return self._skill_policies[name, version]
 
 
 def text(maximum=128, *, pattern=None, enum=None):
@@ -152,11 +190,8 @@ ANCHOR = obj({"kind": text(4, enum=["page", "time"]), "offset": integer(0, 86400
 
 def default_registry():
     """Load checked-in contracts in their stable v1 order, never external plugins."""
-    from .catalog import load_specs
+    from .catalog import populate_registry
 
     registry = Registry()
-    for spec in load_specs("tools"):
-        registry.add_tool(spec)
-    for spec in load_specs("skills"):
-        registry.add_skill(spec)
+    populate_registry(registry)
     return registry

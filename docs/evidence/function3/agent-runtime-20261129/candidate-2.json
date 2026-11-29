@@ -1,0 +1,90 @@
+{
+  "schema": "agent-runtime-microbenchmark-v1",
+  "python": "3.12.7",
+  "iterationsPerRound": 500,
+  "rounds": 9,
+  "warmupCallsPerCase": 100,
+  "databaseAccessed": false,
+  "networkUsed": false,
+  "auditMode": "construct-and-count-no-disk",
+  "allSamplesRetained": true,
+  "implementationHashes": {
+    "catalog.py": "aa7a65e9ad4a6b9b0254dbc771fca3fe3b7a98f80c5954e293ec92a4a561d3e5",
+    "registry.py": "85685733f80bd82d7eb7acec4649df101d415d956288e133707683be69b70e6c",
+    "runtime.py": "9bb4c76d7d21d656cc131d7df1ec13952e13f03510173db20a66e44e6fae8c56",
+    "skills.py": "3fbff7e10dc8e9c9ce43e60abda218fe152c37eb7f806c1ef8674c0313fd48e6"
+  },
+  "cases": {
+    "registry_construct": {
+      "medianUs": 1811.1342,
+      "roundMeanUs": [
+        1833.1834,
+        1874.4516,
+        1769.4946,
+        1758.857,
+        1814.4788,
+        1913.1678,
+        1752.1176,
+        1811.1342,
+        1797.0564
+      ]
+    },
+    "tool_small": {
+      "medianUs": 58.0734,
+      "roundMeanUs": [
+        54.9134,
+        51.1184,
+        74.4754,
+        56.0102,
+        58.0734,
+        61.3452,
+        56.1192,
+        74.31639999999999,
+        58.086
+      ]
+    },
+    "skill_small": {
+      "medianUs": 108.9874,
+      "roundMeanUs": [
+        104.017,
+        108.9874,
+        112.198,
+        106.3776,
+        115.71839999999999,
+        104.343,
+        118.0972,
+        108.9542,
+        172.5274
+      ]
+    },
+    "tool_bounded_200_to_5": {
+      "medianUs": 429.558,
+      "roundMeanUs": [
+        429.558,
+        481.365,
+        450.97520000000003,
+        426.21540000000005,
+        450.623,
+        420.1692,
+        452.1296,
+        422.629,
+        419.5324
+      ]
+    },
+    "skill_bounded_200_to_5": {
+      "medianUs": 507.58,
+      "roundMeanUs": [
+        519.4295999999999,
+        483.20779999999996,
+        507.58,
+        459.745,
+        514.4978,
+        511.35659999999996,
+        490.6542,
+        548.53,
+        497.53159999999997
+      ]
+    }
+  },
+  "auditRecords": 55212
+}

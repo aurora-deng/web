@@ -23,7 +23,7 @@ P0 · S1 定时间语义，P1 实测跨主机。时钟像两台各自走的秒�
 | 顺序和对账 | D3。能用序号窗口、设备启动代号和 fencing token 分别解决数据排序与调度权威 |
 | 取舍 | D3。能说明在两机测量中何时已有时钟质量够用，何时需要评估 PTP 和硬件授时 |
 
-[ROS 2 Clock and Time](https://design.ros2.org/articles/clock_and_time.html)
+[ROS 2 时钟与时间设计](https://design.ros2.org/articles/clock_and_time.html)
 
 ## 实施步骤
 

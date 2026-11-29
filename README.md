@@ -4,7 +4,7 @@
 
 **从 C++20 网络服务，到可观测的业务系统与 Agent 工作流。**
 
-A C++20 web server, business workbench, and approval-gated agent playground.
+基于 C++20 的 Web 服务器、业务工作台与需要审批的智能体实验平台。
 
 [![CI](https://github.com/aurora-deng/web/actions/workflows/ci.yml/badge.svg?branch=Function3.7)](https://github.com/aurora-deng/web/actions/workflows/ci.yml?query=branch%3AFunction3.7)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)

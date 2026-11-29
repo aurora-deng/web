@@ -17,6 +17,7 @@ class ApplicationObservabilityLayout(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.manifest=json.loads((ROOT/migration.MANIFEST).read_text(encoding='utf-8'))
+        cls.evolution=json.loads((ROOT/'docs/function3/ack-sql-observation-evolution.json').read_text(encoding='utf-8'))
 
     def test_components_are_in_responsibility_directories(self):
         self.assertEqual(self.manifest['moves'],[list(move) for move in migration.MOVES])
@@ -26,9 +27,24 @@ class ApplicationObservabilityLayout(unittest.TestCase):
             with self.subTest(component=new):
                 self.assertFalse((ROOT/old).exists(),old)
                 self.assertTrue((ROOT/new).is_file(),new)
-                self.assertTrue(matches_text_digest((ROOT/new).read_bytes(),
-                                self.manifest['semanticSha256'][new],
+                expected=self.manifest['semanticSha256'][new]
+                if new==self.evolution['path']:
+                    expected=self.evolution['implementationSemanticSha256']
+                self.assertTrue(matches_text_digest((ROOT/new).read_bytes(), expected,
                                 lambda value: migration.semantic_digest(value.decode('utf-8'))), new)
+
+    def test_ack_evolution_retains_migration_evidence_and_exact_new_digest(self):
+        item=self.evolution
+        self.assertEqual(item['path'],'backend/application/observability/tracing/ChatAckTrace.h')
+        self.assertEqual(item['migrationSemanticSha256'],self.manifest['semanticSha256'][item['path']])
+        self.assertNotEqual(item['migrationSemanticSha256'],item['implementationSemanticSha256'])
+        original=subprocess.check_output(['git','show',item['baseCommit']+':'+item['path']],cwd=ROOT)
+        digest=lambda value: migration.semantic_digest(value.decode('utf-8'))
+        self.assertTrue(matches_text_digest(original,item['migrationSemanticSha256'],digest))
+        current=(ROOT/item['path']).read_bytes()
+        self.assertFalse(matches_text_digest(current+b'// unreviewed change\n',item['implementationSemanticSha256'],digest))
+        self.assertEqual(item['regressionTest'],'tests/function3/unit/chat_ack_trace.cpp')
+        self.assertTrue((ROOT/item['regressionTest']).is_file())
 
     def test_cmake_and_runtime_allowlist_use_canonical_paths(self):
         cmake=(ROOT/'CMakeLists.txt').read_text(encoding='utf-8')

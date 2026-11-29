@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from .registry import Effect, Precondition
 from .runtime import AuditRecord, ToolError, encode, planner_mode
-from .schema import SchemaError, validate
+from .schema import SchemaError
 from .workspace import connect
 
 
@@ -36,9 +36,8 @@ class RulesPlanner:
         routes={"status":"fleet.get_task_status","recall":"chat.recall","summarize":"chat.summarize",
                 "search_material":"study.search_material","log_progress":"study.log_progress","mistake_add":"study.mistake_add"}
         name=routes.get(intent,intent)
-        try: spec=self.registry.skill(name)
+        try: spec=self.registry.validate_skill(name,parameters)
         except KeyError: raise ToolError("not_found") from None
-        validate(spec.parameters,parameters)
         return {"skillId":name,"version":spec.version,"parameters":parameters,"planner":"rules"}
 
 
@@ -74,7 +73,7 @@ class SkillRuntime:
 
     def confirm(self, actor, name, parameters, version=1):
         """Called only by an authenticated, CSRF-checked user action, not the Planner/tool interface."""
-        spec=self.registry.skill(name,version); validate(spec.parameters,parameters)
+        spec=self.registry.validate_skill(name,parameters,version)
         if spec.effect!=Effect.EXTERNAL or not self.store.authorize(actor,name,parameters): raise ToolError("denied")
         return ConfirmedIntent(actor,name,version,hashlib.sha256(encode(parameters)).hexdigest(),time.monotonic()+60,self._issuer)
 
@@ -88,9 +87,8 @@ class SkillRuntime:
             self.tools.audit.append(AuditRecord(safe_name,safe_trace,hashlib.sha256(safe_actor.encode()).hexdigest(),summary,round((time.monotonic()-started)*1000,3),code,datetime.now(timezone.utc).isoformat()))
         try:
             if type(version) is not int or not isinstance(name,str): raise ToolError("invalid")
-            try: spec=self.registry.skill(name,version)
+            try: spec=self.registry.validate_skill(name,parameters,version)
             except KeyError: raise ToolError("not_found") from None
-            validate(spec.parameters,parameters)
             if name=="chat.recall" and ((parameters["scope"]=="conversation")!=("conversationId" in parameters)): raise ToolError("invalid")
             if "date" in parameters:
                 try: date.fromisoformat(parameters["date"])

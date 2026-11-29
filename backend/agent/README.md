@@ -32,7 +32,23 @@ python scripts/project/generate_skill_catalog.py --check
 Nebula 测试使用真实的 `client/yantu/runtime/server.py::Storage` 和合成账号 SQLite：覆盖全部 15 个读入口、3 个写入口、同键并发重放、回执失败回滚、适配器重建和不覆盖用户修改的撤销。
 原生聊天及 Fleet 使用固定测试端口的模拟对象，不向网络发请求，也不代表线上接口、gRPC Worker 或登录页面已经验收。
 
-## 仍未完成
+## 运行时开销优化
 
-`backend/ai` 的 C++ 目录移动、CMake 引用调整、独立 AI 准备执行器和 gRPC Worker 日常服务接入仍需实现与 Linux 编译验证。
-本轮实现尚未部署，不能以离线通过替代生产验收。
+- 请求期间在 Registry 内校验已登记的参数契约，只返回不可变的执行限制，避免每次深拷贝整份契约；公开的 `tool()`、`skill()` 和清单仍返回独立副本。
+- 注册默认工具与技能时只做一次准入复制，各 Registry 的可变契约互相独立。
+- 已验证的 JSON 只复制可变容器；鉴权回调与业务回调分别拿到独立参数，返回结果也不会与数据源共享可变对象。
+- 仍检查完整源结果的 JSON 类型、深度和节点数；集合按请求上限截取后再复制，超出返回范围的非法数据仍会拒绝。
+- 每次调用仍执行鉴权、审计、截止时间、新鲜度和字节上限检查，不缓存账号、权限、业务结果或确认凭证。
+
+使用固定合成数据复测分派开销：
+
+```text
+python -B benchmarks/agent_runtime.py --iterations 500 --rounds 9 --output build/agent-runtime.json
+```
+
+输出文件必须不存在，避免覆盖旧证据。基准计入审计记录构造与计数，不包含磁盘审计、数据库和网络；不能据此推导线上 ACK 或整站吞吐收益。
+本轮对照采用原版、新版、新版、原版顺序，每种实现保留 18 个轮次的全部均值。[数值报告](../../docs/evidence/function3/agent-runtime-20261129/summary.json)
+
+## 验收边界
+
+各阶段实施和 Linux 证据见 [优化进度](../../docs/function3/optimization-progress.md)。本轮 Python 运行时变更未部署；离线通过不能替代真实 HTTP、PostgreSQL、gRPC 与模型负载验收。

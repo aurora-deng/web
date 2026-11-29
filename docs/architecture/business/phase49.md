@@ -1,4 +1,4 @@
-<!-- Compatibility redirect: documentation reorganization 2026-11-03 -->
+<!-- Compatibility redirect: 2026-11-03 文档目录重组的兼容跳转 -->
 # 文档已分类迁移
 
 正文已移动到 [phase49](engineering/phase49.md)。

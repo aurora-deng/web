@@ -667,6 +667,13 @@ if(BUILD_TESTING)
         target_include_directories(function3_commit_wakeup PRIVATE ${PROJECT_SOURCE_DIR})
         target_link_libraries(function3_commit_wakeup PRIVATE webserver_sanitizers)
         add_test(NAME function3_commit_wakeup COMMAND function3_commit_wakeup)
+        add_executable(function3_chat_ack_trace tests/function3/unit/chat_ack_trace.cpp)
+        target_include_directories(function3_chat_ack_trace PRIVATE ${PROJECT_SOURCE_DIR})
+        target_link_libraries(function3_chat_ack_trace PRIVATE webserver_sanitizers Threads::Threads)
+        add_test(NAME function3_chat_ack_trace_sampled
+            COMMAND ${CMAKE_COMMAND} -E env WEB_CHAT_ACK_TRACE_LIMIT=8 $<TARGET_FILE:function3_chat_ack_trace> sampled)
+        add_test(NAME function3_chat_ack_trace_disabled
+            COMMAND ${CMAKE_COMMAND} -E env WEB_CHAT_ACK_TRACE_LIMIT=0 $<TARGET_FILE:function3_chat_ack_trace> disabled)
         add_executable(function3_realtime_relay tests/function3/unit/realtime_relay.cpp)
         target_link_libraries(function3_realtime_relay PRIVATE webserver_phase11)
         add_test(NAME function3_realtime_relay COMMAND function3_realtime_relay)

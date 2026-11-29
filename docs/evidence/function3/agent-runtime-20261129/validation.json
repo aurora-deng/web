@@ -1,0 +1,84 @@
+{
+  "schema": "agent-runtime-validation-v1",
+  "checks": [
+    {
+      "name": "tools",
+      "exitCode": 0,
+      "tests": 35
+    },
+    {
+      "name": "skills",
+      "exitCode": 0,
+      "tests": 15
+    },
+    {
+      "name": "catalog",
+      "exitCode": 0,
+      "tests": 6
+    },
+    {
+      "name": "nebula",
+      "exitCode": 0,
+      "tests": 10
+    },
+    {
+      "name": "workbench",
+      "exitCode": 5,
+      "tests": 0
+    },
+    {
+      "name": "control",
+      "exitCode": 0,
+      "tests": 2
+    },
+    {
+      "name": "routes",
+      "exitCode": 0,
+      "tests": 6
+    },
+    {
+      "name": "startup",
+      "exitCode": 0,
+      "tests": 8
+    },
+    {
+      "name": "delivery",
+      "exitCode": 0,
+      "tests": 11
+    },
+    {
+      "name": "boundaries",
+      "exitCode": 0,
+      "tests": null
+    },
+    {
+      "name": "skill-generation",
+      "exitCode": 0,
+      "tests": null
+    }
+  ],
+  "passedUnitTests": 93,
+  "httpLoopbackPassed": false,
+  "httpFailure": "WinError 10013: socket access denied",
+  "fullSourceCiRun": false,
+  "remoteAckRun": false,
+  "remoteDatabaseAccessed": false,
+  "productionDatabaseAccessed": false,
+  "localSyntheticSqliteUsed": true,
+  "nativeCodeChangedByThisBatch": false,
+  "initialCatalogFailure": "Default temporary directory write denied; unchanged suite passed with workspace TEMP/TMP.",
+  "supplementalChecks": [
+    {
+      "name": "test_source_inventory",
+      "tests": 3,
+      "passed": true
+    },
+    {
+      "name": "test_mixed_measurement",
+      "tests": 20,
+      "passed": true
+    }
+  ],
+  "benchmarkFinalSmokePassed": true,
+  "allMeasurementAuditCountsVerified": true
+}

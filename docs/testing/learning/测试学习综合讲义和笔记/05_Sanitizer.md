@@ -88,7 +88,7 @@ ERROR: AddressSanitizer: heap-use-after-free
 
 对你这种 Connection / Buffer 项目，**UAF 是头号敌人**。
 
-### 3.2 UBSan —— Undefined Behavior Sanitizer
+### 3.2 未定义行为检测器（UBSan，Undefined Behavior Sanitizer）
 
 查「C++ 没定义该怎么做」的行为，例如：
 

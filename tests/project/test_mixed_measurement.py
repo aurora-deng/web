@@ -270,5 +270,124 @@ class PlacementTests(unittest.TestCase):
         self.assertIn("disjoint", result.stderr)
 
 
+class AckStageTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        folder = ROOT / "scripts/function3/validation"
+        spec = importlib.util.spec_from_file_location("measurement_noise", folder / "measurement_noise.py")
+        noise = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(noise)
+        spec = importlib.util.spec_from_file_location("chat_ack_stages", folder / "chat_ack_stages.py")
+        cls.stages = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, {"measurement_noise": noise}):
+            spec.loader.exec_module(cls.stages)
+
+    @staticmethod
+    def trace():
+        return {"queueUs": 1000, "poolAcquireUs": 100, "commitStartUs": 2000,
+                "commitUs": 3000, "ackReadyUs": 5500}
+
+    def test_all_samples_retained_and_tail_is_joined_by_synthetic_identity(self):
+        samples = [{"messageId": str(n), "rttMs": n + 10.0} for n in range(1, 201)]
+        traces = {str(n): self.trace() for n in range(1, 201)}
+        result = self.stages.analyse_ack_stages(samples, traces)
+        self.assertEqual(result["pairedSamples"], 200)
+        self.assertEqual(result["slowestOnePercent"]["samples"], 2)
+        self.assertEqual(result["allSamples"]["commitUs"]["p99"], 3.0)
+        self.assertGreater(result["slowestOnePercent"]["stages"]["clientRttMs"]["p50"], 200)
+        self.assertEqual(result["allSamples"]["clientTransportSchedulingResidualMs"]["samples"], 200)
+        self.assertFalse(result["rawIdentifiersReturned"] or result["acceptanceGateChanged"])
+        self.assertEqual(result["outliersRemoved"], 0)
+        self.assertNotIn("messageId", json.dumps(result))
+        traces["1"]["queueUs"] = -1
+        result = self.stages.analyse_ack_stages(samples, traces)
+        self.assertEqual(result["allSamples"]["queueUs"]["samples"], 199)
+
+    def test_missing_pairs_invalid_timings_and_overlap_are_rejected(self):
+        samples = [{"messageId": "1", "rttMs": 10.0}]
+        for invalid in ({}, {"1": {**self.trace(), "commitUs": -1}},
+                        {"1": {**self.trace(), "queueUs": True}},
+                        {"1": {**self.trace(), "ackReadyUs": 1}}):
+            with self.subTest(trace=invalid), self.assertRaises(ValueError):
+                self.stages.analyse_ack_stages(samples, invalid)
+        for invalid in ([], samples * 2, [{"messageId": "1", "rttMs": float("nan")}],
+                        [{"messageId": "secret-looking-id", "rttMs": 10}]):
+            with self.subTest(samples=invalid), self.assertRaises(ValueError):
+                self.stages.analyse_ack_stages(invalid, {"1": self.trace()})
+
+    def test_trace_reader_is_bounded_and_does_not_return_raw_log_data(self):
+        blob = b"irrelevant private test startup line\n" + self.stages.MARKER.encode() + json.dumps({"messageId": 1, **self.trace(), "ignored": "never-return"}).encode() + b"\n"
+        def read(content):
+            with patch.object(Path, "stat", return_value=types.SimpleNamespace(st_size=len(content))), \
+                 patch.object(Path, "open", return_value=io.BytesIO(content)):
+                return self.stages.read_traces("unused-synthetic-server.log")
+        self.assertEqual(read(blob), {"1": self.trace()})
+        self.assertNotIn("never-return", json.dumps(read(blob)))
+        for invalid in (blob + blob, b"x" * 65537, self.stages.MARKER.encode() + b"invalid\n"):
+            with self.subTest(bytes=len(invalid)), self.assertRaises(ValueError): read(invalid)
+        with patch.object(Path, "stat", return_value=types.SimpleNamespace(st_size=self.stages.MAX_LOG_BYTES + 1)):
+            with self.assertRaises(ValueError): self.stages.read_traces("unused")
+
+    def test_trace_mode_rejected_before_runtime_unless_explicit_diagnostic(self):
+        harness = ROOT / "scripts/function3/validation/phase47_benchmark.py"
+        for arguments in (["--trace-acks"], ["--trace-acks", "--diagnostic", "--operations", "40000"]):
+            result = subprocess.run([sys.executable, "-B", str(harness), *arguments], capture_output=True,
+                                    text=True, encoding="utf-8", errors="replace", timeout=10)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("ACK tracing requires diagnostic mode", result.stderr)
+        source = harness.read_text(encoding="utf-8")
+        self.assertIn("elif a.diagnostic:command+=['--observe-database',db]", source)
+        self.assertIn("if a.trace_acks:command+=['--capture-acks']", source)
+        self.assertIn("'ackStagesSourceSha256'", source)
+
+    @staticmethod
+    def sql_trace():
+        return {**AckStageTests.trace(), "preCommitSqlCalls": 3, "preCommitSqlTotalUs": 1200,
+                "preCommitSqlMaxUs": 700, "preCommitSqlTruncated": False, "preCommitThreadCpuUs": 400}
+
+    def test_sql_timings_are_numeric_bounded_and_cpu_is_not_added_to_sql(self):
+        result = self.stages.analyse_ack_stages([{"messageId": "1", "rttMs": 10.0}], {"1": self.sql_trace()})
+        sql = result["sqlTiming"]
+        self.assertTrue(sql["available"] and sql["cpuOverlapsSql"])
+        self.assertFalse(sql["includesCommit"])
+        self.assertEqual(sql["allSamples"]["callCount"]["p99"], 3)
+        self.assertEqual(sql["allSamples"]["sqlTotalMs"]["p99"], 1.2)
+        self.assertEqual(sql["allSamples"]["sqlMaxMs"]["p99"], 0.7)
+        self.assertEqual(sql["allSamples"]["threadCpuMs"]["p99"], 0.4)
+        self.assertEqual(sql["allSamples"]["otherBeforeCommitMs"]["p99"], 0.8)
+        self.assertNotIn("messageId", json.dumps(result))
+
+    def test_old_schema_and_unsupported_thread_clock_are_unavailable_not_zero(self):
+        sample = [{"messageId": "1", "rttMs": 10.0}]
+        self.assertFalse(self.stages.analyse_ack_stages(sample, {"1": self.trace()})["sqlTiming"]["available"])
+        trace = {**self.sql_trace(), "preCommitThreadCpuUs": -1}
+        cpu = self.stages.analyse_ack_stages(sample, {"1": trace})["sqlTiming"]["allSamples"]["threadCpuMs"]
+        self.assertEqual(cpu["samples"], 0)
+        self.assertIsNone(cpu["p99"])
+
+    def test_partial_truncated_mixed_or_impossible_sql_trace_is_rejected(self):
+        base = self.sql_trace()
+        invalids = [{k: v for k, v in base.items() if k != "preCommitThreadCpuUs"}]
+        invalids += [{**base, key: value} for key, value in (
+            ("preCommitSqlCalls", True), ("preCommitSqlCalls", 65), ("preCommitSqlCalls", 0),
+            ("preCommitSqlTotalUs", -1), ("preCommitSqlTotalUs", 4000),
+            ("preCommitSqlMaxUs", 1300), ("preCommitSqlTruncated", True),
+            ("preCommitSqlTruncated", 0), ("preCommitThreadCpuUs", -2),
+            ("preCommitThreadCpuUs", 4000), ("preCommitThreadCpuUs", float("nan")))]
+        for trace in invalids:
+            with self.subTest(trace=trace), self.assertRaises(ValueError):
+                self.stages.analyse_ack_stages([{"messageId": "1", "rttMs": 10.0}], {"1": trace})
+        with self.assertRaises(ValueError):
+            self.stages.analyse_ack_stages([{"messageId": str(n), "rttMs": 10.0} for n in (1, 2)],
+                                           {"1": base, "2": self.trace()})
+
+    def test_reader_retains_only_allowlisted_sql_fields(self):
+        row = {"messageId": 1, **self.sql_trace(), "sql": "private query", "parameters": "private values"}
+        blob = self.stages.MARKER.encode() + json.dumps(row).encode() + b"\n"
+        with patch.object(Path, "stat", return_value=types.SimpleNamespace(st_size=len(blob))), \
+             patch.object(Path, "open", return_value=io.BytesIO(blob)):
+            self.assertEqual(self.stages.read_traces("unused"), {"1": self.sql_trace()})
+
+
 if __name__ == "__main__":
     unittest.main()

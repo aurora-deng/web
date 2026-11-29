@@ -1,7 +1,7 @@
 """Offline, stdlib-only tool admission and runtime contracts. No live service access."""
 import copy
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import replace
+from dataclasses import FrozenInstanceError, replace
 from contextlib import closing, contextmanager
 from unittest.mock import patch
 from datetime import datetime, timedelta, timezone
@@ -95,6 +95,38 @@ class Admission(unittest.TestCase):
         self.assertEqual(self.registry.tool(spec.name).parameters["required"], ["taskId"])
         with self.assertRaises(TypeError):
             view["new"] = spec
+
+    def test_runtime_policies_are_immutable_and_keep_schema_private(self):
+        policy = self.registry.validate_tool("fleet.get_task_status", {"taskId": "task"})
+        self.assertFalse(hasattr(policy, "parameters"))
+        with self.assertRaises(FrozenInstanceError):
+            policy.max_bytes = 65536
+        with self.assertRaises(SchemaError):
+            self.registry.validate_tool("fleet.get_task_status", {"taskId": "task", "extra": True})
+        policy = self.registry.validate_skill("fleet.get_task_status", {"taskId": "task"})
+        self.assertIsInstance(policy.preconditions, tuple)
+        with self.assertRaises(FrozenInstanceError):
+            policy.timeout_ms = 30000
+
+    def test_runtime_policies_preserve_versions_and_admitted_snapshot(self):
+        spec = self.registry.tool("fleet.get_task_status")
+        changed = replace(spec, version=2, max_bytes=2048)
+        self.registry.add_tool(changed)
+        changed.parameters["required"].clear()
+        with self.assertRaises(SchemaError):
+            self.registry.validate_tool(spec.name, {}, version=2)
+        self.assertEqual(self.registry.validate_tool(spec.name, {"taskId": "task"}, version=2).max_bytes, 2048)
+        self.assertEqual(self.registry.tool_policy(spec.name).max_bytes, spec.max_bytes)
+        with self.assertRaises(KeyError):
+            self.registry.validate_tool(spec.name, {"taskId": "task"}, version=3)
+
+    def test_default_registries_do_not_share_mutable_contracts(self):
+        other = default_registry()
+        self.registry._tools["fleet.get_task_status", 1].parameters["required"].clear()
+        with self.assertRaises(SchemaError):
+            other.validate_tool("fleet.get_task_status", {})
+        with self.assertRaises(SchemaError):
+            default_registry().validate_tool("fleet.get_task_status", {})
 
     def test_bad_admission(self):
         good = ToolSpec("test.read", obj({"taskId": ID}), 1024)
@@ -198,6 +230,32 @@ class Runtime(unittest.TestCase):
         result = self.call("fleet.list_tasks", {"limit": 3})
         self.assertEqual(result["value"], [0, 1, 2])
         self.assertTrue(result["truncated"])
+
+    def test_bounded_reply_cannot_mutate_source_or_skip_invalid_tail(self):
+        source = [{"nested": [{"value": 1}]} for _ in range(20)]
+        self.runtime.bind("fleet.list_tasks", Binding("test.source", lambda *a: True,
+                          read=lambda *a: observed(source, "test.source")))
+        result = self.call("fleet.list_tasks", {"limit": 1})
+        self.assertTrue(result["ok"])
+        result["value"][0]["nested"][0]["value"] = 99
+        self.assertEqual(source[0]["nested"][0]["value"], 1)
+        source.append(object())
+        self.assertEqual(self.call("fleet.list_tasks", {"limit": 1})["error"]["code"], "invalid")
+
+    def test_authorizer_and_handler_receive_independent_nested_parameters(self):
+        parameters = {"materialId": "m", "anchor": {"kind": "page", "offset": 1}}
+        received = []
+        def authorize(actor, name, value):
+            value["anchor"]["offset"] = 9
+            return True
+        def read(value, context):
+            received.append(value["anchor"]["offset"])
+            value["anchor"]["offset"] = 3
+            return observed({"materialId": "m", "anchor": {"kind": "page", "offset": 1}, "text": "fixture"}, "test.source")
+        self.runtime.bind("material.chunk", Binding("test.source", authorize, read=read))
+        self.assertTrue(self.call("material.chunk", parameters)["ok"])
+        self.assertEqual(received, [1])
+        self.assertEqual(parameters["anchor"]["offset"], 1)
 
     def test_context_bound_follows_radius(self):
         self.bind("chat.get_context", list(range(41)))

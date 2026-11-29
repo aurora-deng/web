@@ -3,6 +3,7 @@
 #include "backend/application/modules/shared/compatibility/Domain/Domain.h"
 #include "backend/application/observability/metrics/BusinessMetrics.h"
 #include "backend/application/observability/tracing/Telemetry.h"
+#include "backend/application/observability/tracing/ChatAckTrace.h"
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -51,9 +52,13 @@ inline Result execute(PGconn *connection, std::string_view sql,
         values.push_back(parameter ? parameter->c_str() : nullptr);
 
     telemetry::Span span("PostgreSQL command", {}, telemetry::Span::Kind::Client);
-    PGresult *raw = PQexecParams(
-        connection, std::string(sql).c_str(), static_cast<int>(values.size()),
-        nullptr, values.empty() ? nullptr : values.data(), nullptr, nullptr, 0);
+    PGresult *raw = nullptr;
+    {
+        const application::ChatAckTrace::SqlScope observation;
+        raw = PQexecParams(
+            connection, std::string(sql).c_str(), static_cast<int>(values.size()),
+            nullptr, values.empty() ? nullptr : values.data(), nullptr, nullptr, 0);
+    }
     if (!raw || PQresultStatus(raw) != expected)
         span.error();
     if (!raw)

@@ -15,7 +15,7 @@
 
 ## 阅读顺序（建议）
 
-1. [01_reactor_thread_model.md](01_reactor_thread_model.md) — one-thread-one-reactor / Actor
+1. [01_reactor_thread_model.md](01_reactor_thread_model.md) — 一个线程对应一个 Reactor / Actor 模型
 2. [02_runtime_lifecycle.md](02_runtime_lifecycle.md) — ServerRuntime 生命周期
 3. [03_async_runtime.md](03_async_runtime.md) — 协程 + Executor = Async Runtime
 4. [04_session_lifecycle.md](04_session_lifecycle.md) — Session 状态机与 Keep-Alive

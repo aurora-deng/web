@@ -64,6 +64,14 @@ def load_specs(kind):
     return copy.deepcopy(_checked_specs(kind))
 
 
+def populate_registry(registry):
+    """Registry 准入已做防御性复制，避免启动时把同一契约复制两遍。"""
+    for spec in _checked_specs("tools"):
+        registry.add_tool(spec)
+    for spec in _checked_specs("skills"):
+        registry.add_skill(spec)
+
+
 @lru_cache(maxsize=1)
 def _checked_recipes():
     result = {}

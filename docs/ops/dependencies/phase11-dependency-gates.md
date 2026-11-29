@@ -213,9 +213,9 @@ GenAI，不下载新依赖。把模型搬到独立进程的目的，是让模型
 
 官方依据：
 
-- [ONNX Runtime GenAI 0.17.0 Release](https://github.com/microsoft/onnxruntime-genai/releases/tag/v0.17.0)
+- [ONNX Runtime GenAI 0.17.0 发布说明](https://github.com/microsoft/onnxruntime-genai/releases/tag/v0.17.0)
 - [ONNX Runtime GenAI 安装说明](https://onnxruntime.ai/docs/genai/howto/install.html)
-- [ONNX Runtime GenAI C++ API](https://onnxruntime.ai/docs/genai/api/cpp.html)
+- [ONNX Runtime GenAI C++ 接口说明](https://onnxruntime.ai/docs/genai/api/cpp.html)
 - [ONNX Runtime 1.28.0 Release](https://github.com/microsoft/onnxruntime/releases/tag/v1.28.0)
 
 ## 后续审批点（当前不安装）

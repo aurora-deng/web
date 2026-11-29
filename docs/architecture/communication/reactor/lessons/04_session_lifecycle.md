@@ -5,7 +5,7 @@
 
 ---
 
-## 1. Connection ≠ Request
+## 1. 连接不等于请求（Connection ≠ Request）
 
 | 对象 | 含义 |
 |------|------|
