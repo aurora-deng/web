@@ -6,12 +6,14 @@ import socket
 import threading
 import time
 from phase15_business_benchmark import BusinessBenchmark, SseClient, ResourceSampler, percentile
+from measurement_context import snapshot as context_snapshot, describe as describe_context
 
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--port',type=int,default=18094)
 p.add_argument('--server-pid',type=int,required=True)
 p.add_argument('--operations',type=int,default=1200)
 p.add_argument('--workers',type=int,default=4)
+p.add_argument('--warmup-operations',type=int,default=0,help='Fixed mixed warmup excluded from measured samples; 0 or a multiple of workers*10, no larger than operations')
 p.add_argument('--capture-acks',action='store_true',help='Include synthetic message IDs and RTTs for trace correlation')
 p.add_argument('--output',type=Path,required=True)
 p.add_argument('--metrics-token-file',type=Path,help='Existing ops Bearer token file for the loopback /metrics request')
@@ -19,6 +21,8 @@ p.add_argument('--observe-database',choices=('function3_phase11_test','function3
 args=p.parse_args();args.host='127.0.0.1';args.timeout=20
 if not 1 <= args.workers <= 64 or args.operations < 10:
     p.error('requires 1–64 workers and at least 10 operations')
+if not 0 <= args.warmup_operations <= args.operations or args.warmup_operations % (args.workers * 10):
+    p.error('warmup operations must be 0 or a multiple of 10 per worker, no larger than measured operations')
 b=BusinessBenchmark(args);pairs=[b.create_pair('f3mix'+str(i)) for i in range(args.workers)]
 channels=b._message_channels(pairs);streams=[SseClient(pair.receiver.api) for pair in pairs]
 stop=threading.Event();threads=[]
@@ -40,12 +44,8 @@ for i,(sender,receiver) in enumerate(channels):
     sender.socket.settimeout(args.timeout);receiver.socket.settimeout(args.timeout)
 ready_seconds=time.monotonic()-ready
 observer=None
-if args.observe_database:
-    from phase41_database_observer import DatabaseObserver
-    observer=DatabaseObserver(args.observe_database)
-metrics_before=b.application_metrics()
-accepted=[];captured=[];lock=threading.Lock();sampler=ResourceSampler(args.server_pid);sampler.start()
-phases={}
+accepted=[];captured=[];lock=threading.Lock();sampler=ResourceSampler(args.server_pid)
+phases={};measurement_phase='warmup'
 def perform(worker,index):
     pair=pairs[worker];choice=index%10 # 固定操作比例不受线程抢到哪个任务影响。
     if choice<5:
@@ -53,7 +53,7 @@ def perform(worker,index):
     elif choice<7:
         phases[worker]='http.history';status,data=pair.sender.api.request('GET',f'/api/conversations/{pair.conversation}/messages?after=0&limit=20');assert status==200 and isinstance(data,list)
     else:
-        sender,receiver=channels[worker];key=f'f3mixed-{b.suffix}-{worker}-{index}'
+        sender,receiver=channels[worker];key=f'f3mixed-{b.suffix}-{measurement_phase}-{worker}-{index}'
         sent_ns = time.monotonic_ns()
         sender.send_json({'v':1,'type':'chat.send','id':key,'conversationId':pair.conversation,'content':'同配置混合负载：持久化 ACK 与在线送达分开计量'})
         phases[worker]='websocket.accepted:'+key;reply=sender.wait('chat.accepted',key);assert reply.get('status')=='inserted',reply
@@ -69,12 +69,30 @@ def operation(worker,index):
     try:perform(worker,index)
     except Exception as error:raise AssertionError(f'worker={worker} index={index} stage={phases.get(worker)}: {error}') from error
 try:
+    warmup=None
+    if args.warmup_operations:
+        def warmup_client(_thread, client):
+            # Every client gets the same 50/20/30 prefill, independent of thread scheduling.
+            for index in range(args.warmup_operations // args.workers):
+                operation(client,index)
+        warmup=b.run_parallel('mixed-warmup-excluded',args.workers,args.workers,warmup_client,units=args.warmup_operations // args.workers)
+        assert warmup.error_count==0,'mixed warmup errors; measured workload was not started'
+    # run_parallel joins every worker before returning: no warmup task can leak into measurement.
+    measurement_phase='measured';accepted.clear();captured.clear()
+    if args.observe_database:
+        from phase41_database_observer import DatabaseObserver
+        observer=DatabaseObserver(args.observe_database)
+    metrics_before=b.application_metrics()
+    sampler.start()
+    context_before=context_snapshot()
     started_ns = time.monotonic_ns()
     metric=b.run_parallel('mixed-http-ws-sse',args.workers,args.operations,operation)
     finished_ns = time.monotonic_ns()
-    report={'subscriptionReadySeconds':round(ready_seconds,3),'configuration':{'workers':args.workers,'operations':args.operations,'httpListPercent':50,'historyPercent':20,'chatPercent':30,'residentSse':args.workers},
+    context=describe_context(context_before,context_snapshot())
+    report={'subscriptionReadySeconds':round(ready_seconds,3),'configuration':{'workers':args.workers,'operations':args.operations,'warmupOperations':args.warmup_operations,'httpListPercent':50,'historyPercent':20,'chatPercent':30,'residentSse':args.workers},
             'mixed':metric.summary(),'durableChatAckMs':{f'p{int(q*100)}':round(percentile(accepted,q),3) for q in (.5,.95,.99)},
-            'durableChatAckSamples':len(accepted),'resources':sampler.stop(),'applicationMetrics':{'before':metrics_before,'after':b.application_metrics()}}
+            'warmup':{'operations':args.warmup_operations,'includedInMeasuredSamples':False,'clientSchedule':'equal fixed operations per client','metric':{'operations':args.warmup_operations,'errors':warmup.error_count} if warmup is not None else None},
+            'measurementContext':context,'durableChatAckSamples':len(accepted),'resources':sampler.stop(),'applicationMetrics':{'before':metrics_before,'after':b.application_metrics()}}
     if args.capture_acks:
         report['ackSamples'] = captured
         report['workloadMonotonicNs'] = {'start': started_ns, 'end': finished_ns}
@@ -83,6 +101,7 @@ try:
     print(json.dumps({k:v for k,v in report.items() if k!='ackSamples'},ensure_ascii=False))
     assert metric.error_count==0,'mixed workload errors'
 finally:
+    sampler.stop()
     if observer:observer.stop()
     stop.set()
     for stream in streams:stream.close()
