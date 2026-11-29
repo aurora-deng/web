@@ -30,3 +30,18 @@ def matches_text_digest(data, expected, digest=None):
         return False
     digest = digest or (lambda value: hashlib.sha256(value).hexdigest())
     return any(digest(candidate) == expected for candidate in text_variants(data))
+
+
+def reviewed_semantic_digests(manifest, evolution):
+    """保留迁移证据，只为明确登记的 ACK 观测变更选择当前摘要。"""
+    expected = dict(manifest['semanticSha256'])
+    path = 'backend/application/observability/tracing/ChatAckTrace.h'
+    old = evolution.get('migrationSemanticSha256')
+    current = evolution.get('implementationSemanticSha256')
+    if (evolution.get('schema') != 'reviewed-ack-observation-evolution-v1'
+            or evolution.get('path') != path or expected.get(path) != old
+            or not isinstance(current, str) or not re.fullmatch(r'[0-9a-f]{64}', current)
+            or current == old):
+        raise ValueError('invalid_reviewed_observability_evolution')
+    expected[path] = current
+    return expected

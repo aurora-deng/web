@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 import unittest
-from layout_evidence import matches_text_digest, text_variants
+from layout_evidence import matches_text_digest, text_variants, reviewed_semantic_digests
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -49,12 +49,27 @@ class LayoutEvidence(unittest.TestCase):
         migration = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(migration)
         manifest = json.loads((ROOT / migration.MANIFEST).read_text(encoding='utf-8'))
-        for name, expected in manifest['semanticSha256'].items():
+        evolution = json.loads((ROOT / 'docs/function3/ack-sql-observation-evolution.json').read_text(encoding='utf-8'))
+        for name, expected in reviewed_semantic_digests(manifest, evolution).items():
             with self.subTest(path=name):
                 blob = subprocess.check_output(['git', 'show', 'HEAD:' + name], cwd=ROOT)
                 digest = lambda data: migration.semantic_digest(data.decode('utf-8'))
                 self.assertTrue(matches_text_digest(blob, expected, digest))
                 self.assertFalse(matches_text_digest(blob + b'// changed behavior evidence\n', expected, digest))
+
+    def test_reviewed_digest_does_not_overwrite_or_weaken_migration_evidence(self):
+        path = 'backend/application/observability/tracing/ChatAckTrace.h'
+        manifest = {'semanticSha256': {path: 'a' * 64, 'unchanged.h': 'c' * 64}}
+        evolution = {'schema': 'reviewed-ack-observation-evolution-v1', 'path': path,
+                     'migrationSemanticSha256': 'a' * 64, 'implementationSemanticSha256': 'b' * 64}
+        self.assertEqual(reviewed_semantic_digests(manifest, evolution),
+                         {path: 'b' * 64, 'unchanged.h': 'c' * 64})
+        self.assertEqual(manifest['semanticSha256'][path], 'a' * 64)
+        for changed in ({'path': 'unchanged.h'}, {'migrationSemanticSha256': 'd' * 64},
+                        {'implementationSemanticSha256': 'invalid'},
+                        {'implementationSemanticSha256': 'a' * 64}, {'schema': 'unknown'}):
+            with self.subTest(change=changed), self.assertRaises(ValueError):
+                reviewed_semantic_digests(manifest, dict(evolution, **changed))
 
 
 if __name__ == '__main__':

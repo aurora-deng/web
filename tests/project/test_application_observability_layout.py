@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 import unittest
-from layout_evidence import matches_text_digest
+from layout_evidence import matches_text_digest, reviewed_semantic_digests
 
 ROOT=Path(__file__).resolve().parents[2]
 spec=importlib.util.spec_from_file_location('app_observability_migration',ROOT/'scripts/project/layout/migrate_application_observability_layout.py')
@@ -18,6 +18,7 @@ class ApplicationObservabilityLayout(unittest.TestCase):
     def setUpClass(cls):
         cls.manifest=json.loads((ROOT/migration.MANIFEST).read_text(encoding='utf-8'))
         cls.evolution=json.loads((ROOT/'docs/function3/ack-sql-observation-evolution.json').read_text(encoding='utf-8'))
+        cls.current_digests=reviewed_semantic_digests(cls.manifest,cls.evolution)
 
     def test_components_are_in_responsibility_directories(self):
         self.assertEqual(self.manifest['moves'],[list(move) for move in migration.MOVES])
@@ -27,9 +28,7 @@ class ApplicationObservabilityLayout(unittest.TestCase):
             with self.subTest(component=new):
                 self.assertFalse((ROOT/old).exists(),old)
                 self.assertTrue((ROOT/new).is_file(),new)
-                expected=self.manifest['semanticSha256'][new]
-                if new==self.evolution['path']:
-                    expected=self.evolution['implementationSemanticSha256']
+                expected=self.current_digests[new]
                 self.assertTrue(matches_text_digest((ROOT/new).read_bytes(), expected,
                                 lambda value: migration.semantic_digest(value.decode('utf-8'))), new)
 
