@@ -13,6 +13,7 @@ import shutil
 import time
 import datetime
 from measurement_noise import digest, analyse, acceptance_result
+from benchmark_placement import resolve_placement, placed_command, verify_server_placement
 from postgres_settings import capture_settings, record_round_settings, verify_test_cluster, psql_environment, capture_activity, activity_delta, benchmark_environment, benchmark_credentials
 from postgres_tuning_gate import evaluate as evaluate_postgres_tuning, validate_tuning_context
 
@@ -34,6 +35,8 @@ parser.add_argument('--baseline-commit-delay-us', type=int, default=0)
 parser.add_argument('--current-commit-delay-us', type=int, default=1000)
 parser.add_argument('--commit-siblings', type=int, default=5)
 parser.add_argument('--credential-directory', type=Path, help='Explicit private test-only directory containing localhost.crt, localhost.key and token.key; no secret bytes enter reports')
+parser.add_argument('--server-cpus',help='Explicit comma-separated CPUs for only the owned benchmark server; requires disjoint --load-cpus')
+parser.add_argument('--load-cpus',help='Explicit comma-separated CPUs for wrk and synthetic client subprocesses; never changes PostgreSQL or other services')
 a=parser.parse_args()
 credentials = {'WEB_TLS_CERT': '/home/pikachu/phase11-data/function3/runtime/localhost.crt',
                'WEB_TLS_KEY': '/home/pikachu/phase11-data/function3/runtime/localhost.key',
@@ -49,6 +52,10 @@ if a.rounds<1 or a.operations<10:parser.error('positive rounds and >=10 operatio
 if a.calibration and (a.diagnostic or a.rounds<10 or a.operations<4000):parser.error('Calibration needs >=10 rounds, >=4000 operations and durable commit')
 if not 0 <= a.mixed_warmup_operations <= a.operations or a.mixed_warmup_operations % 40:parser.error('Mixed warmup must be 0 or a multiple of 10 per worker (40 total), no larger than measured operations')
 if not a.calibration and not a.diagnostic and a.rounds<3:parser.error('Acceptance needs >=3 complete rounds')
+try:
+    placement = resolve_placement(a.server_cpus, a.load_cpus)
+except ValueError as error:
+    parser.error(str(error))
 if not a.source.is_dir():parser.error('The explicit isolated source checkout must exist')
 SOURCE=a.source.resolve(strict=True);BASE=SOURCE
 BEFORE=Path(a.baseline_binary).resolve() if a.baseline_binary else ROOT/a.baseline_stage/'webserver-before'
@@ -85,7 +92,8 @@ if (OUT/'summary.json').exists() or (OUT/'progress.json').exists():raise Runtime
 OUT.mkdir(parents=True,exist_ok=True)
 if not BEFORE.is_file():raise RuntimeError('Save the exact pre-change executable first; no substitute baseline accepted')
 summary={'stage':a.stage,'baselineStage':a.baseline_stage,'mode':'calibration' if a.calibration else 'diagnostic' if a.diagnostic else 'acceptance','roundsRequested':a.rounds,'baselineBinarySha256':binary_hashes['baseline'],'currentBinarySha256':binary_hashes['current'],'configuration':{'reactors':2,'httpWorkers':4,'wsWorkers':4,'databaseWorkers':4,'databasePool':4,'delivery':'local-durable' if a.synchronous_commit=='on' else 'non-durable-diagnostic-only','redis':False,'tts':False,'ai':False,'tlsPort':18444,'diagnostic':a.diagnostic,'synchronousCommit':a.synchronous_commit},'baseline':[],'current':[]}
-summary['workload']={'fastWarmupSeconds':3,'fastSeconds':10,'fastThreads':2,'fastConnections':64,'mixedOperations':a.operations,'mixedWarmupOperations':a.mixed_warmup_operations,'mixedWorkers':4,'httpListPercent':50,'historyPercent':20,'chatPercent':30,'residentSse':4,'harnessSha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),'mixedSourceSha256':hashlib.sha256((SOURCE/'benchmarks/function3_mixed.py').read_bytes()).hexdigest(),'measurementContextSourceSha256':hashlib.sha256((SOURCE/'benchmarks/measurement_context.py').read_bytes()).hexdigest(),'treeSourceSha256':hashlib.sha256((SOURCE/'benchmarks/function3_tree_reads.py').read_bytes()).hexdigest(),'supportSourceSha256':hashlib.sha256((SOURCE/'benchmarks/phase15_business_benchmark.py').read_bytes()).hexdigest()}
+summary['configuration']['cpuPlacement'] = {key: placement[key] for key in ('mode', 'serverCpus', 'loadCpus', 'inheritedCpus')}
+summary['workload']={'fastWarmupSeconds':3,'fastSeconds':10,'fastThreads':2,'fastConnections':64,'mixedOperations':a.operations,'mixedWarmupOperations':a.mixed_warmup_operations,'mixedWorkers':4,'httpListPercent':50,'historyPercent':20,'chatPercent':30,'residentSse':4,'harnessSha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),'placementSourceSha256':hashlib.sha256(Path(__file__).with_name('benchmark_placement.py').read_bytes()).hexdigest(),'mixedSourceSha256':hashlib.sha256((SOURCE/'benchmarks/function3_mixed.py').read_bytes()).hexdigest(),'measurementContextSourceSha256':hashlib.sha256((SOURCE/'benchmarks/measurement_context.py').read_bytes()).hexdigest(),'treeSourceSha256':hashlib.sha256((SOURCE/'benchmarks/function3_tree_reads.py').read_bytes()).hexdigest(),'supportSourceSha256':hashlib.sha256((SOURCE/'benchmarks/phase15_business_benchmark.py').read_bytes()).hexdigest()}
 summary['environment']={'startedUtc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'kernel':os.uname().release,'cpuCount':os.cpu_count(),'loadAverageStart':os.getloadavg(),'governor':Path('/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor').read_text().strip() if Path('/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor').is_file() else 'unavailable','globalSettingsModified':False,'ioTimingSessionOnly':True}
 if a.postgres_tuning:
     validate_tuning_context(calibration, binary_hashes['baseline'], summary['configuration'], summary['workload'])
@@ -145,7 +153,7 @@ for round_number in range(1,rounds+1):
         working=OUT/(variant+'-work');working.mkdir(exist_ok=True)
         shutil.copytree(SOURCE/'frontend/phase11',working/'frontend/phase11',dirs_exist_ok=True)
         shutil.copytree(SOURCE/'static',working/'static',dirs_exist_ok=True)
-        process=subprocess.Popen([str(binary)],cwd=working,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
+        process=subprocess.Popen(placed_command(placement,'server',[str(binary)]),cwd=working,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
         # Linux comm is parenthesized and can contain spaces.
         ticks=(Path('/proc')/str(process.pid)/'stat').read_text().rsplit(')',1)[1].split()[19]
         try:
@@ -155,27 +163,31 @@ for round_number in range(1,rounds+1):
                 if subprocess.run(['curl','-fsS','--max-time','1','http://127.0.0.1:18094/health/live'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0:break
                 time.sleep(.1)
             else:raise RuntimeError('Benchmark server not live')
+            server_placement = verify_server_placement(placement,process.pid)
             time.sleep(3)
             if process.poll() is not None:raise RuntimeError(f'Benchmark server exited after readiness with code {process.returncode}')
-            subprocess.run(['wrk','-t2','-c64','-d3s','http://127.0.0.1:18094/fast'],stdout=subprocess.DEVNULL,check=True)
-            fast=subprocess.check_output(['wrk','-t2','-c64','-d10s','--latency','http://127.0.0.1:18094/fast'],text=True)
+            subprocess.run(placed_command(placement,'load',['wrk','-t2','-c64','-d3s','http://127.0.0.1:18094/fast']),stdout=subprocess.DEVNULL,check=True)
+            fast=subprocess.check_output(placed_command(placement,'load',['wrk','-t2','-c64','-d10s','--latency','http://127.0.0.1:18094/fast']),text=True)
             (OUT/f'{variant}-{round_number}-fast.txt').write_text(fast)
             assert not re.search(r'(Socket errors|Non-2xx or 3xx responses)',fast),fast
             destination=OUT/f'{variant}-{round_number}-mixed.json'
             command=['python3',str(SOURCE/'benchmarks/function3_mixed.py'),'--server-pid',str(process.pid),'--operations',str(a.operations),'--warmup-operations',str(a.mixed_warmup_operations),'--output',str(destination)]
             if a.diagnostic:command+=['--observe-database',db]
             activity_before = capture_activity(pg, env['WEB_PHASE11_DATABASE'], db)
-            subprocess.run(command,check=True,stdout=subprocess.DEVNULL)
+            subprocess.run(placed_command(placement,'load',command),check=True,stdout=subprocess.DEVNULL)
             time.sleep(1.1)  # PG cumulative stats flush outside the measured client workload.
             activity_after = capture_activity(pg, env['WEB_PHASE11_DATABASE'], db)
             mixed=json.loads(destination.read_text());entry={'round':round_number,'pid':process.pid,'fastQps':float(re.search(r'Requests/sec:\s+([\d.]+)',fast)[1]),'ackP99Ms':mixed['durableChatAckMs']['p99'],'errors':mixed['mixed']['errors']}
             entry['postgresActivity'] = activity_delta(activity_before, activity_after)
             entry['postgresActivity']['observationWindow'] = 'Whole mixed invocation including fixture, readiness, optional warmup and statistics flush; not the measured ACK window'
             entry['measurementContext'] = mixed['measurementContext']
+            entry['serverPlacement'] = server_placement
+            if placement['loadCpus'] is not None and any(mixed['measurementContext']['loadGeneratorCpuAffinity'].get(when) != placement['loadCpus'] for when in ('before','after')):
+                raise RuntimeError('Load-generator affinity differs from the recorded configuration; retain failed evidence')
             entry['mixedWarmup'] = mixed['warmup']
             entry.update(startTicks=ticks,database=db,binarySha256=binary_hashes[variant],configurationSha256=digest(summary['configuration']),workloadSha256=digest(summary['workload']),fixtureSha256=digest(fixture),ackSamples=mixed['durableChatAckSamples'])
             tree_output=OUT/f'{variant}-{round_number}-tree.json'
-            subprocess.run(['python3',str(SOURCE/'benchmarks/function3_tree_reads.py'),'--output',str(tree_output)],check=True,stdout=subprocess.DEVNULL)
+            subprocess.run(placed_command(placement,'load',['python3',str(SOURCE/'benchmarks/function3_tree_reads.py'),'--output',str(tree_output)]),check=True,stdout=subprocess.DEVNULL)
             entry['treeReadLatencyMs']=json.loads(tree_output.read_text())['latencyMs']
             settings_after = capture_settings(pg, env['WEB_PHASE11_DATABASE'], db)
             record_round_settings(summary, variant, settings_before, settings_after, entry, durable=not a.diagnostic)

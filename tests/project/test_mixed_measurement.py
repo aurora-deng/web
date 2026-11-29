@@ -211,5 +211,64 @@ class MixedWarmupTests(unittest.TestCase):
         self.assertLess(source.index("if not 0 <= a.mixed_warmup_operations"), source.index("ROOT.mkdir("))
 
 
+class PlacementTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("benchmark_placement", ROOT / "scripts/function3/validation/benchmark_placement.py")
+        cls.placement = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.placement)
+
+    def resolve(self, server="2,3", load="0,1", allowed=(0, 1, 2, 3), taskset="/usr/bin/taskset"):
+        with patch.object(self.placement.os, "sched_getaffinity", return_value=set(allowed), create=True), \
+             patch.object(self.placement.shutil, "which", return_value=taskset):
+            return self.placement.resolve_placement(server, load)
+
+    def test_default_preserves_inheritance_and_explicit_sets_are_disjoint(self):
+        plan = self.resolve(None, None)
+        command = ["owned-server", "--bounded"]
+        self.assertEqual(self.placement.placed_command(plan, "server", command), command)
+        self.assertEqual(plan["mode"], "inherited")
+        plan = self.resolve("3,2", "1,0")
+        self.assertEqual(plan["serverCpus"], [2, 3])
+        self.assertEqual(self.placement.placed_command(plan, "server", command),
+                         ["/usr/bin/taskset", "--cpu-list", "2,3", *command])
+        self.assertEqual(self.placement.placed_command(plan, "load", ["wrk"]),
+                         ["/usr/bin/taskset", "--cpu-list", "0,1", "wrk"])
+        self.assertEqual(command, ["owned-server", "--bounded"])
+        with self.assertRaises(ValueError): self.placement.placed_command(plan, "database", command)
+
+    def test_invalid_overlapping_unavailable_and_missing_tool_fail_closed(self):
+        for server, load in (("", "0"), ("2,2", "0,1"), ("2-3", "0,1"),
+                             ("2,3;true", "0,1"), ("-1", "0"), ("2", None),
+                             ("2,3", "1,2"), ("4", "0"), ("1," * 65 + "2", "0")):
+            with self.subTest(server=server, load=load), self.assertRaises(ValueError):
+                self.resolve(server, load)
+        with self.assertRaises(ValueError): self.resolve(taskset=None)
+        with patch.object(self.placement.os, "sched_getaffinity", None, create=True):
+            with self.assertRaises(ValueError): self.placement.resolve_placement("2,3", "0,1")
+
+    def test_observed_owned_server_affinity_must_match_request(self):
+        plan = self.resolve()
+        with patch.object(self.placement.os, "sched_getaffinity", return_value={2, 3}, create=True) as read:
+            observed = self.placement.verify_server_placement(plan, 123)
+        read.assert_called_once_with(123)
+        self.assertTrue(observed["explicitPlacementVerified"])
+        with patch.object(self.placement.os, "sched_getaffinity", return_value={0, 1, 2, 3}, create=True):
+            with self.assertRaises(RuntimeError): self.placement.verify_server_placement(plan, 123)
+
+    def test_harness_records_placement_and_rejects_overlap_before_runtime(self):
+        harness = ROOT / "scripts/function3/validation/phase47_benchmark.py"
+        source = harness.read_text(encoding="utf-8")
+        self.assertLess(source.index("placement = resolve_placement("), source.index("ROOT.mkdir("))
+        for fragment in ("['configuration']['cpuPlacement']", "'placementSourceSha256'",
+                         "placed_command(placement,'server'", "placed_command(placement,'load'",
+                         "verify_server_placement(placement,process.pid)", "['loadGeneratorCpuAffinity']"):
+            self.assertIn(fragment, source)
+        result = subprocess.run([sys.executable, "-B", str(harness), "--server-cpus", "2,3", "--load-cpus", "1,2"],
+                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("disjoint", result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

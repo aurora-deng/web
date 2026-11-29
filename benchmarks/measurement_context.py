@@ -5,6 +5,7 @@ Missing/invalid counters stay unavailable, never a fabricated zero. Context is
 system-wide (including this benchmark), not causal proof or an acceptance gate.
 """
 from pathlib import Path
+import os
 import time
 
 _LIMIT = 131072
@@ -64,7 +65,12 @@ def snapshot(proc_root=Path("/proc")):
         pressure[resource] = values
     swap = _counters(_read(proc_root, "vmstat"), ("pswpin", "pswpout"))
     memory = _counters(_read(proc_root, "meminfo"), ("MemAvailable", "SwapFree"), "kB")
-    return {"atNs": time.monotonic_ns(), "cpuTicks": cpu,
+    affinity = getattr(os, "sched_getaffinity", None)
+    try:
+        own_cpus = sorted(affinity(0)) if affinity else None
+    except OSError:
+        own_cpus = None
+    return {"atNs": time.monotonic_ns(), "processCpuAffinity": own_cpus, "cpuTicks": cpu,
             "swapPages": swap, "memoryKiB": memory, "pressureTotalUs": pressure}
 
 
@@ -100,6 +106,7 @@ def describe(before, after):
     return {"source": "allowlisted aggregate /proc counters", "readOnly": True,
             "scope": "system-wide including benchmark and other workloads",
             "windowSeconds": round(elapsed / 1e9, 6) if elapsed else None,
+            "loadGeneratorCpuAffinity": {"before": before.get("processCpuAffinity"), "after": after.get("processCpuAffinity")},
             "cpuPercent": cpu, "swapPages": swap, "pressureStallPercent": pressure,
             "memoryKiB": {"before": before.get("memoryKiB", {}), "after": after.get("memoryKiB", {})},
             "descriptiveOnly": True, "acceptanceGateChanged": False,
