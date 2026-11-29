@@ -1,0 +1,36 @@
+{
+  "schema": "frontend-static-loading-comparison-v1",
+  "baselineCommit": "c66a6066270e354c2d9cb61d2ed08269eabea837",
+  "method": "Literal static ESM graph; UTF-8 bytes after uniform LF normalization. No browser/network timing.",
+  "before": {
+    "modules": 74,
+    "discoveryLayers": 7,
+    "sourceBytesLf": 382304
+  },
+  "after": {
+    "modules": 62,
+    "discoveryLayers": 6,
+    "sourceBytesLf": 254866
+  },
+  "sourceByteReductionPercent": 33.33420523980916,
+  "deferredModules": [
+    "frontend/phase11/shared/AgentRuntime/DagExecutor.js",
+    "frontend/phase11/shared/AssistantPanel/AssistantPanel.js",
+    "frontend/phase11/shared/ModelConnection/ModelConnection.js",
+    "frontend/phase11/shared/PersonalAgent/AgentTurnDag.js",
+    "frontend/phase11/shared/PersonalAgent/AssistantInference.js",
+    "frontend/phase11/shared/PersonalAgent/ContextWindow.js",
+    "frontend/phase11/shared/PersonalAgent/PersonalAgent.js",
+    "frontend/phase11/shared/PersonalAgent/PreferenceProfile.js",
+    "frontend/phase11/shared/PersonalAgent/PreferenceSettings.js",
+    "frontend/phase11/shared/PersonalAgent/PreferenceStore.js",
+    "frontend/phase11/shared/SpeechSettings/SpeechSettings.js",
+    "frontend/phase11/shared/WebAssistantPanel/WebAssistantHistory.js",
+    "frontend/phase11/shared/WebAssistantPanel/WebAssistantPanel.js"
+  ],
+  "actualBrowserMeasured": false,
+  "httpRequestsMeasured": false,
+  "frontendTestsPassed": 114,
+  "lazyLoadingContractsPassed": 8,
+  "assetVersion": "4559f335b009b016"
+}

@@ -1,12 +1,12 @@
-import { webAiApi } from '../../ai/WebAiApi/WebAiApi.js?v=1f08ad808b467825';
-import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=1f08ad808b467825';
-import { modelConnection, openModelConnection, requestOwnModel, resetModelConnection, restoreModelMode } from '../ModelConnection/ModelConnection.js?v=1f08ad808b467825';
-import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=1f08ad808b467825';
-import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=1f08ad808b467825';
-import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=1f08ad808b467825';
-import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=1f08ad808b467825';
-import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=1f08ad808b467825';
-import { WebAssistantHistory } from './WebAssistantHistory.js?v=1f08ad808b467825';
+import { webAiApi } from '../../ai/WebAiApi/WebAiApi.js?v=4559f335b009b016';
+import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=4559f335b009b016';
+import { modelConnection, openModelConnection, requestOwnModel, resetModelConnection, restoreModelMode } from '../ModelConnection/ModelConnection.js?v=4559f335b009b016';
+import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=4559f335b009b016';
+import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=4559f335b009b016';
+import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=4559f335b009b016';
+import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=4559f335b009b016';
+import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=4559f335b009b016';
+import { WebAssistantHistory } from './WebAssistantHistory.js?v=4559f335b009b016';
 
 const make = (tag, content, className) => {
   const element = document.createElement(tag);

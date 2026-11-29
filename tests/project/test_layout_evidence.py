@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 import unittest
-from layout_evidence import matches_text_digest, text_variants, reviewed_semantic_digests
+from layout_evidence import matches_text_digest, text_variants, reviewed_semantic_digests, reviewed_frontend_manifest_digest
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -70,6 +70,17 @@ class LayoutEvidence(unittest.TestCase):
                         {'implementationSemanticSha256': 'a' * 64}, {'schema': 'unknown'}):
             with self.subTest(change=changed), self.assertRaises(ValueError):
                 reviewed_semantic_digests(manifest, dict(evolution, **changed))
+
+    def test_frontend_release_cannot_replace_an_unrelated_migration_artifact(self):
+        item = {'schema': 'reviewed-frontend-asset-evolution-v1',
+                'path': 'frontend/phase11/asset-manifest.json',
+                'migrationSha256': 'a' * 64, 'implementationSha256': 'b' * 64}
+        self.assertEqual(reviewed_frontend_manifest_digest('a' * 64, item), 'b' * 64)
+        for change in ({'path': 'another.json'}, {'schema': 'unknown'},
+                       {'migrationSha256': 'c' * 64}, {'implementationSha256': 'a' * 64},
+                       {'implementationSha256': 'invalid'}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                reviewed_frontend_manifest_digest('a' * 64, dict(item, **change))
 
 
 if __name__ == '__main__':

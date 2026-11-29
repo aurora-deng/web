@@ -59,6 +59,24 @@ const later = import('./lazy.js?v=1');
         artwork = next(module for module in report["modules"] if module["path"].endswith("ChatBackdropArtwork.js"))
         self.assertLess(artwork["bytes"], 1024)
         self.assertNotIn(artwork["url"], parser.preloads)
+        eager = {module['path'] for module in report['modules']}
+        self.assertIn('frontend/phase11/shared/AssistantLauncher/AssistantLauncher.js', eager)
+        for name in ('AssistantPanel/AssistantPanel.js', 'WebAssistantPanel/WebAssistantPanel.js',
+                     'SpeechSettings/SpeechSettings.js', 'PersonalAgent/PersonalAgent.js'):
+            self.assertNotIn('frontend/phase11/shared/' + name, eager)
+
+    def test_canonical_source_bytes_do_not_treat_checkout_newlines_as_optimization(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            entry = self.fixture(root)
+            for path in entry.parent.glob('*.js'):
+                path.write_bytes(path.read_bytes().replace(b'\r\n', b'\n'))
+            first = analyze(root, entry)
+            for path in entry.parent.glob('*.js'):
+                path.write_bytes(path.read_bytes().replace(b'\n', b'\r\n'))
+            second = analyze(root, entry)
+            self.assertEqual(first['staticSourceBytesLf'], second['staticSourceBytesLf'])
+            self.assertGreater(second['staticSourceBytes'], first['staticSourceBytes'])
 
     def test_announcement_css_is_discovered_in_html_before_main_styles(self):
         class Styles(HTMLParser):

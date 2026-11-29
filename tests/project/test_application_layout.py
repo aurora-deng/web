@@ -4,8 +4,9 @@ import importlib.util
 import json
 from pathlib import Path
 import re
+import subprocess
 import unittest
-from layout_evidence import matches_text_digest
+from layout_evidence import matches_text_digest, reviewed_frontend_manifest_digest
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('application_layout_migration', ROOT / 'scripts/project/layout/migrate_application_layout.py')
@@ -44,6 +45,11 @@ class ApplicationLayout(unittest.TestCase):
         for name, expected in self.manifest['preservedArtifacts'].items():
             with self.subTest(artifact=name):
                 data = (ROOT / name).read_bytes()
+                if name == 'frontend/phase11/asset-manifest.json':
+                    evolution = json.loads((ROOT / 'docs/function3/frontend-lazy-assistant-evolution.json').read_text(encoding='utf-8'))
+                    original = subprocess.check_output(['git', 'show', evolution['baseCommit'] + ':' + name], cwd=ROOT)
+                    self.assertTrue(matches_text_digest(original, expected), 'migration manifest baseline changed')
+                    expected = reviewed_frontend_manifest_digest(expected, evolution)
                 if name == 'docs/contracts/business-routes.json':
                     # Only source-location metadata follows moved C++ files.
                     text = data.decode('utf-8')

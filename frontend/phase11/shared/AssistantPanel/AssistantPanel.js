@@ -1,20 +1,19 @@
-import { WebAssistantPanel } from '../WebAssistantPanel/WebAssistantPanel.js?v=1f08ad808b467825';
-import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=1f08ad808b467825';
-import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=1f08ad808b467825';
-import { openSpeechSettings } from '../SpeechSettings/SpeechSettings.js?v=1f08ad808b467825';
-import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=1f08ad808b467825';
-import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=1f08ad808b467825';
-import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=1f08ad808b467825';
-import { conversationStore, preferenceSite } from '../PersonalAgent/PreferenceStore.js?v=1f08ad808b467825';
-import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=1f08ad808b467825';
-import { utf8Bytes } from '../PersonalAgent/ContextWindow.js?v=1f08ad808b467825';
+import { WebAssistantPanel } from '../WebAssistantPanel/WebAssistantPanel.js?v=4559f335b009b016';
+import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=4559f335b009b016';
+import { openSpeechSettings } from '../SpeechSettings/SpeechSettings.js?v=4559f335b009b016';
+import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=4559f335b009b016';
+import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=4559f335b009b016';
+import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=4559f335b009b016';
+import { conversationStore, preferenceSite } from '../PersonalAgent/PreferenceStore.js?v=4559f335b009b016';
+import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=4559f335b009b016';
+import { utf8Bytes } from '../PersonalAgent/ContextWindow.js?v=4559f335b009b016';
 const node=(tag,text='',className='')=>{const e=document.createElement(tag);e.textContent=text;if(className)e.className=className;return e;};
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');
 /** 小研的两个入口共享本机对话目录，已有的两类会话各自保留。 */
 export class AssistantPanel {
   constructor(host,{surface='sidebar',close}={}){
     this.host=host;this.surface=surface;this.close=close;this.api=new LocalAssistantApi();this.thread='';this.generation='';this.polling=false;this.disposed=false;this.shortcut='Alt+j';
-    const css=document.createElement('link');css.rel='stylesheet';css.href='/phase11/shared/AssistantPanel/AssistantPanel.css?v=1f08ad808b467825';document.head.append(css);
+    if(!document.getElementById('nebula-assistant-style')){const css=document.createElement('link');css.id='nebula-assistant-style';css.rel='stylesheet';css.href='/phase11/shared/AssistantPanel/AssistantPanel.css?v=4559f335b009b016';document.head.append(css);}
     host.classList.add('private-assistant');
     host.innerHTML=`
       <header class="assistant-heading">
@@ -244,29 +243,4 @@ export class AssistantPanel {
   async loadMemories(){if(!this.api.account)return;const items=await this.api.request('/memories'),host=this.host.querySelector('[data-memories]');host.replaceChildren();for(const memory of items){const card=node('article','','assistant-item'),input=node('textarea');input.value=memory.text;input.maxLength=2000;const enabled=document.createElement('input');enabled.type='checkbox';enabled.checked=memory.enabled;const label=node('label','启用');label.prepend(enabled);const save=node('button','保存修改');save.onclick=()=>this.api.request('/memories/'+memory.id,{method:'PATCH',data:{text:input.value,enabled:enabled.checked}}).then(()=>this.status.textContent='记忆已更新').catch(e=>this.error(e));const remove=node('button','删除');remove.onclick=()=>this.api.request('/memories/'+memory.id,{method:'DELETE'}).then(()=>this.loadMemories()).catch(e=>this.error(e));card.append(input,label,save,remove);host.append(card);}}
   dispose(){this.disposed=true;this.turnController?.abort();this.agent?.dispose();this.preferenceDialog?.close();this.web?.dispose();}
 }
-export function mountGlobalAssistant(navigation,{fullPage=false}={}){
-  const button=node('button','','workspace-assistant');button.title='小研 · Alt+J';button.setAttribute('aria-label','打开小研');button.type='button';button.append(xiaoYanAvatar('xiaoyan-nav-portrait'));navigation.append(button);
-  if(fullPage){button.onclick=()=>document.querySelector('#private-friend .assistant-composer textarea')?.focus();return;}
-  button.setAttribute('aria-expanded','false');button.setAttribute('aria-controls','global-assistant-drawer');
-  const drawer=node('aside','','assistant-drawer');drawer.id='global-assistant-drawer';drawer.hidden=true;drawer.setAttribute('aria-label','小研侧栏');document.body.append(drawer);let panel,shortcut='Alt+j';
-  const close=()=>{drawer.hidden=true;button.setAttribute('aria-expanded','false');};
-  const show=async ({settings=false}={})=>{
-    drawer.hidden=false;button.setAttribute('aria-expanded','true');
-    if(!panel)panel=new AssistantPanel(drawer,{surface:'sidebar',close});
-    await panel.start();shortcut=panel.shortcut;
-    if(settings&&!drawer.hidden){
-      if(panel.web)panel.web.connections();
-      else panel.tab('settings');
-    }
-  };
-  const toggle=()=>drawer.hidden?show():close();
-  button.onclick=toggle;window.addEventListener('nebula:assistant-shortcut',event=>shortcut=event.detail);
-  window.addEventListener('nebula:assistant-settings',()=>show({settings:true}));
-  const readShortcut=async()=>{try{const api=new LocalAssistantApi();const result=await api.start();if(result.available){const settings=await api.request('/settings');shortcut=settings.shortcut||'Alt+j';}}catch{}};
-  window.addEventListener('nebula:user',event=>{
-    const owner=panel?.web?.owner||panel?.api.account;
-    if(owner&&String(event.detail?.id||'')!==owner){panel.dispose();panel=undefined;drawer.replaceChildren();close();}
-    readShortcut();
-  });readShortcut();
-  document.addEventListener('keydown',event=>{const[modifier,key]=shortcut.toLowerCase().split('+');if(event.key.toLowerCase()===key&&(modifier==='alt'?event.altKey:event.ctrlKey)&&!event.shiftKey){event.preventDefault();toggle();}if(event.key==='Escape'&&!drawer.hidden){drawer.hidden=true;button.setAttribute('aria-expanded','false');}});
-}
+export { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=4559f335b009b016';

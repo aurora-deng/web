@@ -1,0 +1,10 @@
+{
+  "schema": "reviewed-frontend-asset-evolution-v1",
+  "path": "frontend/phase11/asset-manifest.json",
+  "baseCommit": "c66a6066270e354c2d9cb61d2ed08269eabea837",
+  "migrationSha256": "510ff5b5bd3884430544c577a534372f0c8ba8c28776f6ab793cfcb98f0613e9",
+  "implementationSha256": "c478e6e87fa01b0e81180cba472796feb37ed37b99eb272ba9e6dcc866a7843d",
+  "version": "4559f335b009b016",
+  "nativeFiles": 145,
+  "reason": "小研侧栏改为首次交互加载，按生成器更新资源版本；保留目录迁移阶段的原始摘要。"
+}

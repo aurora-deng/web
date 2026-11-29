@@ -67,6 +67,7 @@ def analyze(root, entry):
     dynamic_edges = {}
     urls = {}
     sizes = {}
+    sizes_lf = {}
     for reference in parser.modules:
         path = local_reference(root, entry, reference)
         if path is not None and path not in depths:
@@ -77,6 +78,7 @@ def analyze(root, entry):
         path = queue.popleft()
         source = path.read_text(encoding="utf-8")
         sizes[path] = path.stat().st_size
+        sizes_lf[path] = len(source.encode('utf-8'))
         static, dynamic = imports(source)
         static_edges[path] = []
         dynamic_edges[path] = []
@@ -103,6 +105,7 @@ def analyze(root, entry):
         "staticModules": len(depths),
         "staticDiscoveryLayers": max(depths.values(), default=-1) + 1,
         "staticSourceBytes": sum(sizes.values()),
+        "staticSourceBytesLf": sum(sizes_lf.values()),
         "entryStylesheets": len(parser.stylesheets),
         "literalDynamicEdges": sum(len(v) for v in dynamic_edges.values()),
         "modulepreloadCandidates": recommended,

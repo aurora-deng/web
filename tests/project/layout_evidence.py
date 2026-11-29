@@ -45,3 +45,15 @@ def reviewed_semantic_digests(manifest, evolution):
         raise ValueError('invalid_reviewed_observability_evolution')
     expected[path] = current
     return expected
+
+
+def reviewed_frontend_manifest_digest(original, evolution):
+    """资源发布允许更新清单，但不能将新版本冒充目录迁移时的原始清单。"""
+    current = evolution.get('implementationSha256')
+    if (evolution.get('schema') != 'reviewed-frontend-asset-evolution-v1'
+            or evolution.get('path') != 'frontend/phase11/asset-manifest.json'
+            or evolution.get('migrationSha256') != original
+            or not isinstance(current, str) or not re.fullmatch(r'[0-9a-f]{64}', current)
+            or current == original):
+        raise ValueError('invalid_reviewed_frontend_evolution')
+    return current
