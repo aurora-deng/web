@@ -98,6 +98,7 @@ def source_checks(report, observer_http):
         ('applicationLayout', 'tests/project/test_application_layout.py'),
         ('scriptUtilitiesLayout', 'tests/project/test_script_utilities_layout.py'),
         ('dailyOnnxWorker', 'tests/project/test_daily_onnx_worker.py'),
+        ('yantuQuestionWorkflow', 'tests/client/yantu_question_workflow_test.py'),
     ]:
         check(name, python, script, *args)
     if os.name != 'nt' or observer_http:

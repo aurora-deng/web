@@ -117,8 +117,8 @@ export function routeFor(input, style, hits) {
     hits.length ? 'recall' : 'conversation';
   const explicitDetail = /详细|完整|步骤|逐个|逐步|分析|in depth|step by step/u.test(text);
   // Routing is a budget/context decision within the already selected model.
-  const maxTokens = explicitDetail || style.length === 'detailed' ? 840 :
-    style.length === 'short' && intent === 'conversation' ? 280 : 512;
+  const maxTokens = explicitDetail || style.length === 'detailed' ? 2048 :
+    style.length === 'short' && intent === 'conversation' ? 280 : 1024;
   return { intent, maxTokens };
 }
 

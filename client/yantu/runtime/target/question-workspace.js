@@ -1,0 +1,352 @@
+(() => {
+    const W = Workspace, {el, esc, button} = W;
+    const capture = 'study.question_capture', paper = 'study.history_paper';
+    const invoke = (skill, action, args, long = false) =>
+        PrepLocal.jsonRequest('/api/workspace/question-skill', {skill, action, args}, {long});
+    const subjectOptions = selected => '<option value="">选择现有科目</option>' +
+        (state.subjects || []).map(row => '<option value="' + esc(row.id) + '"' +
+            (row.id === selected ? ' selected' : '') + '>' + esc(row.name) + '</option>').join('');
+    const topicOption = (selected = []) => W.topicOptions(selected);
+    const selectedValues = select => [...select.selectedOptions].map(item => item.value).filter(Boolean);
+    const fresh = () => crypto.randomUUID();
+    const field = (root, name) => root.querySelector('[name="' + name + '"]');
+
+    async function sync() {
+        await PrepLocal.flush();
+        if (PrepLocal.hasPending()) throw new Error('学习资料仍在同步，请稍后重试');
+    }
+
+    function task(control, status, fn, canEnable = () => true) {
+        if (control.disabled) return;
+        control.disabled = true;
+        Promise.resolve().then(fn).catch(error => { status.textContent = error.message; })
+            .finally(() => { control.disabled = !canEnable(); });
+    }
+
+    function mount(section) {
+        const actions = section.querySelector('.workspace-actions');
+        const bankPanel = document.createElement('section');
+        bankPanel.className = 'workspace-list';
+        bankPanel.innerHTML = '<h3>组卷题库</h3><label>搜索题库<input id="questionBankFilter" type="search" placeholder="题干或标题"></label><div id="questionBankRows"></div>';
+        section.querySelector('.workspace-content').prepend(bankPanel);
+        const importDialog = W.dialog('questionImportDialog', '导入题目与归档',
+            '<div class="question-input-tools"><section><label>选择本机照片<input id="questionPhoto" type="file" accept="image/png,image/jpeg,image/webp"></label>' +
+            '<button type="button" class="btn btn-ghost" id="questionReadPhoto">本地识字</button>' +
+            '</section><section><label>粘贴题干<textarea id="questionPaste" rows="4" maxlength="120000"></textarea></label>' +
+            '<button type="button" class="btn btn-ghost" id="questionUsePaste">加入文字题干</button></section></div>' +
+            '<details><summary>从错题本或历史题组选择</summary><div id="questionHistorySources"></div>' +
+            '<button type="button" class="btn btn-ghost" id="questionUseSources">添加勾选题目</button></details>' +
+            '<div class="question-review"><aside id="questionPhotoAside" hidden><img id="questionPhotoPreview" alt="待校对的原图"></aside><div id="questionDraftRows"></div></div>' +
+            '<p role="status" id="questionImportStatus"></p><ul id="questionImportPreview"></ul>' +
+            '<div class="dialog-actions"><button class="btn btn-ghost" type="button" id="questionImportCancel">返回</button>' +
+            '<button class="btn btn-ghost" type="button" id="questionImportCheck">预览归档</button>' +
+            '<button class="btn btn-primary" type="button" id="questionImportConfirm" disabled>确认保存</button></div>');
+        const paperDialog = W.dialog('questionPaperDialog', '按历史自动组卷',
+            '<form id="questionPaperForm"><label>科目<select name="subjectId" required></select></label>' +
+            '<label>题组名称<input name="title" maxlength="300" value="自动组卷"></label>' +
+            '<label>题量<input name="count" type="number" min="1" max="100" value="10" required></label>' +
+            '<label>题型<select name="questionType"><option value="">全部题型</option></select></label>' +
+            '<label>知识点<select name="topic"></select></label><p role="status" id="questionPaperStatus"></p><ol id="questionPaperPreview"></ol>' +
+            '<div class="dialog-actions"><button class="btn btn-ghost" type="button" id="questionPaperCancel">返回</button>' +
+            '<button class="btn btn-ghost" type="submit" id="questionPaperCheck">预览组卷</button>' +
+            '<button class="btn btn-primary" type="button" id="questionPaperConfirm" disabled>确认保存题组</button></div></form>');
+        importDialog.classList.add('question-workspace');
+        paperDialog.classList.add('question-workspace');
+        const importStatus = el('questionImportStatus'), paperStatus = el('questionPaperStatus');
+        const paperForm = el('questionPaperForm'), sourceRows = new Map();
+        let rows = [], photo = null, previewURL = '', editMode = false, openId = 0;
+        let pendingImport, pendingPaper;
+        const importOK = el('questionImportConfirm'), paperOK = el('questionPaperConfirm');
+
+        function invalidateImport() {
+            pendingImport = null;
+            importOK.disabled = true;
+            el('questionImportPreview').replaceChildren();
+        }
+        function invalidatePaper() {
+            pendingPaper = null;
+            paperOK.disabled = true;
+            el('questionPaperPreview').replaceChildren();
+        }
+        function rowData() {
+            return [...el('questionDraftRows').children].map((card, index) => ({
+                ...(rows[index].source ? {source: rows[index].source} : {}),
+                ...(rows[index].bankId ? {bankId: rows[index].bankId} : {}),
+                usePhoto: Boolean(rows[index].usePhoto),
+                title: field(card, 'title').value, content: field(card, 'content').value,
+                options: field(card, 'options').value.split(/\r?\n/).map(item => item.trim()).filter(Boolean),
+                solution: field(card, 'solution').value, subjectId: field(card, 'subjectId').value,
+                questionType: field(card, 'questionType').value, knowledgeIds: selectedValues(field(card, 'knowledgeIds')),
+                targets: [...card.querySelectorAll('input[name="targets"]:checked')].map(input => input.value),
+            }));
+        }
+        function renderRows() {
+            const host = el('questionDraftRows');
+            el('questionPhoto').disabled = rows.some(row => row.usePhoto);
+            host.replaceChildren();
+            rows.forEach((value, index) => {
+                const card = document.createElement('fieldset');
+                card.innerHTML = '<legend>第 ' + (index + 1) + ' 题</legend>' +
+                    '<label>标题<input name="title" maxlength="300"></label><label>题干<textarea name="content" rows="4" maxlength="40000"></textarea></label>' +
+                    '<label>选项，每行一个<textarea name="options" rows="2"></textarea></label><label>答案或解析，可留空<textarea name="solution" rows="2" maxlength="20000"></textarea></label>' +
+                    '<div class="question-input-tools"><label>科目<select name="subjectId">' + subjectOptions(value.subjectId) + '</select></label>' +
+                    '<label>题型<input name="questionType" maxlength="100"></label><label>知识点<select name="knowledgeIds" multiple size="3">' +
+                    topicOption(value.knowledgeIds || []) + '</select></label></div>' +
+                    '<div class="workspace-actions">' + [['mistakes','存错题本'],['notes','挂到所选知识点'],['questionBank','加入题库']].map(([key, label]) =>
+                        '<label class="workflow-checkbox"><input type="checkbox" name="targets" value="' + key + '"' +
+                        ((value.targets || ['questionBank']).includes(key) ? ' checked' : '') + (editMode && key !== 'questionBank' ? ' disabled' : '') + '>' + label + '</label>').join('') + '</div>';
+                for (const key of ['title','content','solution','questionType']) field(card, key).value = value[key] || '';
+                field(card, 'options').value = (value.options || []).join('\n');
+                if (!editMode && !value.source) {
+                    const controls = document.createElement('div');
+                    controls.className = 'workspace-actions';
+                    controls.append(button('从光标拆题', 'scissors', () => {
+                        const input = field(card, 'content'), cut = input.selectionStart, parts = [input.value.slice(0, cut), input.value.slice(cut)];
+                        if (parts.some(part => !part.trim())) { importStatus.textContent = '把光标放在两道题的分界处'; return; }
+                        rows = rowData();
+                        if (rows.length >= 50) { importStatus.textContent = '每批最多 50 道题'; return; }
+                        rows.splice(index, 1, {...rows[index], content:parts[0]}, {...rows[index], title:'', content:parts[1], options:[], solution:''});
+                        invalidateImport(); renderRows();
+                    }));
+                    if (index + 1 < rows.length && !rows[index + 1].source &&
+                        Boolean(value.usePhoto) === Boolean(rows[index + 1].usePhoto)) controls.append(button('与下一题合并', 'link', () => {
+                        rows = rowData();
+                        rows[index].content += '\n' + rows[index + 1].content;
+                        rows[index].options.push(...rows[index + 1].options);
+                        rows.splice(index + 1, 1);
+                        invalidateImport(); renderRows();
+                    }));
+                    card.append(controls);
+                }
+                if (!editMode) card.append(button('从草稿移除', 'minus', () => {
+                    rows = rowData(); rows.splice(index, 1); invalidateImport(); renderRows();
+                }));
+                card.oninput = invalidateImport;
+                host.append(card);
+            });
+        }
+        function addRows(next) {
+            rows = rowData();
+            if (rows.length + next.length > 50) throw new Error('每批最多 50 道题');
+            rows.push(...next);
+            invalidateImport(); renderRows();
+        }
+        function renderSources() {
+            sourceRows.clear();
+            const container = el('questionHistorySources');
+            container.replaceChildren();
+            function add(item, source, title) {
+                const key = String(sourceRows.size);
+                const input = document.createElement('input');
+                input.type = 'checkbox'; input.value = key;
+                const label = document.createElement('label');
+                label.className = 'workflow-checkbox'; label.append(input, document.createTextNode(title));
+                sourceRows.set(key, {...item, source});
+                container.append(label);
+            }
+            for (const row of state.mistakes || []) add(row, {collection:'mistakes', id:row.id}, '错题 · ' + (row.title || '未命名'));
+            for (const group of state.questionSets || []) for (const item of group.items || []) {
+                add(item, {collection:'questionSets', id:group.id, itemId:item.id}, (group.title || '历史题组') + ' · ' + (item.title || '未命名'));
+            }
+            if (!sourceRows.size) container.textContent = '暂无已有错题或历史题组';
+        }
+        function clearOriginalPreview() {
+            if (previewURL) URL.revokeObjectURL(previewURL);
+            previewURL = '';
+            el('questionPhotoPreview').removeAttribute('src');
+            el('questionPhotoAside').hidden = true;
+        }
+        function openImport(entry) {
+            openId++;
+            editMode = Boolean(entry);
+            rows = entry ? [{...entry, bankId:entry.id, targets:['questionBank']}] : [];
+            photo = null;
+            el('questionPhoto').value = ''; el('questionPaste').value = '';
+            clearOriginalPreview();
+            importDialog.querySelector('.question-input-tools').hidden = editMode;
+            importDialog.querySelector('details').hidden = editMode;
+            importStatus.textContent = editMode ? '修改只用于之后的组卷。' : '在电脑本机识字。遇到公式或图形，请对照原图校对。';
+            invalidateImport(); renderSources(); renderRows(); importDialog.showModal();
+            const original = entry?.files?.find(file => file.id.startsWith('question-photo-'));
+            if (original) {
+                const id = openId;
+                getFile(original.id).then(blob => {
+                    if (!blob || id !== openId) return;
+                    previewURL = URL.createObjectURL(blob);
+                    el('questionPhotoPreview').src = previewURL;
+                    el('questionPhotoAside').hidden = false;
+                }).catch(() => { if (id === openId) importStatus.textContent = '暂时无法读取题目原图'; });
+            }
+        }
+        function renderBank() {
+            const host = el('questionBankRows'), query = el('questionBankFilter').value.toLocaleLowerCase().trim();
+            host.replaceChildren();
+            const matches = (state.questionBank || []).filter(item => !query ||
+                [item.title, item.content].some(text => text.toLocaleLowerCase().includes(query)));
+            for (const item of matches.slice(0, 80)) {
+                const row = document.createElement('div');
+                row.className = 'practice-record-row';
+                const name = document.createElement('span');
+                name.textContent = item.title + ' · ' + ((state.subjects || []).find(subject => subject.id === item.subjectId)?.name || '科目已移除');
+                row.append(name, button('校对题目', 'pen', () => openImport(item)));
+                host.append(row);
+            }
+            if (!matches.length) host.textContent = '暂无匹配题目，可从照片、错题或历史题组导入。';
+            else if (matches.length > 80) host.append(document.createTextNode('仅显示前 80 题，可缩小搜索范围。'));
+        }
+
+        actions.append(button('导入题目', 'plus', () => openImport(), 'btn-primary'),
+                       button('自动组卷', 'wand-magic-sparkles', openPaper, 'btn-primary'));
+        el('questionBankFilter').oninput = renderBank;
+        addEventListener('workspace-change', renderBank);
+        addEventListener('workspace-open-record', event => {
+            if (event.detail.collection !== 'questionBank' || importDialog.open) return;
+            W.navigate('practice');
+            openImport(event.detail.record);
+        });
+        renderBank();
+        el('questionImportCancel').onclick = () => importDialog.close();
+        importDialog.onclose = () => {
+            if (importDialog.open) return;
+            openId++;
+            clearOriginalPreview();
+            photo = null; rows = []; invalidateImport(); renderRows();
+        };
+        el('questionPhoto').onchange = () => {
+            if (previewURL) URL.revokeObjectURL(previewURL);
+            const image = el('questionPhotoPreview'), file = el('questionPhoto').files[0];
+            previewURL = file ? URL.createObjectURL(file) : '';
+            if (previewURL) image.src = previewURL;
+            else image.removeAttribute('src');
+            el('questionPhotoAside').hidden = !file;
+            photo = null; invalidateImport();
+        };
+        el('questionReadPhoto').onclick = event => task(event.currentTarget, importStatus, async () => {
+            const file = el('questionPhoto').files[0], id = openId;
+            if (!file || file.size > 6 * 1024 * 1024) throw new Error('选择不超过 6 MiB 的照片');
+            if (rows.some(row => row.usePhoto)) throw new Error('已识别这张照片，可直接在下方校对');
+            importStatus.textContent = '正在本机识字…';
+            const encoded = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(String(reader.result).split(',')[1]);
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+            const payload = {data:encoded};
+            const result = await invoke(capture, 'ocr', {photo:payload}, true);
+            if (id !== openId || file !== el('questionPhoto').files[0]) return;
+            photo = {hash:result.photoHash, payload};
+            if (result.parts.length) addRows(result.parts.map(content => ({content, usePhoto:true})));
+            else addRows([{usePhoto:true}]);
+            importStatus.textContent = result.warning || (result.parts.length ? '识别结果已加入草稿，请逐题校对。' : '没有识别到清晰文字，可手动填写。');
+        });
+        el('questionUsePaste').onclick = () => {
+            const input = el('questionPaste');
+            if (!input.value.trim()) return;
+            try { addRows([{content:input.value}]); input.value = ''; }
+            catch (error) { importStatus.textContent = error.message; }
+        };
+        el('questionUseSources').onclick = () => {
+            const picked = [...el('questionHistorySources').querySelectorAll('input:checked')];
+            try {
+                addRows(picked.map(input => {
+                    const row = sourceRows.get(input.value);
+                    const subject = (state.subjects || []).find(entry => entry.id === (row.subjectId || row.sourceSnapshot?.subjectId)) ||
+                        (state.subjects || []).find(entry => (row.path || row.subject || row.sourceSnapshot?.path || '').includes(entry.name));
+                    return {...row, ...(subject ? {subjectId:subject.id} : {}), targets:['questionBank']};
+                }));
+                picked.forEach(input => { input.checked = false; });
+            } catch (error) { importStatus.textContent = error.message; }
+        };
+        el('questionImportCheck').onclick = event => task(event.currentTarget, importStatus, async () => {
+            invalidateImport(); await sync();
+            const draft = {items:rowData(), ...(photo ? {photoHash:photo.hash} : {})};
+            if (el('questionPhoto').files[0] && !photo) throw new Error('请先点击本地识字以核对原图，或移除照片');
+            const id = openId, result = await invoke(capture, 'preview', draft);
+            if (openId !== id || JSON.stringify(draft.items) !== JSON.stringify(rowData()) || draft.photoHash !== photo?.hash) return;
+            pendingImport = {draft, digest:result.digest, requestId:fresh()};
+            const labels = {notes:'知识笔记', mistakes:'错题本', questionBank:'题库'};
+            for (const item of result.rows) {
+                const node = document.createElement('li');
+                node.textContent = item.title + ' → ' + item.targets.map(name => labels[name]).join('、') +
+                    (item.reused ? '（已在题库，复用）' : '') +
+                    (item.similarTitles.length ? '。可能相似：' + item.similarTitles.join('、') + '。请校对后决定是否保留这道题。' : '');
+                el('questionImportPreview').append(node);
+            }
+            importStatus.textContent = result.changes + ' 条记录将写入，确认后保存。';
+            importOK.disabled = false;
+        });
+        importOK.onclick = event => task(event.currentTarget, importStatus, async () => {
+            if (!pendingImport) return;
+            const id = openId, request = {...pendingImport, confirmation:'CONFIRM_QUESTION_IMPORT',
+                ...(photo ? {photo:photo.payload} : {})};
+            await sync();
+            if (openId !== id || pendingImport?.requestId !== request.requestId) return;
+            PrepLocal.accept(await invoke(capture, 'confirm', request, Boolean(photo)));
+            if (id === openId) importDialog.close();
+            renderBank(); PrepLocal.toast('题目已归档');
+        }, () => importDialog.open && Boolean(pendingImport));
+
+        function paperDraft() {
+            const f = paperForm.elements;
+            return {subjectId:f.subjectId.value, title:f.title.value, count:Number(f.count.value),
+                    questionType:f.questionType.value, topic:f.topic.value};
+        }
+        async function paperDefaults() {
+            invalidatePaper();
+            const subjectId = paperForm.elements.subjectId.value;
+            if (!subjectId) return;
+            await sync();
+            const answer = await invoke(paper, 'defaults', {subjectId});
+            if (paperForm.elements.subjectId.value !== subjectId || !paperDialog.open) return;
+            const f = paperForm.elements;
+            f.count.value = answer.count; f.topic.value = answer.topic;
+            f.questionType.replaceChildren(new Option('全部题型', ''));
+            const types = new Set([...answer.questionTypes, ...(answer.questionType ? [answer.questionType] : [])]);
+            for (const type of types) f.questionType.append(new Option(type, type));
+            f.questionType.value = answer.questionType;
+            paperStatus.textContent = answer.basedOn ? '已沿用「' + answer.basedOn + '」的组卷条件。' : '没有同科目历史，默认 10 题。';
+        }
+        function openPaper() {
+            paperForm.reset();
+            paperForm.elements.subjectId.innerHTML = subjectOptions('');
+            paperForm.elements.topic.innerHTML = '<option value="">全部知识点</option>' + topicOption();
+            paperForm.elements.questionType.replaceChildren(new Option('全部题型', ''));
+            paperStatus.textContent = '优先避开近 30 天和最近 3 套同科目的题。';
+            invalidatePaper(); paperDialog.showModal();
+        }
+        paperForm.oninput = invalidatePaper;
+        paperForm.elements.subjectId.onchange = () => paperDefaults().catch(error => { paperStatus.textContent = error.message; });
+        el('questionPaperCancel').onclick = () => paperDialog.close();
+        paperDialog.onclose = () => { if (!paperDialog.open) invalidatePaper(); };
+        paperForm.onsubmit = event => {
+            event.preventDefault();
+            task(el('questionPaperCheck'), paperStatus, async () => {
+                invalidatePaper(); await sync();
+                const draft = paperDraft(), result = await invoke(paper, 'preview', draft);
+                if (!paperDialog.open || JSON.stringify(draft) !== JSON.stringify(paperDraft())) return;
+                const repeats = new Map(result.recentFill.map(row => [row.bankId, row]));
+                for (const item of result.items) {
+                    const li = document.createElement('li'), recent = repeats.get(item.bankId);
+                    li.textContent = item.title + (recent ? ' · 近期补题，上次使用 ' +
+                        (recent.lastUsed ? new Date(recent.lastUsed).toLocaleDateString() : '日期未知') : '');
+                    el('questionPaperPreview').append(li);
+                }
+                paperStatus.textContent = '匹配 ' + result.items.length + ' / ' + draft.count +
+                    ' 题，近期补题 ' + result.recentFill.length + ' 道。' +
+                    (result.missing ? ' 仍缺 ' + result.missing + ' 道，可按实际题量保存。' : '');
+                pendingPaper = result.items.length ? {draft, digest:result.digest, requestId:fresh()} : null;
+                paperOK.disabled = !result.items.length;
+            });
+        };
+        paperOK.onclick = event => task(event.currentTarget, paperStatus, async () => {
+            if (!pendingPaper) return;
+            const request = {...pendingPaper, confirmation:'CONFIRM_QUESTION_PAPER'};
+            await sync();
+            if (pendingPaper?.requestId !== request.requestId) return;
+            PrepLocal.accept(await invoke(paper, 'confirm', request));
+            paperDialog.close(); PrepLocal.toast('自动题组已保存');
+        }, () => paperDialog.open && Boolean(pendingPaper));
+    }
+    window.YantuQuestions = {mount};
+})();

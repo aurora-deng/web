@@ -35,6 +35,8 @@ struct RealtimeRuntime::Impl {
     :sink(s.delivery(),s.delivery(),s.delivery(),net.wsManager(),net.sseManager()),deliveryLifetime{community}{
         const char* endpoint=std::getenv("WEB_FUNCTION3_MQ_ENDPOINT");
         const bool useRelay = flag("WEB_PHASE11_REALTIME_RELAY");
+        const auto batchWindow = std::chrono::milliseconds{
+            endpoint && *endpoint ? 0 : size("WEB_PHASE11_OUTBOX_COMMIT_BATCH_MS", 0, 0, 20)};
         if (useRelay && endpoint && *endpoint)
             throw std::invalid_argument("WEB_PHASE11_REALTIME_RELAY cannot share the RocketMQ chat outbox path");
         if(community&&endpoint&&*endpoint)s.store().setOutboxWriter(std::make_shared<function3::ChatOutboxWriter>(community->commitNotifier()));
@@ -43,9 +45,9 @@ struct RealtimeRuntime::Impl {
             relay.emplace(s.delivery(), destination);
             pump = std::make_unique<phase11::transport::Phase11OutboxPump>([this](std::size_t limit, phase11::TimePoint now) {
                 return relay->dispatchPending(limit, now);
-            });
+            }, batchWindow);
         } else {
-            pump = std::make_unique<phase11::transport::Phase11OutboxPump>(s.store(), destination);
+            pump = std::make_unique<phase11::transport::Phase11OutboxPump>(s.store(), destination, batchWindow);
         }
         commands=std::make_unique<phase11::transport::Phase11Realtime>(c.chat(),s.executor(),&a.chat(),notifier());
         commands->registerHandlers(net.wsDispatcher());

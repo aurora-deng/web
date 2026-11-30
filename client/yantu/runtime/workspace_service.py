@@ -13,7 +13,7 @@ COLLECTIONS = {
     'captureInbox', 'savedViews', 'boards', 'flashcards', 'cardReviews', 'questionSets',
     'practiceDrafts', 'examSessions', 'subjects', 'chapters', 'timeBlocks', 'vocabulary',
     'readingAnalyses', 'writingProjects', 'studyTemplates', 'memoryTopics', 'schoolArchives',
-    'assistantDrafts', 'schoolCatalog',
+    'assistantDrafts', 'schoolCatalog', 'questionBank', 'questionWorkflowReceipts',
 }
 SAFE_ID = re.compile(r'^[A-Za-z0-9_.-]{1,100}$')
 
@@ -37,6 +37,8 @@ def index_schema(db):
 
 
 def index_record(db, collection, record):
+    if collection == 'questionWorkflowReceipts':
+        return
     text = search_text(record)
     db.execute('INSERT OR REPLACE INTO workspace_text(collection,record_id,title,body,raw) VALUES(?,?,?,?,?)', (collection, record['id'], record.get('title') or record.get('name') or record.get('word') or record['id'], normalized(text), ' '.join(text.split())))
 
@@ -57,6 +59,9 @@ def validate_record(collection, record):
     if collection == 'assistantDrafts':
         from assistant_drafts import validate_receipt
         validate_receipt(record)
+    if collection in {'questionBank', 'questionWorkflowReceipts'}:
+        from question_workflow import validate_bank_record, validate_receipt
+        (validate_bank_record if collection == 'questionBank' else validate_receipt)(record)
     if collection in {'questionSets', 'practiceDrafts'}:
         items = record.get('items')
         if not isinstance(items, list) or not 1 <= len(items) <= 100:

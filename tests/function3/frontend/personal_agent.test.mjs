@@ -40,7 +40,7 @@ test('explicit choices apply this turn, persist on success and stay within the a
   assert.equal((await owner.profile()).turns, 1);
   const reopened = agent();
   const next = await reopened.prepare('详细讲一下这个函数', 'next', options(async () => '{}'));
-  assert.equal(next.maxTokens, 840);
+  assert.equal(next.maxTokens, 2048);
   assert.match(next.guidance, /当前用户请求优先.*分点/s);
   for (const other of [agent(2), agent(1, 'private')]) {
     assert.equal((await other.prepare('有什么建议', 'third', options())).guidance, '');

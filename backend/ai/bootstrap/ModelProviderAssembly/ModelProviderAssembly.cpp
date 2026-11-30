@@ -44,7 +44,7 @@ void configureModelProviders(ModelRouter &router, ModelRegistryService &registry
                                        30'000, 100, 3'600'000));
             modelResilienceConfig.attemptTimeout = std::chrono::milliseconds(
                 boundedEnvironmentSize("WEB_PHASE11_AI_PROVIDER_TIMEOUT_MS",
-                                       300'000, 100, 3'600'000));
+                                       360'000, 100, 3'600'000));
 #ifdef WEBSERVER_HAS_CURL_CLIENT
             if (const char *ollamaUrl = std::getenv("WEB_PHASE11_OLLAMA_URL");
                 ollamaUrl && *ollamaUrl)
@@ -60,7 +60,12 @@ void configureModelProviders(ModelRouter &router, ModelRegistryService &registry
                                            2'000, 10, 60'000));
                 ollamaConfig.requestTimeout = std::chrono::milliseconds(
                     boundedEnvironmentSize("WEB_PHASE11_OLLAMA_REQUEST_MS",
-                                           120'000, 100, 3'600'000));
+                                           360'000, 100, 3'600'000));
+                ollamaConfig.contextTokens = boundedEnvironmentSize(
+                    "WEB_PHASE11_OLLAMA_CONTEXT_TOKENS", 8192, 1024, 262144);
+                ollamaConfig.keepAliveMinutes = boundedEnvironmentSize(
+                    "WEB_PHASE11_OLLAMA_KEEP_ALIVE_MINUTES", 30, 0, 120);
+                ollamaConfig.think = boundedEnvironmentSize("WEB_PHASE11_OLLAMA_THINK", 0, 0, 1) != 0;
                 auto primary = std::make_shared<
                     webserver::phase11::OllamaModelProvider>(
                         ollamaConfig);

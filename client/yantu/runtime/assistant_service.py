@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
-from activity_classification import ai_safe_state, ai_settings, is_obsidian_record, private_attachment_ids, task_is_active
+from activity_classification import ai_safe_state, ai_settings, is_obsidian_record, private_attachment_ids, question_photo_id, task_is_active
 
 ROOT = Path(__file__).resolve().parent
 ROOMS = {"tasks": "任务", "timelines": "阶段规划", "timelineItems": "周期表", "mistakes": "错题", "notes": "学习笔记", "resources": "资料", "mindmaps": "思维导图", "papers": "试卷", "scores": "成绩", "reviews": "复盘", "schools": "院校", "calendarEvents": "考试日历", "exams": "考试", "moodNotes": "心情便签", "moodWalls": "心情墙"}
@@ -306,7 +306,7 @@ class AssistantService:
             with self.store.lock:
                 identities = [row[0] for row in self.store.db.execute("SELECT id FROM files ORDER BY rowid")]
             denied_files = private_attachment_ids(raw_state)
-            files = [info for identity in identities if identity not in denied_files
+            files = [info for identity in identities if identity not in denied_files and not question_photo_id(identity)
                      if (info := self.store.file_info(identity)) and not is_obsidian_record(info)]
             matched = [file for file in files if not query or query in json_text(file).lower()]
             selected = matched[offset:offset + limit]
@@ -330,6 +330,8 @@ class AssistantService:
         identity = str(arguments.get("file_id") or "")
         if not SAFE_ID.fullmatch(identity):
             raise ValueError("附件编号无效")
+        if question_photo_id(identity):
+            raise ValueError("识题原图请在研途本机题库中查看")
         if identity in private_attachment_ids(self.store.snapshot()["state"]):
             raise ValueError("附件未授权提供给 AI")
         info = self.store.file_info(identity)

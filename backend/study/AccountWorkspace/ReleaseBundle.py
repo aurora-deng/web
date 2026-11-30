@@ -42,7 +42,8 @@ FRONT_ADDITIONS = {
     'tree/TrainingConsent/TrainingConsent.js',
 }
 FRONT_METADATA = {'asset-manifest.json', 'package.json', 'vendor/three-r186/LICENSE', 'vendor/three-r186/MANIFEST.json'}
-RUNTIME_ADDITIONS = {'target/nebula-downloads.js', 'target/workspace-context.js', 'target/data/school-catalog.json'}
+RUNTIME_ADDITIONS = {'target/nebula-downloads.js', 'target/workspace-context.js', 'target/data/school-catalog.json',
+                     'question_workflow.py', 'question_skills.py', 'target/question-workspace.js'}
 RUNTIME_TYPES = {'.py', '.ps1', '.html', '.js', '.mjs', '.css', '.webmanifest', '.png', '.woff', '.woff2',
                  '.ttf', '.pfb', '.bcmap', '.icc', '.wasm', '.svg', '.gif'}
 MAX_FILE = 12 * 1024 * 1024

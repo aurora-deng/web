@@ -1,4 +1,5 @@
 #include "backend/application/observability/metrics/BusinessMetrics.h"
+#include "backend/application/observability/metrics/OutboxDeliveryHistogram.h"
 #include "backend/application/observability/tracing/ChatAckTrace.h"
 #include "backend/application/observability/tracing/Telemetry.h"
 #include "backend/application/observability/logging/BusinessLog.h"
@@ -304,7 +305,11 @@ void Phase11AiEventSink::completed(const AiCompletedEvent &event)
 bool Phase11RealtimeOutboxSink::publish(const OutboxEvent &event)
 {
     const auto age=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now()-event.createdAt).count();
-    if(age>=0)webserver::business_metrics::observe(webserver::business_metrics::Delivery,static_cast<unsigned long long>(age));
+    if (age >= 0)
+    {
+        webserver::business_metrics::observe(webserver::business_metrics::Delivery, static_cast<unsigned long long>(age));
+        webserver::business_metrics::observeOutboxDeliveryAge(static_cast<unsigned long long>(age));
+    }
     if(event.type=="conversation.preferences"){
         (void)webSockets_.broadcastText(std::vector<UserId>{event.aggregateId},event.payload);
         SseEvent notification;notification.id=std::to_string(event.id);notification.eventName="conversation.preferences";notification.data=event.payload;(void)sse_.publish(event.aggregateId,notification);return true;
@@ -582,15 +587,17 @@ bool Phase11RealtimeOutboxSink::publish(const OutboxEvent &event)
 }
 
 Phase11OutboxPump::Phase11OutboxPump(IOutboxRepository &outbox,
-                                     IOutboxEventSink &sink)
+                                     IOutboxEventSink &sink,
+                                     std::chrono::milliseconds commitBatchWindow)
     : Phase11OutboxPump([dispatcher = OutboxDispatcher(outbox, sink)](std::size_t limit, TimePoint stamp) mutable {
         return dispatcher.dispatchPending(limit, stamp);
-    })
+    }, commitBatchWindow)
 {
 }
 
-Phase11OutboxPump::Phase11OutboxPump(Cycle cycle)
-    : dispatch_(std::move(cycle)), worker_([this] { run(); })
+Phase11OutboxPump::Phase11OutboxPump(Cycle cycle, std::chrono::milliseconds commitBatchWindow)
+    : dispatch_(std::move(cycle)), commitBatchWindow_(commitBatchWindow),
+      worker_([this] { run(); })
 {
 }
 
@@ -684,6 +691,15 @@ void Phase11OutboxPump::run() noexcept
             return stopping_.load(std::memory_order_acquire) ||
                    wakeGeneration_ != observedGeneration;
         });
+        // Coalesce an ordinary commit wake into one background dispatch transaction.
+        // The sender has already committed; the window only delays event publication.
+        if (delay == std::chrono::milliseconds{250} && wakeGeneration_ != observedGeneration &&
+            commitBatchWindow_.count() > 0)
+        {
+            wake_.wait_for(lock, commitBatchWindow_, [this] {
+                return stopping_.load(std::memory_order_acquire);
+            });
+        }
     }
 }
 

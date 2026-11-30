@@ -1,11 +1,11 @@
-import { accountsApi } from '../../accounts/AccountsApi/AccountsApi.js?v=2dd6e49eb0414a7e';
-import { profilesApi } from '../ProfilesApi/ProfilesApi.js?v=2dd6e49eb0414a7e';
-import { uploadAttachment } from '../../files/AttachmentUpload/AttachmentUpload.js?v=2dd6e49eb0414a7e';
-import { uploadCapabilities } from '../../shared/UploadCapabilities/UploadCapabilities.js?v=2dd6e49eb0414a7e';
-import { applyTheme } from '../../shared/Theme/Theme.js?v=2dd6e49eb0414a7e';
-import { LocalAssistantApi } from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=2dd6e49eb0414a7e';
-import { openSpeechSettings } from '../../shared/SpeechSettings/SpeechSettings.js?v=2dd6e49eb0414a7e';
-import { WebSpeechApi } from '../../speech/WebSpeechApi/WebSpeechApi.js?v=2dd6e49eb0414a7e';
+import { accountsApi } from '../../accounts/AccountsApi/AccountsApi.js?v=6379cfd433c352a5';
+import { profilesApi } from '../ProfilesApi/ProfilesApi.js?v=6379cfd433c352a5';
+import { uploadAttachment } from '../../files/AttachmentUpload/AttachmentUpload.js?v=6379cfd433c352a5';
+import { uploadCapabilities } from '../../shared/UploadCapabilities/UploadCapabilities.js?v=6379cfd433c352a5';
+import { applyTheme } from '../../shared/Theme/Theme.js?v=6379cfd433c352a5';
+import { LocalAssistantApi } from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=6379cfd433c352a5';
+import { openSpeechSettings } from '../../shared/SpeechSettings/SpeechSettings.js?v=6379cfd433c352a5';
+import { WebSpeechApi } from '../../speech/WebSpeechApi/WebSpeechApi.js?v=6379cfd433c352a5';
 
 /** 本人设置复用账号、动态、上传与语音的原有接口。 */
 export function mountProfileSettings(root, api, refreshProfile) {

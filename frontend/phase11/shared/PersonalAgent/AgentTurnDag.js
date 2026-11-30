@@ -1,6 +1,6 @@
-import { composeContext, compressHistory, planContext } from './ContextWindow.js?v=2dd6e49eb0414a7e';
-import { limitedAnalysis } from './PersonalAgent.js?v=2dd6e49eb0414a7e';
-import { defineDag } from '../AgentRuntime/DagExecutor.js?v=2dd6e49eb0414a7e';
+import { composeContext, compressHistory, planContext } from './ContextWindow.js?v=6379cfd433c352a5';
+import { limitedAnalysis } from './PersonalAgent.js?v=6379cfd433c352a5';
+import { defineDag } from '../AgentRuntime/DagExecutor.js?v=6379cfd433c352a5';
 
 export { defineDag };
 
@@ -35,7 +35,7 @@ export const runAgentTurn = defineDag({
     const { checkpoint } = state.compact;
     const guidance = state.preferences?.guidance || '';
     return {
-      guidance, checkpoint, maxTokens: state.preferences?.maxTokens ?? 512, recent: state.window.recent, changed: state.compact.changed,
+      guidance, checkpoint, maxTokens: state.preferences?.maxTokens ?? 1024, recent: state.window.recent, changed: state.compact.changed,
       turn: state.preferences?.turn,
       messages: composeContext(input.text, state.window.recent, guidance, checkpoint),
     };
@@ -77,4 +77,4 @@ export const runAgentTurn = defineDag({
     }
     return result ? { ...result, compacted: plan.changed } : result;
   } },
-}, 'remember', { workflow: 'xiaoyan.turn.v1', concurrency: 4, maxRuns: 4 });
+}, 'remember', { workflow: 'xiaoyan.turn.v1', concurrency: 4, maxRuns: 4, deadlineMs: 360000 });

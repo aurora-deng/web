@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { WebAssistantHistory } from '../../../frontend/phase11/shared/WebAssistantPanel/WebAssistantHistory.js';
 import { modelConnection, requestOwnModel, restoreModelMode, validateConnection } from '../../../frontend/phase11/shared/ModelConnection/ModelConnection.js';
+import { assistantInference } from '../../../frontend/phase11/shared/PersonalAgent/AssistantInference.js';
 import { storyText } from '../../../frontend/phase11/tree/StoryPreview/StoryPreview.js';
 
 test('XiaoYan keeps both legacy threads and shares the selected conversation across entry points', () => {
@@ -26,6 +27,22 @@ test('XiaoYan keeps both legacy threads and shares the selected conversation acr
   assert.equal(modelConnection().endpoint, '');
 });
 
+test('XiaoYan reopens saved partial and long answers while excluding interrupted text from model context', () => {
+  const records = new Map();
+  const storage = { getItem: key => records.get(key), setItem: (key, value) => records.set(key, value) };
+  const history = new WebAssistantHistory('78', storage);
+  const thread = history.create('fixture');
+  history.append(thread, { role:'user', content:'question' });
+  history.append(thread, { role:'assistant', content:'first part', finish:'stopped' });
+  history.append(thread, { role:'assistant', content:'offline part', finish:'interrupted' });
+  const long = 'words '.repeat(1500);
+  history.append(thread, { role:'assistant', content:long, finish:'length' });
+  const restored = new WebAssistantHistory('78', storage);
+  assert.deepEqual(restored.current.messages.map(({finish}) => finish), [undefined, 'stopped', 'interrupted', 'length']);
+  assert.deepEqual(restored.modelContext(restored.current).map(({content}) => content), ['question', long]);
+  assert.equal(new WebAssistantHistory('79', storage).current, undefined);
+});
+
 test('Ollama uses its native loopback wire and compatible providers receive only their own credentials', async context => {
   const calls = [];
   context.mock.method(globalThis, 'fetch', async (target, options) => {
@@ -37,13 +54,73 @@ test('Ollama uses its native loopback wire and compatible providers receive only
   const history = [{role:'user',content:'test message'}];
   assert.equal(await requestOwnModel(local, history), 'local reply');
   assert.equal(calls[0].target, 'http://127.0.0.1:11434/api/chat');
-  assert.equal(calls[0].body.options.num_predict, 512);
+  assert.deepEqual(calls[0].body.options, {num_predict:1024, num_ctx:8192});
+  assert.equal(calls[0].body.think, false);
+  assert.equal(calls[0].body.keep_alive, '30m');
+  assert.equal(calls[0].body.stream, false);
   assert.equal(calls[0].options.headers.Authorization, undefined);
   assert.equal(await requestOwnModel(api, history), 'api reply');
   assert.equal(calls[1].options.headers.Authorization, 'Bearer sample-key');
   assert.equal(calls[1].options.redirect, 'error');
   assert.throws(() => validateConnection({...local,endpoint:'https://other.invalid/api/chat'}), /本机/);
   assert.throws(() => validateConnection({...api,endpoint:'https://user:secret@provider.invalid/v1/chat/completions'}), /地址/);
+});
+
+test('Ollama emits the answer before completion and survives split UTF-8 and NDJSON records', async context => {
+  const updates = [], finishes = [];
+  let controller;
+  const stream = new ReadableStream({ start: value => { controller = value; } });
+  context.mock.method(globalThis, 'fetch', async (_, options) => {
+    const request = JSON.parse(options.body);
+    assert.equal(request.stream, true);
+    assert.equal(request.options.num_predict, 2048);
+    return new Response(stream);
+  });
+  let sawFirst;
+  const first = new Promise(resolve => { sawFirst = resolve; });
+  const generation = requestOwnModel({provider:'ollama',endpoint:'http://127.0.0.1:11434',model:'fixture',key:''}, [], {
+    maxTokens:2048, onText: text => { updates.push(text); sawFirst(); }, onFinish: reason => finishes.push(reason),
+  });
+  const encoder = new TextEncoder();
+  const reasoning = encoder.encode('{"message":{"thinking":"private"}}\n');
+  const firstPiece = encoder.encode('{"message":{"content":"你"}}\n');
+  const split = firstPiece.indexOf(0xe4) + 1;
+  controller.enqueue(reasoning);
+  controller.enqueue(firstPiece.slice(0, split));
+  controller.enqueue(firstPiece.slice(split));
+  await first;
+  assert.deepEqual(updates, ['你']);
+  assert.deepEqual(finishes, []);
+  controller.enqueue(encoder.encode('{"message":{"content":"好"},"done":true,"done_reason":"length"}'));
+  controller.close();
+  assert.equal(await generation, '你好');
+  assert.deepEqual(finishes, ['length']);
+});
+
+test('Ollama retains the emitted prefix when the transport closes before done', async context => {
+  context.mock.method(globalThis, 'fetch', async () => new Response('{"message":{"content":"prefix"}}\n'));
+  const updates = [];
+  await assert.rejects(requestOwnModel({provider:'ollama',endpoint:'http://127.0.0.1',model:'fixture',key:''}, [], {
+    onText: text => updates.push(text),
+  }), /提前关闭/);
+  assert.deepEqual(updates, ['prefix']);
+});
+
+test('server generation drains finished pages and retries a transient poll from the same cursor', async () => {
+  const signal = new AbortController().signal;
+  const cursors = [];
+  const chunk = Array(64).fill('x');
+  const answer = await assistantInference({
+    start: async () => ({ state:'completed', next:64, pieces:chunk }),
+    poll: async (_, after) => {
+      cursors.push(after);
+      if (cursors.length === 1) throw new TypeError('connection reset');
+      return { state:'completed', next:65, pieces:['tail'] };
+    },
+    stop: async () => assert.fail('completed generations do not need a cancel request'),
+  }, [], { model:'1', signal, maxTokens:2048 });
+  assert.deepEqual(cursors, [64, 64]);
+  assert.equal(answer, `${'x'.repeat(64)}tail`);
 });
 
 test('Stories preserve their authentic title and mark built-in samples without fake likes or counts', () => {

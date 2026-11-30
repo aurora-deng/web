@@ -1,5 +1,5 @@
-import { sharedApi } from "../../shared/SharedApi/SharedApi.js?v=2dd6e49eb0414a7e";
-import { chatApi } from "../ChatApi/ChatApi.js?v=2dd6e49eb0414a7e";
+import { sharedApi } from "../../shared/SharedApi/SharedApi.js?v=6379cfd433c352a5";
+import { chatApi } from "../ChatApi/ChatApi.js?v=6379cfd433c352a5";
 export const dependencies={"resources":["$","userPickers","unreadWatermarks","elements","state","messageView","history","sender","runtime"],"commands":["savePendingMessages","settleHistoryPending","setStatus","toast","initials","api","paintAvatar","renderConversationMembers","renderGroupGovernance","renderCurrentMessages","acknowledge","applyAiModels","loadAiModels","refreshCancelButton","connectRealtime","refreshPendingBadge","loadFriendsPreview"],"types":["UserPicker","BusinessApi","AnnouncementPlayer","formatChatTime"]};
 /** ConversationController: explicit use cases; shared state/other controllers arrive through context. */
 export function createConversationController(context) {

@@ -1,5 +1,5 @@
-import { chatApi } from "../ChatApi/ChatApi.js?v=2dd6e49eb0414a7e";
-import { CHAT_RECALL_WINDOW_MS } from '../ChatHistory.js?v=2dd6e49eb0414a7e';
+import { chatApi } from "../ChatApi/ChatApi.js?v=6379cfd433c352a5";
+import { CHAT_RECALL_WINDOW_MS } from '../ChatHistory.js?v=6379cfd433c352a5';
 export const dependencies={"resources":["$","elements","state","messageView","history","sender","runtime"],"commands":["settleHistoryPending","recoverRealtime","setStatus","initials","createClientId","conversationTitle","api","formatBytes","paintAvatar","openConversation","openCitationDetails","openTrainingConsent","sendSocket","selectAiTarget","applyAiModels","loadAiModels"],"types":["groupMessages","canRecallMessage","formatChatTime","formatDateDivider"]};
 /** MessageController: explicit use cases; shared state/other controllers arrive through context. */
 export function createMessageController(context) {

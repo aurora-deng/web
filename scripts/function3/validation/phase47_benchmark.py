@@ -18,9 +18,10 @@ from chat_ack_stages import read_traces, analyse_ack_stages
 from benchmark_databases import TEST_DATABASES, resolve_database_plan, checked_connection
 from postgres_settings import capture_settings, record_round_settings, verify_test_cluster, psql_environment, capture_activity, activity_delta, benchmark_environment, benchmark_credentials
 from postgres_tuning_gate import evaluate as evaluate_postgres_tuning, validate_tuning_context
+from outbox_batch_gate import delivery_p95_bounds, evaluate as evaluate_outbox_batch
 
-SOURCE=Path('/home/pikachu/function3-src');BASE=SOURCE
-ROOT=Path('/home/pikachu/phase11-data/function3/validation')
+SOURCE=Path.home()/'function3-src';BASE=SOURCE
+ROOT=Path.home()/'phase11-data/function3/validation'
 parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--diagnostic',action='store_true');parser.add_argument('--synchronous-commit',choices=('on','off'),default='on');parser.add_argument('--label',default='',help='Separate evidence directory for a later explicitly justified rerun')
 parser.add_argument('--stage',choices=('phase43-47','phase48','phase49','phase50'),default='phase43-47')
 parser.add_argument('--baseline-stage',choices=('phase43-47','phase48','phase49','phase50'),default='phase43-47')
@@ -41,16 +42,24 @@ parser.add_argument('--trace-acks',action='store_true',help='Diagnostic-only exi
 parser.add_argument('--server-cpus',help='Explicit comma-separated CPUs for only the owned benchmark server; requires disjoint --load-cpus')
 parser.add_argument('--load-cpus',help='Explicit comma-separated CPUs for wrk and synthetic client subprocesses; never changes PostgreSQL or other services')
 parser.add_argument('--allowed-database', action='append', choices=TEST_DATABASES, help='本次允许访问的测试库；ACK 阶段诊断必须显式仅指定 function3_baseline_test')
+parser.add_argument('--outbox-commit-batch-ms', type=int, choices=range(21), metavar='0..20',
+                    help='Override the background outbox coalescing window for both variants; 0 disables it')
+parser.add_argument('--outbox-ab', action='store_true',
+                    help='Explicit durable 0 ms / 4 ms gate on the calibrated isolated test database')
 a=parser.parse_args()
+if a.outbox_ab and (a.calibration or a.diagnostic or a.postgres_tuning or a.synchronous_commit != 'on'
+                    or a.outbox_commit_batch_ms is not None or not a.calibration_report
+                    or a.allowed_database != ['function3_baseline_test']):
+    parser.error('0/4 ms comparison needs a quiet A/A report and only --allowed-database function3_baseline_test')
 if a.trace_acks and (not a.diagnostic or (a.operations + a.mixed_warmup_operations) * 3 // 10 + 4 > 10000):parser.error('ACK tracing requires diagnostic mode and at most 10000 total ACK traces including warmup and readiness')
 try:
-    database_plan = resolve_database_plan(calibration=a.calibration, postgres_tuning=a.postgres_tuning,
+    database_plan = resolve_database_plan(calibration=a.calibration or a.outbox_ab, postgres_tuning=a.postgres_tuning,
                                           diagnostic=a.diagnostic, trace_acks=a.trace_acks,
                                           allowed_databases=a.allowed_database)
 except ValueError as error:
     parser.error(str(error))
-credentials = {'WEB_TLS_CERT': '/home/pikachu/phase11-data/function3/runtime/localhost.crt',
-               'WEB_TLS_KEY': '/home/pikachu/phase11-data/function3/runtime/localhost.key',
+credentials = {'WEB_TLS_CERT': str(Path.home()/'phase11-data/function3/runtime/localhost.crt'),
+               'WEB_TLS_KEY': str(Path.home()/'phase11-data/function3/runtime/localhost.key'),
                'WEB_PHASE11_TOKEN_KEY_FILE': str(ROOT/'current.token.key')}
 if a.credential_directory is not None:
     try:
@@ -75,6 +84,12 @@ CURRENT=(a.current_binary or SOURCE/'build-release/webserver').resolve()
 if not BEFORE.is_file() or not CURRENT.is_file():parser.error('Both exact executables must exist; this script never builds them')
 binary_hashes={name:hashlib.sha256(path.read_bytes()).hexdigest() for name,path in [('baseline',BEFORE),('current',CURRENT)]}
 if a.calibration and binary_hashes['baseline']!=binary_hashes['current']:parser.error('Calibration requires identical executable SHA-256')
+if a.outbox_ab:
+    if binary_hashes['baseline'] != binary_hashes['current']:
+        parser.error('0/4 ms comparison requires identical executable SHA-256')
+    calibration = json.loads(a.calibration_report.read_text(encoding='utf-8'))
+    if analyse(calibration)['level'] != 'DESCRIPTIVE_ONLY':
+        parser.error('Quiet complete A/A calibration is required')
 if a.postgres_tuning:
     if a.calibration or a.diagnostic or a.synchronous_commit != 'on' or not a.calibration_report:
         parser.error('PostgreSQL tuning needs durable same-binary A/B and an explicit A/A report')
@@ -107,13 +122,21 @@ summary={'stage':a.stage,'baselineStage':a.baseline_stage,'mode':'calibration' i
 summary['configuration']['ackTracing'] = a.trace_acks
 summary['configuration']['databasePlan'] = database_plan
 summary['configuration']['cpuPlacement'] = {key: placement[key] for key in ('mode', 'serverCpus', 'loadCpus', 'inheritedCpus')}
+if a.outbox_commit_batch_ms is not None:
+    summary['configuration']['outboxCommitBatchMs'] = a.outbox_commit_batch_ms
+if a.outbox_ab:
+    summary['mode'] = 'outbox-ab'
+    summary['outboxWindowsMs'] = {'baseline': 0, 'current': 4}
+    summary['configuration']['outboxCommitBatchMs'] = 0
 summary['workload']={'fastWarmupSeconds':3,'fastSeconds':10,'fastThreads':2,'fastConnections':64,'mixedOperations':a.operations,'mixedWarmupOperations':a.mixed_warmup_operations,'mixedWorkers':4,'httpListPercent':50,'historyPercent':20,'chatPercent':30,'residentSse':4,'harnessSha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),'placementSourceSha256':hashlib.sha256(Path(__file__).with_name('benchmark_placement.py').read_bytes()).hexdigest(),'databaseScopeSourceSha256':hashlib.sha256(Path(__file__).with_name('benchmark_databases.py').read_bytes()).hexdigest(),'ackStagesSourceSha256':hashlib.sha256(Path(__file__).with_name('chat_ack_stages.py').read_bytes()).hexdigest(),'mixedSourceSha256':hashlib.sha256((SOURCE/'benchmarks/function3_mixed.py').read_bytes()).hexdigest(),'measurementContextSourceSha256':hashlib.sha256((SOURCE/'benchmarks/measurement_context.py').read_bytes()).hexdigest(),'treeSourceSha256':hashlib.sha256((SOURCE/'benchmarks/function3_tree_reads.py').read_bytes()).hexdigest(),'supportSourceSha256':hashlib.sha256((SOURCE/'benchmarks/phase15_business_benchmark.py').read_bytes()).hexdigest()}
 summary['environment']={'startedUtc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'kernel':os.uname().release,'cpuCount':os.cpu_count(),'loadAverageStart':os.getloadavg(),'governor':Path('/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor').read_text().strip() if Path('/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor').is_file() else 'unavailable','globalSettingsModified':False,'ioTimingSessionOnly':True}
 summary['workload'].update(mixedClientSchedule='fixed-per-client-v1',mixedOperationsPerClient=a.operations//4)
 if a.postgres_tuning:
     validate_tuning_context(calibration, binary_hashes['baseline'], summary['configuration'], summary['workload'])
+if a.outbox_ab:
+    validate_tuning_context(calibration, binary_hashes['baseline'], summary['configuration'], summary['workload'])
 # 复用已存在的基准库，追加缺少的迁移；不创建数据库、不接触原业务库。
-pg='/home/pikachu/phase11-deps/postgresql/18.6/bin/psql'
+pg=str(Path.home()/'phase11-deps/postgresql/18.6/bin/psql')
 _, baseline_connection = checked_connection(database_plan, 'baseline')
 # 所有实际目标必须先通过只读身份检查，之后才可能执行迁移或夹具重置。
 identities = {}
@@ -122,9 +145,11 @@ for variant in ('baseline', 'current'):
     if database not in identities:
         identities[database] = verify_test_cluster(pg, connection, database)
 summary['postgresClusterIdentity'] = identities['function3_baseline_test']
-if a.postgres_tuning:
-    baseline_options = f" options='-c track_io_timing=on -c track_wal_io_timing=on -c commit_delay={a.baseline_commit_delay_us} -c commit_siblings={a.commit_siblings}'"
-    observed = capture_settings(pg, baseline_connection + baseline_options, 'function3_baseline_test')
+if a.postgres_tuning or a.outbox_ab:
+    baseline_options = '-c track_io_timing=on -c track_wal_io_timing=on -c synchronous_commit=on'
+    if a.postgres_tuning:
+        baseline_options += f' -c commit_delay={a.baseline_commit_delay_us} -c commit_siblings={a.commit_siblings}'
+    observed = capture_settings(pg, baseline_connection + f" options='{baseline_options}'", 'function3_baseline_test')
     calibrated = calibration.get('performance', calibration)
     if observed['settings'] != calibrated['postgresSettings']['baseline']:
         raise RuntimeError('Observed baseline settings drifted since calibration; no migrations or reset were performed')
@@ -158,6 +183,10 @@ for round_number in range(1,rounds+1):
                     'WEB_PHASE11_FILE_ROOT':str(OUT/(variant+'-files')),'WEB_FUNCTION3_MEDIA_ROOT':str(OUT/(variant+'-media')),
                     'WEB_TLS_PORT':'18444'})
         env.update(credentials)
+        if a.outbox_commit_batch_ms is not None:
+            env['WEB_PHASE11_OUTBOX_COMMIT_BATCH_MS'] = str(a.outbox_commit_batch_ms)
+        if a.outbox_ab:
+            env['WEB_PHASE11_OUTBOX_COMMIT_BATCH_MS'] = str(summary['outboxWindowsMs'][variant])
         if a.trace_acks:
             env.update(WEB_OBSERVABILITY='1',WEB_CHAT_ACK_TRACE_LIMIT=str((a.operations+a.mixed_warmup_operations)*3//10+4))
         # Session-only, equal on both sides. Never ALTER SYSTEM or disable durability.
@@ -198,6 +227,8 @@ for round_number in range(1,rounds+1):
             command=['python3',str(SOURCE/'benchmarks/function3_mixed.py'),'--server-pid',str(process.pid),'--operations',str(a.operations),'--warmup-operations',str(a.mixed_warmup_operations),'--output',str(destination)]
             if a.trace_acks:command+=['--capture-acks']
             elif a.diagnostic:command+=['--observe-database',db]
+            if a.calibration or a.outbox_ab:
+                command+=['--verify-delivery']
             activity_before = capture_activity(pg, env['WEB_PHASE11_DATABASE'], db)
             subprocess.run(placed_command(placement,'load',command),check=True,stdout=subprocess.DEVNULL)
             time.sleep(1.1)  # PG cumulative stats flush outside the measured client workload.
@@ -210,6 +241,14 @@ for round_number in range(1,rounds+1):
             if placement['loadCpus'] is not None and any(mixed['measurementContext']['loadGeneratorCpuAffinity'].get(when) != placement['loadCpus'] for when in ('before','after')):
                 raise RuntimeError('Load-generator affinity differs from the recorded configuration; retain failed evidence')
             entry['mixedWarmup'] = mixed['warmup']
+            if a.calibration or a.outbox_ab:
+                delivery = mixed['deliveryEvidence']
+                if delivery['expected'] != delivery['received'] or delivery['duplicates'] != 0:
+                    raise RuntimeError('Synthetic deliveries were lost or repeated; retain failed evidence')
+                entry['deliveryEvidence'] = delivery
+            if a.outbox_ab:
+                entry['outboxWindowMs'] = summary['outboxWindowsMs'][variant]
+                entry['outboxDeliveryP95BoundsMs'] = delivery_p95_bounds(mixed['applicationMetrics'], delivery['expected'])
             entry['clientSchedule'] = mixed['clientSchedule']
             entry['residentStreams'] = mixed['residentStreams']
             if a.trace_acks:
@@ -234,6 +273,9 @@ if a.postgres_tuning:
     summary['mode'] = 'postgres-tuning'
     summary['postgresTuningGate'] = evaluate_postgres_tuning({'calibration': calibration, 'performance': summary})
     summary['gateEvaluated'], summary['passed'] = True, summary['postgresTuningGate']['passed']
+elif a.outbox_ab:
+    summary['outboxGate'] = evaluate_outbox_batch(calibration, summary)
+    summary['gateEvaluated'], summary['passed'] = True, summary['outboxGate']['passed']
 else:
     summary['gateEvaluated'],summary['passed']=acceptance_result(summary)
 summary['environment']['loadAverageEnd']=os.getloadavg()

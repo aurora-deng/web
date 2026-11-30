@@ -1,6 +1,6 @@
-import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=2dd6e49eb0414a7e';
-import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=2dd6e49eb0414a7e';
-import { accountEntry } from '../../shared/AccountSession/AccountSession.js?v=2dd6e49eb0414a7e';
+import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=6379cfd433c352a5';
+import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=6379cfd433c352a5';
+import { accountEntry } from '../../shared/AccountSession/AccountSession.js?v=6379cfd433c352a5';
 
 const api = new BusinessApi();
 mountNavigation('study', { api });

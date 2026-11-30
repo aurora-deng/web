@@ -43,6 +43,7 @@ struct GenerationCompletion
     std::string error;
     MessageModelTrace trace;
     std::optional<TokenizerUsage> usage;
+    bool outputLimited = false;
 };
 
 struct ModelArtifactValidation

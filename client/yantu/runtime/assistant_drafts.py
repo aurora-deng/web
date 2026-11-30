@@ -281,12 +281,14 @@ class AssistantDraftService:
 
     def _check_sources(self, state, selected, receipts=None):
         sources(selected)
-        from activity_classification import private_record_ids, private_attachment_ids
+        from activity_classification import private_record_ids, private_attachment_ids, has_local_question_photo, question_photo_id
         blocked, blocked_files = private_record_ids(state), private_attachment_ids(state)
         for source in selected:
             if source['record']['id'] in blocked or source.get('fileId') in blocked_files:
                 raise ValueError('Obsidian 联动内容默认不提供给 AI，请选择其他资料')
             current = find(state, source['collection'], source['record']['id'])
+            if has_local_question_photo(current) or question_photo_id(source.get('fileId')):
+                raise ValueError('识题原图和校对题干仅供研途本机归档与练习')
             expected = source['record']
             for receipt in (receipts or {}).values():
                 if receipt['collection'] == source['collection'] and receipt['id'] == expected['id'] and receipt['status'] == 'applied':

@@ -42,15 +42,63 @@ async function responseText(response, limit) {
   } finally { reader.releaseLock(); }
 }
 
+async function readOllamaStream(response, signal, onText, onFinish) {
+  if (!response.body) throw Error('Ollama 没有返回响应流。');
+  const reader = response.body.getReader(), decoder = new TextDecoder();
+  let pending = '', answer = '', bytes = 0, finished = false;
+  function consume(line) {
+    if (!line.trim()) return;
+    let event;
+    try { event = JSON.parse(line); } catch { throw Error('Ollama 返回了无效的流事件。'); }
+    if (event?.error) throw Error('Ollama 未完成本次回答，请检查本机模型状态。');
+    const piece = event?.message?.content;
+    if (typeof piece === 'string' && piece) {
+      answer += piece;
+      if (answer.length > 262144) throw Error('模型回答超过显示上限。');
+      onText(answer);
+    }
+    if (event?.done === true) {
+      finished = true;
+      onFinish?.(event.done_reason);
+    }
+  }
+  try {
+    while (!finished) {
+      const { value, done } = await reader.read();
+      signal?.throwIfAborted();
+      if (done) {
+        consume(pending + decoder.decode());
+        break;
+      }
+      bytes += value.length;
+      if (bytes > 4 * 1024 * 1024) throw Error('模型响应超过读取上限。');
+      pending += decoder.decode(value, { stream: true });
+      const lines = pending.split('\n');
+      pending = lines.pop();
+      for (const line of lines) {
+        consume(line);
+        if (finished) break;
+      }
+      if (!finished && pending.length > 262144) throw Error('Ollama 流事件过长。');
+    }
+    if (!finished) throw Error('模型连接提前关闭，未收到生成结束信号。');
+    return answer;
+  } finally {
+    reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
 /** 自带 API 由浏览器直接连接，不让服务器成为任意网络代理；服务商须允许本站 Origin 的 CORS。 */
-export async function requestOwnModel(value,messages,{signal,maxTokens=512}={}){
+export async function requestOwnModel(value,messages,{signal,maxTokens=1024,onText,onFinish}={}){
   validateConnection(value);
   const native=value.provider==='ollama';
   const target=native?new URL('/api/chat',value.endpoint).href:value.endpoint;
   const headers={'Content-Type':'application/json'};if(!native&&value.key)headers.Authorization='Bearer '+value.key;
-  const limits=native?{options:{num_predict:maxTokens}}:{max_tokens:maxTokens};
+  const stream=native&&typeof onText==='function';
+  const limits=native?{think:false,keep_alive:'30m',options:{num_predict:maxTokens,num_ctx:8192}}:{max_tokens:maxTokens};
   const response=await fetch(target,{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal,headers,
-    body:JSON.stringify({model:value.model,messages,stream:false,...limits})});
+    body:JSON.stringify({model:value.model,messages,stream,...limits})});
   if(!response.ok){
     if([400,413].includes(response.status)){
       const data=await responseText(response,4096).then(JSON.parse).catch(()=>null);
@@ -64,15 +112,20 @@ export async function requestOwnModel(value,messages,{signal,maxTokens=512}={}){
     }
     throw Error(`模型服务返回 HTTP ${response.status}，请检查地址、Key、模型权限与额度。`);
   }
-  const text=await responseText(response,262144);
-  let data;try{data=JSON.parse(text);}catch{throw Error('接口未返回有效 JSON，请确认使用 Chat Completions 兼容协议。');}
-  const reply=native?data?.message?.content:data?.choices?.[0]?.message?.content;
+  let reply;
+  if(stream) reply=await readOllamaStream(response,signal,onText,onFinish);
+  else {
+    const text=await responseText(response,262144);
+    let data;try{data=JSON.parse(text);}catch{throw Error('接口未返回有效 JSON，请确认使用 Chat Completions 兼容协议。');}
+    reply=native?data?.message?.content:data?.choices?.[0]?.message?.content;
+    onFinish?.(native?data?.done_reason:data?.choices?.[0]?.finish_reason);
+  }
   if(typeof reply!=='string'||!reply.trim())throw Error('连接到了接口，但未收到有效模型回答，不能判定连接成功。');return reply;
 }
 export function openModelConnection({testServer,onChange=()=>{},serverModels=[],serverModel=''}={}){
   const dialog=document.createElement('dialog');dialog.className='model-connection';
   dialog.innerHTML='<header><h2>小研的模型连接</h2><button type=button data-close aria-label="关闭模型连接">×</button></header><form><label>连接方式<select name=provider><option value=server>本站模型 · Linux</option><option value=ollama>本机 Ollama · 浏览器直连</option><option value=custom>自带 API · OpenAI 兼容</option></select></label><label data-server>选择本站模型<select name=serverModel aria-label="检测的本站模型"></select></label><section data-custom hidden><label>接口地址<input name=endpoint type=url maxlength=2048></label><label>模型 ID<input name=model maxlength=160></label><label data-key>API Key<input name=key type=password autocomplete=new-password maxlength=4096 placeholder="仅保留在当前页面内存"></label></section><p data-route></p><label><input name=consent type=checkbox>我了解当前连接的数据流向。测试会发送固定的简短文本，外部服务商可能计费。</label><p role=status aria-live=polite></p><footer><button type=button data-test>测试连接</button><button type=submit>使用此连接</button></footer></form>';
-  const style=document.querySelector('[data-model-connection-css]');if(!style){const css=document.createElement('link');css.rel='stylesheet';css.href='/phase11/shared/ModelConnection/ModelConnection.css?v=2dd6e49eb0414a7e';css.dataset.modelConnectionCss='';document.head.append(css);}
+  const style=document.querySelector('[data-model-connection-css]');if(!style){const css=document.createElement('link');css.rel='stylesheet';css.href='/phase11/shared/ModelConnection/ModelConnection.css?v=6379cfd433c352a5';css.dataset.modelConnectionCss='';document.head.append(css);}
   document.body.append(dialog);const form=dialog.querySelector('form'),status=dialog.querySelector('[role=status]'),f=name=>form.elements.namedItem(name);let tested='',controller;
   for(const name of ['provider','endpoint','model','key'])f(name).value=connection[name];
   for(const model of serverModels)f('serverModel').append(new Option(`${model.name} · ${model.runtime}`,String(model.accountId)));

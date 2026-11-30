@@ -55,6 +55,7 @@ public:
     {
         OllamaStreamEvent event;
         bool sawContent = false;
+        bool sawThinking = false;
         bool sawDone = false;
         bool sawError = false;
 
@@ -70,7 +71,7 @@ public:
                 expect(':');
                 skipWhitespace();
                 if (key == "message")
-                    parseMessage(event, sawContent);
+                    parseMessage(event, sawContent, sawThinking);
                 else if (key == "done")
                 {
                     if (sawDone)
@@ -85,6 +86,8 @@ public:
                     event.error = string();
                     sawError = true;
                 }
+                else if (key == "done_reason" && position_ < input_.size() && input_[position_] == '"')
+                    event.outputLimited = string() == "length";
                 else
                     skipValue(0);
 
@@ -98,13 +101,14 @@ public:
         skipWhitespace();
         if (position_ != input_.size())
             throw std::invalid_argument("trailing data after Ollama JSON object");
-        if (!sawContent && !sawDone && !sawError)
+        if (!sawContent && !sawThinking && !sawDone && !sawError)
             throw std::invalid_argument("Ollama event contains no recognized field");
+        event.outputLimited = event.done && event.outputLimited;
         return event;
     }
 
 private:
-    void parseMessage(OllamaStreamEvent &event, bool &sawContent)
+    void parseMessage(OllamaStreamEvent &event, bool &sawContent, bool &sawThinking)
     {
         expect('{');
         skipWhitespace();
@@ -124,7 +128,10 @@ private:
                 sawContent = true;
             }
             else
+            {
+                if (key == "thinking") sawThinking = true;
                 skipValue(1);
+            }
             skipWhitespace();
             if (consume('}'))
                 return;
@@ -386,7 +393,10 @@ OllamaStreamDecoder::consumeCompleteLines(bool flushTail)
                 throw std::invalid_argument("Ollama sent data after terminal event");
             auto event = parseLine(std::string_view(line).substr(first));
             if (!event.error.empty() || event.done)
+            {
                 terminal_ = true;
+                outputLimited_ = event.outputLimited;
+            }
             events.push_back(std::move(event));
         }
         if (delimiter == line.size() && pending_.empty() && flushTail)

@@ -1,19 +1,19 @@
-import { WebAssistantPanel } from '../WebAssistantPanel/WebAssistantPanel.js?v=2dd6e49eb0414a7e';
-import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=2dd6e49eb0414a7e';
-import { openSpeechSettings } from '../SpeechSettings/SpeechSettings.js?v=2dd6e49eb0414a7e';
-import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=2dd6e49eb0414a7e';
-import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=2dd6e49eb0414a7e';
-import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=2dd6e49eb0414a7e';
-import { conversationStore, preferenceSite } from '../PersonalAgent/PreferenceStore.js?v=2dd6e49eb0414a7e';
-import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=2dd6e49eb0414a7e';
-import { utf8Bytes } from '../PersonalAgent/ContextWindow.js?v=2dd6e49eb0414a7e';
+import { WebAssistantPanel } from '../WebAssistantPanel/WebAssistantPanel.js?v=6379cfd433c352a5';
+import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=6379cfd433c352a5';
+import { openSpeechSettings } from '../SpeechSettings/SpeechSettings.js?v=6379cfd433c352a5';
+import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=6379cfd433c352a5';
+import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=6379cfd433c352a5';
+import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=6379cfd433c352a5';
+import { conversationStore, preferenceSite } from '../PersonalAgent/PreferenceStore.js?v=6379cfd433c352a5';
+import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=6379cfd433c352a5';
+import { utf8Bytes } from '../PersonalAgent/ContextWindow.js?v=6379cfd433c352a5';
 const node=(tag,text='',className='')=>{const e=document.createElement(tag);e.textContent=text;if(className)e.className=className;return e;};
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');
 /** 小研的两个入口共享本机对话目录，已有的两类会话各自保留。 */
 export class AssistantPanel {
   constructor(host,{surface='sidebar',close}={}){
     this.host=host;this.surface=surface;this.close=close;this.api=new LocalAssistantApi();this.thread='';this.generation='';this.polling=false;this.disposed=false;this.shortcut='Alt+j';
-    if(!document.getElementById('nebula-assistant-style')){const css=document.createElement('link');css.id='nebula-assistant-style';css.rel='stylesheet';css.href='/phase11/shared/AssistantPanel/AssistantPanel.css?v=2dd6e49eb0414a7e';document.head.append(css);}
+    if(!document.getElementById('nebula-assistant-style')){const css=document.createElement('link');css.id='nebula-assistant-style';css.rel='stylesheet';css.href='/phase11/shared/AssistantPanel/AssistantPanel.css?v=6379cfd433c352a5';document.head.append(css);}
     host.classList.add('private-assistant');
     host.innerHTML=`
       <header class="assistant-heading">
@@ -243,4 +243,4 @@ export class AssistantPanel {
   async loadMemories(){if(!this.api.account)return;const items=await this.api.request('/memories'),host=this.host.querySelector('[data-memories]');host.replaceChildren();for(const memory of items){const card=node('article','','assistant-item'),input=node('textarea');input.value=memory.text;input.maxLength=2000;const enabled=document.createElement('input');enabled.type='checkbox';enabled.checked=memory.enabled;const label=node('label','启用');label.prepend(enabled);const save=node('button','保存修改');save.onclick=()=>this.api.request('/memories/'+memory.id,{method:'PATCH',data:{text:input.value,enabled:enabled.checked}}).then(()=>this.status.textContent='记忆已更新').catch(e=>this.error(e));const remove=node('button','删除');remove.onclick=()=>this.api.request('/memories/'+memory.id,{method:'DELETE'}).then(()=>this.loadMemories()).catch(e=>this.error(e));card.append(input,label,save,remove);host.append(card);}}
   dispose(){this.disposed=true;this.turnController?.abort();this.agent?.dispose();this.preferenceDialog?.close();this.web?.dispose();}
 }
-export { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=2dd6e49eb0414a7e';
+export { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=6379cfd433c352a5';

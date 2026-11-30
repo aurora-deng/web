@@ -1,0 +1,10 @@
+{
+  "schema": "reviewed-frontend-asset-evolution-v1",
+  "path": "frontend/phase11/asset-manifest.json",
+  "baseCommit": "a8d1ead3d11a4ad6b594426437b86dbdefb32eec",
+  "migrationSha256": "eab29dfb243c3dda5eb6046cb744f730a708ec4597ab46fa06aa7e6644c2d314",
+  "implementationSha256": "9990dc6e3785682320bbe007ec293cc7399bc863ae0759cbc58109171ba81af2",
+  "version": "6379cfd433c352a5",
+  "nativeFiles": 145,
+  "reason": "小研流式输出、终止提示和会话保留逻辑更新后，按现有资源发布工具重新生成版本。"
+}

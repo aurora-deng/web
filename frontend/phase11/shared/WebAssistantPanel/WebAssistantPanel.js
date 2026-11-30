@@ -1,12 +1,12 @@
-import { webAiApi } from '../../ai/WebAiApi/WebAiApi.js?v=2dd6e49eb0414a7e';
-import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=2dd6e49eb0414a7e';
-import { modelConnection, openModelConnection, requestOwnModel, resetModelConnection, restoreModelMode } from '../ModelConnection/ModelConnection.js?v=2dd6e49eb0414a7e';
-import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=2dd6e49eb0414a7e';
-import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=2dd6e49eb0414a7e';
-import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=2dd6e49eb0414a7e';
-import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=2dd6e49eb0414a7e';
-import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=2dd6e49eb0414a7e';
-import { WebAssistantHistory } from './WebAssistantHistory.js?v=2dd6e49eb0414a7e';
+import { webAiApi } from '../../ai/WebAiApi/WebAiApi.js?v=6379cfd433c352a5';
+import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=6379cfd433c352a5';
+import { modelConnection, openModelConnection, requestOwnModel, resetModelConnection, restoreModelMode } from '../ModelConnection/ModelConnection.js?v=6379cfd433c352a5';
+import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=6379cfd433c352a5';
+import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=6379cfd433c352a5';
+import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=6379cfd433c352a5';
+import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=6379cfd433c352a5';
+import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=6379cfd433c352a5';
+import { WebAssistantHistory } from './WebAssistantHistory.js?v=6379cfd433c352a5';
 
 const make = (tag, content, className) => {
   const element = document.createElement(tag);
@@ -144,16 +144,18 @@ export class WebAssistantPanel {
 
   bubble(message) {
     const row = make('article', null, `assistant-bubble ${message.role}`);
-    row.append(make('small', message.role === 'user' ? '我' : '小研'), make('p', message.content));
+    const finish = { length: '达到输出上限', stopped: '已停止', interrupted: '回复中断' }[message.finish];
+    const author = message.role === 'user' ? '我' : finish ? '小研 · ' + finish : '小研';
+    row.append(make('small', author), make('p', message.content));
     return row;
   }
 
-  async generateServer(messages, signal, { model = this.history?.model, maxTokens = 512, onText = () => {} } = {}) {
+  async generateServer(messages, signal, { model = this.history?.model, maxTokens = 1024, onText, onFinish } = {}) {
     return assistantInference({
       start: (data, signal) => this.api.request(webAiApi.postAiWebGenerations({}), { data, signal }),
       poll: (generation, after, signal) => this.api.request(webAiApi.getAiWebGenerationsGeneration({ generation }, `after=${after}`), { signal }),
       stop: generation => this.api.request(webAiApi.deleteAiWebGenerationsGeneration({ generation })),
-    }, messages, { model, maxTokens, signal, onText, web: true });
+    }, messages, { model, maxTokens, signal, onText, onFinish, web: true });
   }
 
   busy(running) {
@@ -174,48 +176,80 @@ export class WebAssistantPanel {
     if (connection.provider === 'custom' && !connection.endpoint) { this.status.textContent = '请在模型连接中重新填写外部地址与 Key。'; return; }
     const thread = this.history.current || this.history.create(id());
     const message = { role: 'user', content };
-    const recent = thread.messages;
+    const recent = this.history.modelContext(thread);
     this.history.append(thread, message);
     this.input.value = '';
     this.paint();
     const bubble = this.bubble({ role: 'assistant', content: '正在思考…' });
     this.list.append(bubble);
     this.list.scrollTop = this.list.scrollHeight;
-    this.controller = new AbortController();
-    const signal = this.controller.signal;
-    const timeout = setTimeout(() => this.stop(), 180000);
+    const controller = this.controller = new AbortController();
+    const signal = controller.signal;
+    let idleTimer;
+    const markActivity = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => controller.abort(new DOMException('模型长时间没有输出。', 'TimeoutError')), 120000);
+    };
+    markActivity();
     this.busy(true);
     this.status.textContent = '小研正在回答…';
     const output = bubble.querySelector('p');
+    let visibleAnswer = '';
+    let frame = null;
+    let lengthLimited = false;
     try {
       const model = this.history.model;
-      const predict = (messages, { signal, maxTokens, onText }) => connection.provider === 'server'
-        ? this.generateServer(messages, signal, { model, maxTokens, onText })
-        : requestOwnModel(connection, messages, { signal, maxTokens });
+      const predict = (messages, { signal, maxTokens, onText, onFinish }) => connection.provider === 'server'
+        ? this.generateServer(messages, signal, { model, maxTokens, onText, onFinish })
+        : requestOwnModel(connection, messages, { signal, maxTokens, onText, onFinish });
       const result = await runAgentTurn({
         agent: this.agent, text: content, id: id(), mode: 'web', infer: predict,
         readHistory: () => recent, readCheckpoint: () => thread.checkpoint,
         saveCheckpoint: checkpoint => this.history.checkpoint(thread, checkpoint),
         onStage: stage => {
+          markActivity();
           if (stage === 'compacting') this.status.textContent = '小研正在压缩旧对话…';
           if (stage === 'answering') this.status.textContent = '小研正在回答…';
         },
         generate: async ({ messages, maxTokens }, generationSignal) => {
-          const answer = await predict(messages, { signal: generationSignal, maxTokens, onText: text => { if (text) output.textContent = text; } });
+          const answer = await predict(messages, {
+            signal: generationSignal, maxTokens,
+            onText: text => {
+              if (!text || text === visibleAnswer) return;
+              const first = !visibleAnswer;
+              visibleAnswer = text;
+              if (first) output.textContent = text;
+              else if (frame === null) frame = requestAnimationFrame(() => {
+                frame = null;
+                output.textContent = visibleAnswer;
+              });
+              markActivity();
+            },
+            onFinish: reason => { lengthLimited = reason === 'length'; },
+          });
           if (!answer.trim()) throw new Error('模型没有返回可显示的文字。');
           return { state: 'completed', answer };
         },
       }, signal);
       if (this.disposed) return;
-      this.history.append(thread, { role: 'assistant', content: result.answer });
+      this.history.append(thread, { role: 'assistant', content: result.answer, ...(lengthLimited ? { finish: 'length' } : {}) });
       this.paint();
-      this.status.textContent = (result.compacted ? '旧对话已压缩。' : '') + '回答已保存到当前标签页。';
+      this.status.textContent = (result.compacted ? '旧对话已压缩。' : '') +
+        (lengthLimited ? '回答达到输出上限，已保存已生成的部分。' : '回答已保存到当前标签页。');
     } catch (error) {
+      const issue = signal.aborted ? signal.reason : error;
+      const detail = issue.name === 'AbortError' ? '已停止。' : issue.name === 'TypeError' ? '连接失败，请检查模型地址和浏览器访问限制。' : issue.message;
+      if (visibleAnswer) {
+        this.history.append(thread, { role: 'assistant', content: visibleAnswer,
+          finish: issue.name === 'AbortError' ? 'stopped' : 'interrupted' });
+      }
       if (this.disposed) return;
-      output.textContent = error.name === 'AbortError' ? '已停止。' : error.name === 'TypeError' ? '连接失败，请检查模型地址和浏览器访问限制。' : error.message;
-      this.status.textContent = '本次回答未完成。';
+      if (visibleAnswer) this.paint();
+      else output.textContent = detail;
+      this.status.textContent = visibleAnswer ? `${detail} 已保留本次已显示的内容。` : '本次回答未完成。';
     } finally {
-      clearTimeout(timeout);
+      clearTimeout(idleTimer);
+      if (frame !== null) cancelAnimationFrame(frame);
       this.controller = null;
       if (!this.disposed) this.busy(false);
     }

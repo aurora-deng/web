@@ -9,6 +9,7 @@
 #include "backend/server/security/FixedWindowRateLimiter.h"
 #include "backend/server/observability/logger/logger.h"
 #include "backend/application/observability/metrics/BusinessMetrics.h"
+#include "backend/application/observability/metrics/OutboxDeliveryHistogram.h"
 #if defined(WEBSERVER_HAS_POSTGRES) && defined(WEBSERVER_HAS_SODIUM)
 #include "backend/application/modules/accounts/transport/Phase11AuthHttp/Phase11AuthHttp.h"
 #endif
@@ -296,6 +297,7 @@ void OperationalRuntime::install(ServerRuntime&server,phase11::transport::Phase1
                         std::to_string(sse.replayGaps) + "\n";
                 body += phase11MetricsText();
                 body += webserver::business_metrics::text();
+                body += webserver::business_metrics::outboxDeliveryMetrics();
                 body += webserver::telemetry::metrics();
                 ctx.response->text(body);
                 ctx.response->setHeader(

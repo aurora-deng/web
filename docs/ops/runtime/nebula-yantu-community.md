@@ -58,23 +58,23 @@ NEBULA 私人推理按实际 TLS 连接判断。HTTPS 监听启用上游 TLS 后
 2. 账号在首次打开时取得工作区。已有账号按原作用域找到原数据。复制工作区地址给另一账号时，服务端仍核验当前身份。账号切换时，页面移除旧工作区，并重新确认账号和路径对应后再打开。
 3. 在 Windows 客户端用「研途 → 切换账号」或「个人主页 → 设置 → 切换账号」。填写目标账号信息后，返回原模块。可重复登录旧账号读取原工作区。其他已打开的客户端页面会重新核验会话。
 
-Windows Companion 使用 TLS。使用隔离业务上游时，可让 `LabRunner` 同时提供回环 HTTP 预览和新的 TLS 入口。例如下列命令假定 Linux 网卡的地址是 `192.168.239.135`，证书包含该地址，`18445`、`18096`、`18773` 和 `19098` 均为空闲端口。
+Windows Companion 使用 TLS。使用隔离业务上游时，可让 `LabRunner` 同时提供回环 HTTP 预览和新的 TLS 入口。例如下列命令将 `VM_HOST` 替换为自己的 Linux 网卡地址或可解析主机名，并确保该地址或名称包含在证书中，`18445`、`18096`、`18773` 和 `19098` 均为空闲端口。
 
 ```bash
 python3 -B -m backend.study.AccountWorkspace.LabRunner \
   --envoy "$ENVOY" --upstream-port 18094 --gateway-port 18096 \
   --study-port 18773 --admin-port 19098 --https-port 18445 \
-  --listen 192.168.239.135 --public-origin https://192.168.239.135:18445 \
+  --listen VM_HOST --public-origin https://VM_HOST:18445 \
   --certificate "$CERTIFICATE" --private-key "$PRIVATE_KEY" \
   --upstream-tls-port 18444 --upstream-tls-ca "$UPSTREAM_CERTIFICATE" \
-  --upstream-tls-name 192.168.239.135 \
+  --upstream-tls-name VM_HOST \
   --work-dir "$HOME/phase11-data/function3/yantu-tls-$(date -u +%Y%m%dT%H%M%SZ)"
 ```
 
 在 Windows 的项目目录中用受信证书启动客户端。若使用学习证书，将本人核验过的 SHA-256 填到 `--certificate-sha256`。私人目录选择 Windows 上为本次客户端准备的绝对路径。
 
 ```powershell
-& 'build-client/release/nebula_companion.exe' --server 192.168.239.135 --tls-port 18445 --frontend 'frontend/phase11' --data-dir "$env:LOCALAPPDATA\NEBULA\function33-test"
+& 'build-client/release/nebula_companion.exe' --server VM_HOST --tls-port 18445 --frontend 'frontend/phase11' --data-dir "$env:LOCALAPPDATA\NEBULA\function33-test"
 ```
 
 以上端口用于隔离联调。原站的账号合并、已有部署和回退记录见下方。[客户端构建参数](phase36-41-local-preview.md) · [本轮测试](../../releases/function3.3.md)
@@ -96,14 +96,14 @@ python3 -B -m backend.study.AccountWorkspace.LabRunner \
 
 ### 从 Windows 访问新版入口
 
-新版站点通过现有 SSH 连接转发 `18095`。同一条连接可转发 Linux 上的 `18791` 监控页面。
+新版站点通过现有 SSH 连接转发 `18095`。命令中的 `VM_USER` 与 `VM_HOST` 分别使用虚拟机账号和地址。同一条连接可转发 Linux 上的 `18791` 监控页面。
 
 ```powershell
 $ssh = Join-Path $env:WINDIR 'System32\OpenSSH\ssh.exe'
-& $ssh -o ExitOnForwardFailure=yes -N -L 127.0.0.1:18095:127.0.0.1:18095 -L 127.0.0.1:18791:127.0.0.1:18791 pikachu@192.168.239.135
+& $ssh -o ExitOnForwardFailure=yes -N -L 127.0.0.1:18095:127.0.0.1:18095 -L 127.0.0.1:18791:127.0.0.1:18791 VM_USER@VM_HOST
 ```
 
-保持 SSH 转发窗口打开，即可访问[研途](http://127.0.0.1:18095/phase11/study/)和 [Observer](http://127.0.0.1:18791/)。`18090` 与 `18095` 已同步小研及新版社区。研途账号工作区通过 `18095` 开启。[日常直连](http://192.168.239.135:18090/phase11/) · [研途网关](http://127.0.0.1:18095/phase11/)
+保持 SSH 转发窗口打开，即可访问[研途](http://127.0.0.1:18095/phase11/study/)和 [Observer](http://127.0.0.1:18791/)。`18090` 与 `18095` 已同步小研及新版社区。研途账号工作区通过 `18095` 开启。[日常直连](http://VM_HOST:18090/phase11/) · [研途网关](http://127.0.0.1:18095/phase11/)
 
 ### 账号与数据归属
 
@@ -250,23 +250,23 @@ flowchart LR
 
 2026-11-21，Function3.3 网页和研途会话服务已启用到 `18095`，资源版本 `7f8c7f1b31e4435c`。隔离端口启动验证通过后切换。Edge 通过 Windows 原地址看到「缘续-聊天」「缘生-广场」「研途」，就绪检查返回 200，研途匿名请求返回 401。网关沿用 `18090` 上游、`phase11` 业务库和现有研途账号工作区。`18090` 直连的静态页面版本仍为 `d7a3142ac64b5ae6`。
 
-当前网关工作目录为 `/home/pikachu/phase11-data/function3/runtime/backups/xiaoyan-jdjkz1z2/gateway-work`。其中的 `envoy.json` 已核对监听 `18095`、管理端口 `19097`、聊天上游 `18090` 和研途上游 `18772`。本轮发布与回退收据位于 `/home/pikachu/phase11-data/function3/runtime/backups/function33-gateway-gxj07vsd` 下的 `deployed.json` 和 `previous.json`。
+当前网关工作目录为 `~/phase11-data/function3/runtime/backups/xiaoyan-jdjkz1z2/gateway-work`。其中的 `envoy.json` 已核对监听 `18095`、管理端口 `19097`、聊天上游 `18090` 和研途上游 `18772`。本轮发布与回退收据位于 `~/phase11-data/function3/runtime/backups/function33-gateway-gxj07vsd` 下的 `deployed.json` 和 `previous.json`。
 
 #### 上一轮社区发布
 
 2026-11-21 完成日常发布。两个入口均使用原业务库 `phase11` 和迁移 026。发布后比对全部 68 个原账号的凭据摘要。原库导入了 5 篇考研示例、12 条评论，其中 5 条为楼中回复。示例署名的两个账号均为停用状态，训练授权计数为零。考研榜最新快照 `14250` 收录了这 5 篇。Observer 在 Linux `18791` 重新采集到业务进程 `179092` 的资源样本。
 
-日常检查入口见[故事广场](http://192.168.239.135:18090/phase11/tree/#feed)、[七日心动榜](http://192.168.239.135:18090/phase11/tree/#rank)及[小研](http://192.168.239.135:18090/phase11/assistant/)。在故事广场点「考研」，再点任一「站内示例」标签即可筛出内置内容。从 Windows 使用研途账号工作区时打开[网关入口](http://127.0.0.1:18095/phase11/)。
+日常检查入口见[故事广场](http://VM_HOST:18090/phase11/tree/#feed)、[七日心动榜](http://VM_HOST:18090/phase11/tree/#rank)及[小研](http://VM_HOST:18090/phase11/assistant/)。在故事广场点「考研」，再点任一「站内示例」标签即可筛出内置内容。从 Windows 使用研途账号工作区时打开[网关入口](http://127.0.0.1:18095/phase11/)。
 
 | 凭据或制品 | 核验位置 |
 |---|---|
-| 发布收据 | `/home/pikachu/phase11-data/function3/runtime/xiaoyan-current.json` |
-| 已验证的原库归档 | `/home/pikachu/phase11-data/function3/runtime/backups/xiaoyan-jdjkz1z2/phase11-before-xiaoyan.dump` |
+| 发布收据 | `~/phase11-data/function3/runtime/xiaoyan-current.json` |
+| 已验证的原库归档 | `~/phase11-data/function3/runtime/backups/xiaoyan-jdjkz1z2/phase11-before-xiaoyan.dump` |
 | 数据库归档 SHA-256 | `135347e290c3d4e73710d3b3e2afe893e64614564a5795d9149e32f8d26bd3ba` |
 | Linux 发布程序 SHA-256 | `5b9356cde8d77de0190607bceed6c084824fa70be635d957d730955fd8834f26` |
-| 隔离黑盒证据 | `/home/pikachu/phase11-data/function3/xiaoyan-releases/lab-He1bmS3j/query-retest-it9bkifu/community-verification.json` |
+| 隔离黑盒证据 | `~/phase11-data/function3/xiaoyan-releases/lab-He1bmS3j/query-retest-it9bkifu/community-verification.json` |
 
-发布收据同时记录上一个可执行程序、两处前端目录备份和网关工作目录。正常重启使用日常启动器。需要重编译本轮 Linux 程序时，源码在 `/home/pikachu/phase11-data/function3/xiaoyan-releases/lab-He1bmS3j/source`。站点仅需回切界面或程序时，使用收据里的程序与前端备份。示例内容可通过管理中心隐藏，避免为回切界面恢复整个数据库。[日常启动与停止](function3-runtime.md#1-正常启动与停止)
+发布收据同时记录上一个可执行程序、两处前端目录备份和网关工作目录。正常重启使用日常启动器。需要重编译本轮 Linux 程序时，源码在 `~/phase11-data/function3/xiaoyan-releases/lab-He1bmS3j/source`。站点仅需回切界面或程序时，使用收据里的程序与前端备份。示例内容可通过管理中心隐藏，避免为回切界面恢复整个数据库。[日常启动与停止](function3-runtime.md#1-正常启动与停止)
 
 ## 诊断建议取舍
 
@@ -279,10 +279,18 @@ flowchart LR
 
 ## 验收入口
 
+在 Windows 研途的「组卷与练习」中可导入照片、文字、已有错题和历史题组中的单题。题目校对后可分别归档到错题本、知识点关联笔记和独立题库。Windows 本机 OCR 可以建议拆分带连续题号的题干，用户可以修改或手动拆合。原图随确认归档保存，答案可以留空。
+
+自动组卷先筛选所选科目、题型和知识点，优先使用未出过的题。近 30 天使用过或在最近三套同科目题组中的题仅在候选不足时补入，并在预览中显示上次使用时间。题组在确认保存后才进入历史，题库编辑不会改动已保存题组和作答快照。
+
+研途本机登记了「照片识题与归档」和「按历史自动组卷」两项能力。页面通过 `/api/workspace/question-skill` 复用本机工具，只有通过原有本机身份检查的会话可以调用。归档和组卷先预览，确认时绑定草稿和当前记录版本，并通过回执去除重复写入。照片和识别文字留在本机。
+
 | 验证 | 命令 |
 |---|---|
 | 空库、独立会话、读写与停止 | `python -B tests/client/yantu_workspace_test.py` |
 | 研途界面和下载路径 | `node tests/client/yantu_browser.cjs`，使用已安装浏览器和 Playwright |
+| 题库、历史组卷和原图归档 | `python -B tests/client/yantu_question_workflow_test.py` |
+| 研途识题和纸卷实际操作 | `node tests/client/yantu_question_browser.cjs`，使用 Windows 本机 OCR、Edge 和合成图片 |
 | 账号研途协议 | `python -B tests/client/yantu_account_workspace_test.py` |
 | 浏览器与客户端账号同步 | `node tests/client/yantu_account_browser.cjs`，或用 PowerShell 7 运行 `tests/client/run_yantu_companion_browser.ps1` 验证实际 Windows 客户端。测试使用本机 HTTPS 夹具与临时证书 |
 | 前端回归 | `node --test tests/phase11/frontend/*.test.mjs tests/function3/frontend/*.test.mjs` |

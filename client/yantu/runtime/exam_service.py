@@ -25,7 +25,7 @@ from datetime import date, datetime, timezone
 SAFE_ID = re.compile(r'^[A-Za-z0-9_.-]{1,100}$')
 CAUSES = {'知识不清', '条件遗漏', '推理错误', '计算错误', '审题错误', '用时不足', '待核对'}
 SOURCE_KEYS = ('sourceKind', 'sourceId', 'paperId', 'setId', 'sourceSnapshot', 'subjectSnapshot', 'files', 'createdAt', 'date')
-ITEM_SOURCE_KEYS = ('id', 'sourceId', 'sourceCollection', 'sourceSnapshot', 'title', 'content', 'solution', 'anchors', 'files', 'knowledgeIds', 'questionType')
+ITEM_SOURCE_KEYS = ('id', 'sourceId', 'sourceCollection', 'sourceSnapshot', 'title', 'content', 'solution', 'anchors', 'files', 'knowledgeIds', 'questionType', 'bankId', 'options')
 
 
 def identity(value):
@@ -99,7 +99,7 @@ def validate_session(record):
         ids.add(item['id'])
         if item.get('subjectId') not in known or not isinstance(item.get('sourceSnapshot'), dict):
             raise ValueError('题目科目或题源快照缺失')
-        if item.get('sourceCollection') not in {'papers', 'questionSets', 'mistakes', 'notes', 'resources'}:
+        if item.get('sourceCollection') not in {'papers', 'questionSets', 'mistakes', 'notes', 'resources', 'questionBank'}:
             raise ValueError('题目来源类型无效')
         if item.get('status') not in {'unanswered', 'answering', 'answered', 'flagged', 'skipped'}:
             raise ValueError('逐题作答状态无效')

@@ -112,6 +112,7 @@
         const value={id:uid(),sourceId:item.sourceId||source.id,sourceCollection:origin?.collection||kind,
             sourceSnapshot:clone(base),title:item.title||'题目',content:item.content||'',solution:item.solution||'',
             questionType:item.questionType||'',knowledgeIds:clone(item.knowledgeIds||[]),anchors:clone(item.anchors||[]),
+            ...(item.bankId?{bankId:item.bankId}:{}),options:clone(item.options||[]),
             files:clone(item.files||filesOf(source)),subjectId:inferSubject(item,subjects),maximum:numeric(item.maximum),
             awarded:null,answer:'',status:'unanswered',elapsedSeconds:0,revealed:false,causeKinds:[],wrongThought:'',correctionReason:'',nextAction:''};
         return value;
@@ -129,7 +130,7 @@
         preparation={kind,source:clone(source),subjects,items};
         el('examCreateForm').elements.title.value=source.title||'整卷模拟';
         el('examSubjectMaxima').innerHTML=subjects.map(subject=>`<label>${esc(subject.name)} · 本次满分<input type="number" data-subject-maximum="${esc(subject.id)}" min="1" max="10000" step="0.01" value="${subject.maximum}" required /></label>`).join('');
-        el('examQuestionSetup').innerHTML=items.map((item,index)=>`<fieldset data-exam-item="${index}"><legend>第 ${index+1} 题</legend><label>题目名称<input data-field="title" maxlength="300" value="${esc(item.title)}" required /></label><label>科目<select data-field="subjectId" required><option value="">选择科目</option>${subjects.map(subject=>`<option value="${esc(subject.id)}" ${item.subjectId===subject.id?'selected':''}>${esc(subject.name)}</option>`).join('')}</select></label><label>本题满分<input type="number" data-field="maximum" min="0.01" max="1000000" step="0.01" value="${item.maximum??''}" /></label>${kind==='papers'?'<label class="exam-wide">题干补充（原题见附件）<textarea data-field="content" rows="2" maxlength="200000"></textarea></label>':'<p class="exam-wide exam-text">'+esc(item.content||'题干见原件')+'</p>'}</fieldset>`).join('');
+        el('examQuestionSetup').innerHTML=items.map((item,index)=>`<fieldset data-exam-item="${index}"><legend>第 ${index+1} 题</legend><label>题目名称<input data-field="title" maxlength="300" value="${esc(item.title)}" required /></label><label>科目<select data-field="subjectId" required><option value="">选择科目</option>${subjects.map(subject=>`<option value="${esc(subject.id)}" ${item.subjectId===subject.id?'selected':''}>${esc(subject.name)}</option>`).join('')}</select></label><label>本题满分<input type="number" data-field="maximum" min="0.01" max="1000000" step="0.01" value="${item.maximum??''}" /></label>${kind==='papers'?'<label class="exam-wide">题干补充（原题见附件）<textarea data-field="content" rows="2" maxlength="200000"></textarea></label>':'<p class="exam-wide exam-text">'+esc([item.content,...(item.options||[])].filter(Boolean).join('\n')||'题干见原件')+'</p>'}</fieldset>`).join('');
         el('examCreateDetails').hidden=false;
     }
     function newExam(kind,id){
@@ -171,7 +172,7 @@
         if(!active)return;const session=active.session,item=current(active),form=el('examAnswerForm'),subject=session.subjectSnapshot.find(subject=>subject.id===item.subjectId);
         el('examTitle').textContent=session.title;el('examPosition').textContent=(session.position+1)+' / '+session.items.length;
         el('examSourceStatus').textContent=sourceState();el('examQuestionTitle').textContent=item.title+' · '+subject.name;
-        el('examQuestionText').textContent=item.content||'题干见原件';
+        el('examQuestionText').textContent=[item.content,...(item.options||[])].filter(Boolean).join('\n')||'题干见原件';
         for(const key of['answer','wrongThought','correctionReason','nextAction','maximum','awarded','status'])form.elements[key].value=item[key]??'';
         form.elements.maximum.max=subject.maximum;form.elements.awarded.max=item.maximum??subject.maximum;
         form.querySelectorAll('[name=causeKinds]').forEach(input=>input.checked=item.causeKinds.includes(input.value));

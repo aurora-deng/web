@@ -7,7 +7,7 @@ void secure(const RequestContext&ctx){if(!ctx.transportSecure)throw ApplicationE
 std::string viewJson(const PrivateGenerationView&v){return "{\"id\":"+http::quote(v.id)+",\"state\":"+http::quote(v.state)+",\"error\":"+http::quote(v.error)+
     ",\"pieces\":"+http::array(v.pieces,[](const auto&p){return http::quote(p);})+",\"next\":"+std::to_string(v.next)+",\"bytes\":"+std::to_string(v.bytes)+
     ",\"firstTokenMicroseconds\":"+std::to_string(v.firstTokenMicroseconds)+",\"modelNodeId\":"+std::to_string(v.trace.nodeId.value_or(0))+
-    ",\"modelVersionId\":"+std::to_string(v.trace.versionId.value_or(0))+",\"serverPersistsContent\":false}";}
+    ",\"modelVersionId\":"+std::to_string(v.trace.versionId.value_or(0))+",\"outputLimited\":"+(v.outputLimited?"true":"false")+",\"serverPersistsContent\":false}";}
 }
 void PrivateGenerationHttp::registerRoutes(Router&router){
     auto scope=http::executor(router,executor_);

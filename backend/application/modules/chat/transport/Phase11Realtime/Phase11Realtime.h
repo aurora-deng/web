@@ -162,8 +162,9 @@ public:
     };
 
     using Cycle = std::function<OutboxDispatchResult(std::size_t, TimePoint)>;
-    Phase11OutboxPump(IOutboxRepository &outbox, IOutboxEventSink &sink);
-    explicit Phase11OutboxPump(Cycle cycle);
+    Phase11OutboxPump(IOutboxRepository &outbox, IOutboxEventSink &sink,
+                     std::chrono::milliseconds commitBatchWindow = {});
+    explicit Phase11OutboxPump(Cycle cycle, std::chrono::milliseconds commitBatchWindow = {});
     ~Phase11OutboxPump();
 
     Phase11OutboxPump(const Phase11OutboxPump &) = delete;
@@ -178,6 +179,7 @@ private:
     void run() noexcept;
 
     Cycle dispatch_;
+    const std::chrono::milliseconds commitBatchWindow_;
     std::atomic<bool> stopping_{false};
     std::mutex mutex_;
     std::condition_variable wake_;

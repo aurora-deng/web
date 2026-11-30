@@ -23,5 +23,7 @@ try {
     $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
     if (-not $engine) { throw 'No installed Windows OCR language is available.' }
     $result = Await ($engine.RecognizeAsync($converted)) ([Windows.Media.Ocr.OcrResult])
-    @{text=$result.Text; language=$engine.RecognizerLanguage.LanguageTag} | ConvertTo-Json -Compress
+    $lines = foreach ($line in $result.Lines) { $line.Text }
+    $text = if ($lines) { $lines -join [Environment]::NewLine } else { $result.Text }
+    @{text=$text; language=$engine.RecognizerLanguage.LanguageTag} | ConvertTo-Json -Compress
 } finally { $stream.Dispose() }

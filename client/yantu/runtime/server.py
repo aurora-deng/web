@@ -17,6 +17,7 @@ import time
 import zipfile
 import subprocess
 import tempfile
+from contextlib import nullcontext
 from datetime import datetime
 from http import HTTPStatus
 from http.cookies import SimpleCookie
@@ -262,8 +263,8 @@ class Storage:
             linked = linked_resource_info(self, file_id)
         return {"id": file_id, "name": row[0], "type": row[1], "size": row[2], **({'sha256': fingerprint[0]} if fingerprint else {}), **(linked or {}), "uploadedAt": datetime.fromtimestamp(stamp[0]).astimezone().isoformat(timespec="seconds") if stamp else None} if row else None
 
-    def install_file(self, temporary, file_id, name, mime, size, digest):
-        with self.lock:
+    def install_file(self, temporary, file_id, name, mime, size, digest, *, commit=True):
+        with self.lock, (self.db if commit else nullcontext()):
             final = self.data / 'files' / file_id
             known_hash = self.db.execute('SELECT sha256 FROM file_fingerprints WHERE id=?', (file_id,)).fetchone()
             if known_hash and known_hash[0] != digest:
@@ -275,14 +276,12 @@ class Storage:
                 current_info = self.file_info(file_id)
                 if current_info:
                     self.db.execute('INSERT OR IGNORE INTO file_fingerprints VALUES(?,?)', (file_id, digest))
-                    self.db.commit()
                     return self.file_info(file_id)
             os.replace(temporary, final)
-            with self.db:
-                self.db.execute('INSERT OR REPLACE INTO files VALUES (?, ?, ?, ?)', (file_id, name, mime, size))
-                self.db.execute('INSERT OR IGNORE INTO file_dates VALUES (?, ?)', (file_id, time.time()))
-                self.db.execute('INSERT OR REPLACE INTO file_fingerprints VALUES(?,?)', (file_id, digest))
-                self.db.execute('DELETE FROM attachment_text WHERE id=?', (file_id,))
+            self.db.execute('INSERT OR REPLACE INTO files VALUES (?, ?, ?, ?)', (file_id, name, mime, size))
+            self.db.execute('INSERT OR IGNORE INTO file_dates VALUES (?, ?)', (file_id, time.time()))
+            self.db.execute('INSERT OR REPLACE INTO file_fingerprints VALUES(?,?)', (file_id, digest))
+            self.db.execute('DELETE FROM attachment_text WHERE id=?', (file_id,))
             return self.file_info(file_id)
 
 
@@ -305,6 +304,8 @@ class WorkspaceServices:
         self.obsidian = ObsidianBridge(self.storage, data)
         from exam_service import ExamService
         self.exam = ExamService(self.storage)
+        from question_workflow import QuestionWorkflow
+        self.questions = QuestionWorkflow(self.storage)
         from restore_planner import RestorePlanner
         self.restore = RestorePlanner(self.storage, self.assistant, data, COLLECTIONS, valid_file_id, safe_file_name,
                                       max_unpacked=restore_limit)
@@ -544,7 +545,15 @@ class Handler(BaseHTTPRequestHandler):
                 elif path == '/api/resource-backup':
                     self.reply(200, {**self.services.resource_backup.status(), 'local': self.is_pc})
                 elif path == "/api/workspace/capabilities":
-                    self.reply(200, self.services.workspace.capabilities())
+                    capabilities = self.services.workspace.capabilities()
+                    if self.is_pc and not self.services.hosted:
+                        from question_skills import SKILLS
+                        capabilities['features'].append('question-workflow-v1')
+                        capabilities['questionSkills'] = {
+                            skill: {action: tool[0] for action, tool in actions.items()}
+                            for skill, actions in SKILLS.items()
+                        }
+                    self.reply(200, capabilities)
                 elif path == '/api/planning/focus':
                     self.reply(200, self.services.planning.status(self.planning_owner()))
                 elif path == '/api/workspace/assistant-job':
@@ -729,6 +738,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.services.planning.validate_client_operations(operations)
                     if any(op.get('collection') == 'assistantDrafts' for op in operations):
                         raise ValueError('助手确认回执只能通过逐条确认或恢复预览处理')
+                    if any(op.get('collection') in {'questionBank', 'questionWorkflowReceipts'} for op in operations):
+                        raise ValueError('题库及组卷回执只能通过研途确认流程处理')
                     result = self.store.apply(operations)
                 self.reply(200, result)
             elif path in {'/api/resource-backup/settings', '/api/resource-backup/run'}:
@@ -754,9 +765,15 @@ class Handler(BaseHTTPRequestHandler):
                     result = self.services.private.enable(body) if path.endswith('enable') else self.services.private.disable()
                     self.reply(200, result)
             elif path.startswith('/api/workspace/'):
+                if path.startswith('/api/workspace/question-') and (not self.is_pc or self.services.hosted):
+                    self.reply(403, {'error': '识题、题库和自动组卷请在研途电脑本机操作'})
+                    return
                 body = json.loads(self.read_body(MAX_JSON))
                 workspace = self.services.workspace
-                if path == '/api/workspace/assistant-generate':
+                if path == '/api/workspace/question-skill':
+                    from question_skills import run_skill
+                    self.reply(200, run_skill(self.services.questions, body))
+                elif path == '/api/workspace/assistant-generate':
                     self.reply(200, self.services.assistant_jobs.start(self.planning_owner(), body))
                 elif path == '/api/workspace/assistant-cancel':
                     self.reply(200, self.services.assistant_jobs.cancel(self.planning_owner(), body.get('id')))

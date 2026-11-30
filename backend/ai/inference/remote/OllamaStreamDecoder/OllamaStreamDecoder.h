@@ -14,6 +14,7 @@ struct OllamaStreamEvent
     std::string content;
     std::string error;
     bool done = false;
+    bool outputLimited = false;
 };
 
 /**
@@ -31,6 +32,7 @@ public:
     [[nodiscard]] std::vector<OllamaStreamEvent> feed(std::string_view bytes);
     [[nodiscard]] std::vector<OllamaStreamEvent> finish();
     [[nodiscard]] bool sawTerminalEvent() const noexcept { return terminal_; }
+    [[nodiscard]] bool outputLimited() const noexcept { return outputLimited_; }
 
 private:
     std::vector<OllamaStreamEvent> consumeCompleteLines(bool flushTail);
@@ -38,6 +40,7 @@ private:
     std::size_t maxLineBytes_;
     std::string pending_;
     bool terminal_ = false;
+    bool outputLimited_ = false;
 };
 
 } // namespace webserver::phase11

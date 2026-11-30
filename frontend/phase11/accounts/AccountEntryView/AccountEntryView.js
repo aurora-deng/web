@@ -1,4 +1,4 @@
-import { workspaceReturn } from '../../shared/AccountSession/AccountSession.js?v=2dd6e49eb0414a7e';
+import { workspaceReturn } from '../../shared/AccountSession/AccountSession.js?v=6379cfd433c352a5';
 
 export function accountEntryView(root = document, url = new URL(location.href)) {
   const auth = root.getElementById('auth-panel');

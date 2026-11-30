@@ -91,6 +91,18 @@ def private_attachment_ids(state):
     return files
 
 
+def question_photo_id(value):
+    return isinstance(value, str) and value.startswith('question-photo-')
+
+
+def has_local_question_photo(value):
+    if isinstance(value, dict):
+        return (value.get('localQuestionPhoto') is True
+                or question_photo_id(value.get('id')) or question_photo_id(value.get('fileId'))
+                or any(has_local_question_photo(item) for item in value.values() if isinstance(item, (dict, list))))
+    return isinstance(value, list) and any(has_local_question_photo(item) for item in value)
+
+
 def ai_safe_state(state):
     """No prompt/tool argument can grant access. Unknown settings stay private."""
     blocked = private_record_ids(state)
@@ -99,7 +111,7 @@ def ai_safe_state(state):
         if key.lower().startswith(('obsidian', 'bridge')):
             continue
         if isinstance(value, list):
-            safe[key] = [item for item in value if not _private(item, blocked) and not (isinstance(item, dict) and item.get('id') in blocked)]
+            safe[key] = [item for item in value if not _private(item, blocked) and not has_local_question_photo(item)]
         elif key in AI_SETTING_KEYS and not _private(value, blocked):
             safe[key] = value
     return safe

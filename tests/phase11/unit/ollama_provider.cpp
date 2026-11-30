@@ -291,9 +291,10 @@ void verifySuccessfulStreaming()
 {
     FakeOllamaServer server(
         200,
-        {"{\"message\":{\"role\":\"assistant\",\"content\":\"phase\"},",
+        {"{\"message\":{\"thinking\":\"ignore\"},\"done\":false}\n",
+         "{\"message\":{\"role\":\"assistant\",\"content\":\"phase\"},",
          "\"done\":false}\n{\"message\":{\"content\":\" eleven\"},"
-         "\"done\":false}\n{\"done\":true,\"eval_count\":2}\n"},
+         "\"done\":false}\n{\"done\":true,\"done_reason\":\"length\",\"eval_count\":2}\n"},
         10ms);
     OllamaModelProviderConfig config;
     config.baseUrl = server.baseUrl();
@@ -313,6 +314,7 @@ void verifySuccessfulStreaming()
         [&](GenerationCompletion result) { waiter.set(std::move(result)); });
     const auto completion = waiter.wait();
     CHECK(completion.success && !completion.cancelled && completion.error.empty());
+    CHECK(completion.outputLimited);
     {
         std::lock_guard lock(tokenMutex);
         CHECK(tokens == "phase eleven");
@@ -323,6 +325,9 @@ void verifySuccessfulStreaming()
     CHECK(wire.find("\"model\":\"qwen2.5:0.5b\"") != std::string::npos);
     CHECK(wire.find("say \\\"hello\\\"\\nnow") != std::string::npos);
     CHECK(wire.find("\"num_predict\":23") != std::string::npos);
+    CHECK(wire.find("\"num_ctx\":8192") != std::string::npos);
+    CHECK(wire.find("\"think\":false") != std::string::npos);
+    CHECK(wire.find("\"keep_alive\":\"30m\"") != std::string::npos);
 }
 
 void verifyRemoteError()

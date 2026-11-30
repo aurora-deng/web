@@ -52,7 +52,8 @@ std::string normalizeBaseUrl(std::string value)
     return value;
 }
 
-std::string buildRequestBody(const GenerationRequest &request)
+std::string buildRequestBody(const GenerationRequest &request,
+                             const OllamaModelProviderConfig &config)
 {
     using transport::quoteJson;
     std::string body = "{\"model\":" + quoteJson(request.modelArtifact) +
@@ -65,8 +66,11 @@ std::string buildRequestBody(const GenerationRequest &request)
         body += "{\"role\":" + quoteJson(message.role) +
                 ",\"content\":" + quoteJson(message.content) + "}";
     }
-    body += "],\"stream\":true,\"options\":{\"num_predict\":" +
-            std::to_string(request.maxOutputTokens) + "}}";
+    body += "],\"stream\":true,\"think\":";
+    body += config.think ? "true" : "false";
+    body += ",\"keep_alive\":" + quoteJson(std::to_string(config.keepAliveMinutes) + "m") +
+            ",\"options\":{\"num_predict\":" + std::to_string(request.maxOutputTokens) +
+            ",\"num_ctx\":" + std::to_string(config.contextTokens) + "}}";
     return body;
 }
 
@@ -80,7 +84,7 @@ public:
     {
         if (config_.maxConcurrent == 0 || config_.maxRequestBytes == 0 ||
             config_.maxResponseLineBytes == 0 ||
-            config_.connectTimeout.count() <= 0 ||
+            config_.contextTokens == 0 || config_.connectTimeout.count() <= 0 ||
             config_.requestTimeout.count() <= 0)
             throw std::invalid_argument("invalid Ollama provider limits");
         config_.baseUrl = normalizeBaseUrl(std::move(config_.baseUrl));
@@ -131,7 +135,7 @@ public:
         std::string body;
         if (validationError.empty())
         {
-            body = buildRequestBody(request);
+            body = buildRequestBody(request, config_);
             if (body.size() > config_.maxRequestBytes)
                 validationError = "Ollama request exceeds configured limit";
         }
@@ -362,7 +366,10 @@ private:
         else if (!transfer->decoder.sawTerminalEvent())
             result.error = "Ollama stream ended without done event";
         else
+        {
             result.success = true;
+            result.outputLimited = transfer->decoder.outputLimited();
+        }
 
         {
             std::lock_guard lock(mutex_);

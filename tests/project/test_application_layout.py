@@ -46,7 +46,8 @@ class ApplicationLayout(unittest.TestCase):
             with self.subTest(artifact=name):
                 data = (ROOT / name).read_bytes()
                 if name == 'frontend/phase11/asset-manifest.json':
-                    for record in ('frontend-lazy-assistant-evolution.json', 'frontend-dag-deadline-evolution.json'):
+                    for record in ('frontend-lazy-assistant-evolution.json', 'frontend-dag-deadline-evolution.json',
+                                   'frontend-xiaoyan-output-evolution.json'):
                         evolution = json.loads((ROOT / 'docs/function3' / record).read_text(encoding='utf-8'))
                         original = subprocess.check_output(['git', 'show', evolution['baseCommit'] + ':' + name], cwd=ROOT)
                         self.assertTrue(matches_text_digest(original, expected), 'reviewed manifest baseline changed')

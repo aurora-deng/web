@@ -1,15 +1,20 @@
-import { readCheckpoint, validSequence } from '../PersonalAgent/ContextWindow.js?v=2dd6e49eb0414a7e';
+import { readCheckpoint, validSequence } from '../PersonalAgent/ContextWindow.js?v=6379cfd433c352a5';
 
 const MAX_THREADS = 16;
 const MAX_MESSAGES = 30;
+const MAX_ASSISTANT_CHARS = 32000;
+const FINISH_STATES = new Set(['length', 'stopped', 'interrupted']);
+
+const finishState = (role, finish) => role === 'assistant' && FINISH_STATES.has(finish) ? { finish } : {};
 
 function history(messages) {
   let sequence = 0n;
   return Array.isArray(messages) ? messages.filter(message => message &&
-    ['user', 'assistant'].includes(message.role) && typeof message.content === 'string' && message.content.length <= 8000)
-    .slice(-MAX_MESSAGES).map(({ role, content, sequence: stored }) => {
+    ['user', 'assistant'].includes(message.role) && typeof message.content === 'string' &&
+    message.content.length <= (message.role === 'assistant' ? MAX_ASSISTANT_CHARS : 8000))
+    .slice(-MAX_MESSAGES).map(({ role, content, sequence: stored, finish }) => {
       sequence = validSequence(stored) && BigInt(stored) > sequence ? BigInt(stored) : sequence + 1n;
-      return { role, content, sequence: String(sequence) };
+      return { role, content, sequence: String(sequence), ...finishState(role, finish) };
     }) : [];
 }
 function decode(storage, key) {
@@ -62,8 +67,14 @@ export class WebAssistantHistory {
     const previous = BigInt(thread.messages.at(-1)?.sequence ?? 0);
     const through = BigInt(thread.checkpoint?.through ?? 0);
     const sequence = String((previous > through ? previous : through) + 1n);
-    thread.messages = [...thread.messages, { role: message.role, content: message.content, sequence }].slice(-MAX_MESSAGES);
+    const { role, finish } = message;
+    const content = role === 'assistant' ? message.content.slice(0, MAX_ASSISTANT_CHARS) : message.content;
+    thread.messages = [...thread.messages, { role, content, sequence, ...finishState(role, finish) }].slice(-MAX_MESSAGES);
     this.save();
+  }
+
+  modelContext(thread) {
+    return thread.messages.filter(message => !['stopped', 'interrupted'].includes(message.finish));
   }
 
   checkpoint(thread, checkpoint) {

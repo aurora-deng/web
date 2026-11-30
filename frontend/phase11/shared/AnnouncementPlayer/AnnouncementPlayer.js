@@ -1,8 +1,8 @@
-import { fetchWave, playSpeech } from '../SpeechPlayback/SpeechPlayback.js?v=2dd6e49eb0414a7e';
-import { speechApi } from "../../speech/SpeechApi/SpeechApi.js?v=2dd6e49eb0414a7e";
-import { notificationsApi } from "../../announcements/NotificationsApi/NotificationsApi.js?v=2dd6e49eb0414a7e";
-import { announcementsApi } from "../../announcements/AnnouncementsApi/AnnouncementsApi.js?v=2dd6e49eb0414a7e";
-import { ReconnectBackoff } from '../RecoveryBudget/RecoveryBudget.js?v=2dd6e49eb0414a7e';
+import { fetchWave, playSpeech } from '../SpeechPlayback/SpeechPlayback.js?v=6379cfd433c352a5';
+import { speechApi } from "../../speech/SpeechApi/SpeechApi.js?v=6379cfd433c352a5";
+import { notificationsApi } from "../../announcements/NotificationsApi/NotificationsApi.js?v=6379cfd433c352a5";
+import { announcementsApi } from "../../announcements/AnnouncementsApi/AnnouncementsApi.js?v=6379cfd433c352a5";
+import { ReconnectBackoff } from '../RecoveryBudget/RecoveryBudget.js?v=6379cfd433c352a5';
 /** 文字独立于音频。自动播报先取得服务器一次性播放权，多个标签页不会重复播放。 */
 export class AnnouncementPlayer {
   constructor(api, container,{connectEvents=false, playbackOnly=false}={}) { this.connectEvents=connectEvents;this.playbackOnly=playbackOnly;this.api=api;this.container=container;this.after='0';this.pending=new Map();this.playing=false;this.recording=false;this.started=Date.now();this.settings={sound:false,voice:'zf_001'};this.backoff=new ReconnectBackoff();this.audioController=new AbortController();this.audioEpoch=0; }

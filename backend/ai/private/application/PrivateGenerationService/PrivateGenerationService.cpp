@@ -22,7 +22,7 @@ std::string signature(UserId ai,const GenerationRequest&request){
 }
 struct PrivateGenerationService::State {
     struct Job{UserId owner{};std::string id,signature,state{"queued"},error;std::vector<std::string>pieces;
-        std::size_t bytes{};std::uint64_t firstToken{};MessageModelTrace trace;CancellationToken cancellation;
+        std::size_t bytes{};std::uint64_t firstToken{};MessageModelTrace trace;CancellationToken cancellation;bool outputLimited{};
         Clock::time_point accepted{},renewed{},finished{};};
     IPrivateInference&model;PrivateGenerationConfig config;BoundedExecutor executor;
     std::mutex mutex;std::condition_variable changed;std::map<std::string,Job>jobs;bool stopping{};std::thread sweeper;
@@ -34,7 +34,7 @@ struct PrivateGenerationService::State {
     PrivateGenerationView view(const Job&j,std::size_t after)const {
         if(after>j.pieces.size())throw ApplicationError(ErrorCode::InvalidArgument,"invalid private token cursor");
         const auto end=std::min(j.pieces.size(),after+64);
-        return{j.id,j.state,j.error,{j.pieces.begin()+after,j.pieces.begin()+end},end,j.bytes,j.firstToken,j.trace};
+        return{j.id,j.state,j.error,{j.pieces.begin()+after,j.pieces.begin()+end},end,j.bytes,j.firstToken,j.trace,j.outputLimited};
     }
 };
 PrivateGenerationService::PrivateGenerationService(IPrivateInference&model,PrivateGenerationConfig config)
@@ -79,7 +79,7 @@ PrivateGenerationView PrivateGenerationService::start(UserId owner,UserId ai,Gen
         }};
         auto complete=[weak,key](GenerationCompletion result){if(auto state=weak.lock()){
             std::lock_guard lock(state->mutex);auto i=state->jobs.find(key);if(i==state->jobs.end()||!active(i->second.state))return;auto&j=i->second;
-            j.state=result.cancelled?"cancelled":result.success?"completed":"failed";j.error=result.success?"":"private_model_failed";j.trace=result.trace;j.finished=Clock::now();
+            j.state=result.cancelled?"cancelled":result.success?"completed":"failed";j.error=result.success?"":"private_model_failed";j.trace=result.trace;j.outputLimited=result.outputLimited;j.finished=Clock::now();
         }};
         try{state->model.generate(ai,std::move(request),std::move(token),complete,cancellation);}
         catch(...){if(cancellation.cancelled())observation.cancel();else observation.fail();complete({false,cancellation.cancelled(),"",{}});}

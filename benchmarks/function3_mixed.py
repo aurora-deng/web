@@ -15,6 +15,7 @@ p.add_argument('--operations',type=int,default=1200)
 p.add_argument('--workers',type=int,default=4)
 p.add_argument('--warmup-operations',type=int,default=0,help='Fixed mixed warmup excluded from measured samples; 0 or a multiple of workers*10, no larger than operations')
 p.add_argument('--capture-acks',action='store_true',help='Include synthetic message IDs and RTTs for trace correlation')
+p.add_argument('--verify-delivery',action='store_true',help='Count unique measured WebSocket deliveries and check for late duplicates')
 p.add_argument('--output',type=Path,required=True)
 p.add_argument('--metrics-token-file',type=Path,help='Existing ops Bearer token file for the loopback /metrics request')
 p.add_argument('--observe-database',choices=('function3_phase11_test','function3_baseline_test'))
@@ -61,6 +62,39 @@ ready_seconds=time.monotonic()-ready
 observer=None
 accepted=[];captured=[];lock=threading.Lock();sampler=ResourceSampler(args.server_pid)
 phases={};measurement_phase='warmup'
+delivery_ids = [set() for _ in channels]
+delivery_duplicates = [0] * len(channels)
+delivery_prefix = f'f3mixed-{b.suffix}-measured-'
+
+def observe_delivery(worker, message):
+    key = message.get('clientMessageId')
+    if message.get('type') == 'chat.message' and isinstance(key, str) and key.startswith(delivery_prefix):
+        if key in delivery_ids[worker]:
+            delivery_duplicates[worker] += 1
+        delivery_ids[worker].add(key)
+
+def wait_delivery(worker, receiver, key):
+    if not args.verify_delivery:
+        receiver.wait('chat.message', client_message_id=key)
+        return
+    for _ in range(100):
+        message = receiver.read_json()
+        observe_delivery(worker, message)
+        if message.get('type') == 'chat.message' and message.get('clientMessageId') == key:
+            return
+    raise AssertionError('missing chat.message for this synthetic ACK')
+
+def inspect_delivery_tail():
+    # A bounded window catches repeats after the last expected message.
+    deadline = time.monotonic() + .15
+    while time.monotonic() < deadline:
+        for worker, (_, receiver) in enumerate(channels):
+            receiver.socket.settimeout(.01)
+            try:
+                observe_delivery(worker, receiver.read_json())
+            except socket.timeout:
+                continue
+
 def new_counts():
     return [{'client':i,'attempted':{'http.conversations':0,'http.history':0,'chat':0},
              'completed':{'http.conversations':0,'http.history':0,'chat':0}} for i in range(args.workers)]
@@ -83,7 +117,7 @@ def perform(worker,index):
             if args.capture_acks:
                 captured.append({'messageId':str(reply['id']), 'rttMs':elapsed,
                                  'sentMonoNs':sent_ns, 'ackMonoNs':ack_ns})
-        phases[worker]='websocket.delivery:'+key;receiver.wait('chat.message',client_message_id=key)
+        phases[worker]='websocket.delivery:'+key;wait_delivery(worker,receiver,key)
 def operation(worker,index):
     kind='http.conversations' if index%10<5 else 'http.history' if index%10<7 else 'chat'
     client_counts[worker]['attempted'][kind]+=1
@@ -110,6 +144,9 @@ try:
     metric=b.run_parallel('mixed-http-ws-sse',args.workers,args.operations,operation,fixed_clients=True)
     finished_ns = time.monotonic_ns()
     context=describe_context(context_before,context_snapshot())
+    metrics_after = b.application_metrics()
+    if args.verify_delivery:
+        inspect_delivery_tail()
     cycles=args.operations//args.workers//10
     expected={'http.conversations':5*cycles,'http.history':2*cycles,'chat':3*cycles}
     schedule_verified=all(row['attempted']==expected and row['completed']==expected for row in client_counts)
@@ -118,13 +155,18 @@ try:
             'clientSchedule':{'version':'fixed-per-client-v1','operationsPerClient':args.operations//args.workers,'verified':schedule_verified,'clients':client_counts},
             'residentStreams':stream_health(),
             'warmup':{'operations':args.warmup_operations,'includedInMeasuredSamples':False,'clientSchedule':'equal fixed operations per client','metric':{'operations':args.warmup_operations,'errors':warmup.error_count} if warmup is not None else None},
-            'measurementContext':context,'durableChatAckSamples':len(accepted),'resources':sampler.stop(),'applicationMetrics':{'before':metrics_before,'after':b.application_metrics()}}
+            'measurementContext':context,'durableChatAckSamples':len(accepted),'resources':sampler.stop(),'applicationMetrics':{'before':metrics_before,'after':metrics_after}}
+    if args.verify_delivery:
+        report['deliveryEvidence'] = {'expected': expected['chat'] * args.workers,
+                                      'received': sum(map(len, delivery_ids)),
+                                      'duplicates': sum(delivery_duplicates)}
+        report['durableChatAckRawMs'] = accepted
     if args.capture_acks:
         report['ackSamples'] = captured
         report['workloadMonotonicNs'] = {'start': started_ns, 'end': finished_ns}
     if observer:report['databaseObservation']=observer.stop();observer=None
     args.output.parent.mkdir(parents=True,exist_ok=True);args.output.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
-    print(json.dumps({k:v for k,v in report.items() if k!='ackSamples'},ensure_ascii=False))
+    print(json.dumps({k:v for k,v in report.items() if k not in {'ackSamples', 'durableChatAckRawMs'}},ensure_ascii=False))
     assert metric.error_count==0,'mixed workload errors'
     assert schedule_verified,'mixed client schedule was not preserved'
     require_streams()

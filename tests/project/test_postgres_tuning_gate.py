@@ -8,6 +8,7 @@ sys.path.insert(0, str(ROOT))
 from scripts.function3.validation.measurement_noise import digest
 from scripts.function3.validation.postgres_tuning_gate import evaluate, validate_tuning_context
 from scripts.function3.validation.postgres_settings import SETTINGS, parse_snapshot, record_round_settings
+from scripts.function3.validation.outbox_batch_gate import delivery_p95_bounds, evaluate as evaluate_outbox
 
 
 def fixture():
@@ -131,6 +132,55 @@ class TuningGate(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'workload'):
             validate_tuning_context(calibrated, calibrated['baselineBinarySha256'],
                                     calibrated['configuration'], workload)
+
+
+class OutboxGate(unittest.TestCase):
+    def test_histogram_selects_conservative_bucket_and_refuses_missing_samples(self):
+        prefix = 'webserver_business_outbox_event_age_microseconds_bucket{le="'
+        buckets = [prefix + bound + '"}' for bound in ('2000', '5000', '+Inf')]
+        metrics = {"before": dict(zip(buckets, (10, 12, 13))), "after": dict(zip(buckets, (100, 109, 113)))}
+        self.assertEqual(delivery_p95_bounds(metrics, 100), [2, 5])
+        with self.assertRaises(ValueError):
+            delivery_p95_bounds(metrics, 101)
+
+    @staticmethod
+    def comparison():
+        data = fixture()
+        calibration, performance = data['calibration'], data['performance']
+        performance['mode'] = 'outbox-ab'
+        performance['outboxWindowsMs'] = {'baseline': 0, 'current': 4}
+        for report in (calibration, performance):
+            report['workload']['mixedOperations'] = 4000
+            for variant in ('baseline', 'current'):
+                for row in report[variant]:
+                    row['workloadSha256'] = digest(report['workload'])
+        settings = calibration['postgresSettings']['baseline'].copy()
+        performance['postgresSettings']['current'] = settings
+        fresh = parse_snapshot('\n'.join('\t'.join(('function3_baseline_test', name, value, '', 'user', 'default', 'false'))
+                                        for name, value in sorted(settings.items())), 'function3_baseline_test')
+        for variant in ('baseline', 'current'):
+            for row in performance[variant]:
+                record_round_settings(performance, variant, copy.deepcopy(fresh), copy.deepcopy(fresh), row)
+                row.update(outboxWindowMs=performance['outboxWindowsMs'][variant],
+                           outboxDeliveryP95BoundsMs=[2, 4],
+                           deliveryEvidence={'expected': 1200, 'received': 1200, 'duplicates': 0})
+        return calibration, performance
+
+    def test_three_good_pairs_pass_and_worsened_delivery_fails(self):
+        a, b = self.comparison()
+        self.assertTrue(evaluate_outbox(a, b)['passed'])
+        b['current'][1]['outboxDeliveryP95BoundsMs'] = [7, 8]
+        self.assertFalse(evaluate_outbox(a, b)['passed'])
+
+    def test_duplicate_delivery_and_noisy_calibration_fail_closed(self):
+        a, b = self.comparison()
+        b['current'][0]['deliveryEvidence']['duplicates'] = 1
+        with self.assertRaises(ValueError):
+            evaluate_outbox(a, b)
+        a, b = self.comparison()
+        a['current'][1]['ackP99Ms'] = 100
+        with self.assertRaises(ValueError):
+            evaluate_outbox(a, b)
 
 
 if __name__ == "__main__": unittest.main()

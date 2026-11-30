@@ -18,7 +18,10 @@ struct OllamaModelProviderConfig
     std::size_t maxRequestBytes = 1024 * 1024;
     std::size_t maxResponseLineBytes = 1024 * 1024;
     std::chrono::milliseconds connectTimeout{2000};
-    std::chrono::milliseconds requestTimeout{120000};
+    std::chrono::milliseconds requestTimeout{360000};
+    std::size_t contextTokens = 8192;
+    std::size_t keepAliveMinutes = 30;
+    bool think = false;
 };
 
 /**

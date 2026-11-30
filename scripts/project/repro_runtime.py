@@ -92,6 +92,23 @@ def get_json(port, route):
     return json.loads(body)
 
 
+def verify_frontend_cache(root, port, version):
+    files = ['shared/WebAssistantPanel/WebAssistantPanel.js', 'shared/ModelConnection/ModelConnection.css']
+    with closing(http.client.HTTPConnection('127.0.0.1', port, timeout=4)) as connection:
+        for name in files:
+            route = f'/phase11/{name}?v={version}'
+            connection.request('GET', route)
+            response = connection.getresponse()
+            tag, cache = response.getheader('ETag'), response.getheader('Cache-Control', '')
+            require(response.status == 200 and response.read() == (root / 'frontend/phase11' / name).read_bytes(),
+                    f'{name}: cold response differs from the candidate')
+            require(tag and 'immutable' in cache.lower(), f'{name}: missing cache metadata on versioned asset')
+            connection.request('GET', route, headers={'If-None-Match': tag})
+            response = connection.getresponse()
+            require(response.status == 304 and response.read() == b'', f'{name}: cache revalidation must return 304 with no body')
+    return {'versionedFiles': len(files), 'conditionalStatus': 304, 'conditionalBodyBytes': 0}
+
+
 @contextmanager
 def owned_server_process(binary, root, env, log_path, expected_exit=0, prefix=(), startup_seconds=20):
     # The frozen server binds all interfaces. Run in a trusted VM or network namespace.
@@ -166,7 +183,8 @@ def http_smoke(root, port, expect_business):
     require(get(port, "/api/me")[0] == expected, f"/api/me should return {expected} without a session")
     return {"revision": stamp["revision"], "sourceFingerprint": stamp["sourceFingerprint"],
             "assetVersion": manifest["version"], "schemaVerifiedAtStartup": expect_business,
-            "requiredMigration": stamp["requiredMigration"]}
+            "requiredMigration": stamp["requiredMigration"],
+            "frontendCache": verify_frontend_cache(root, port, manifest["version"])}
 
 
 def browser_fixture(root):
