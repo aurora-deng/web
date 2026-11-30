@@ -1,0 +1,80 @@
+{
+  "schema": "noise-harness-local-validation-v1",
+  "baseCommit": "a8d1ead3d11a4ad6b594426437b86dbdefb32eec",
+  "checks": [
+    {
+      "check": "test_mixed_measurement",
+      "exitCode": 0,
+      "tests": 23
+    },
+    {
+      "check": "test_benchmark_streams",
+      "exitCode": 0,
+      "tests": 9
+    },
+    {
+      "check": "test_measurement_evidence",
+      "exitCode": 0,
+      "tests": 12
+    },
+    {
+      "check": "test_benchmark_databases",
+      "exitCode": 0,
+      "tests": 9
+    },
+    {
+      "check": "test_postgres_tuning_gate",
+      "exitCode": 0,
+      "tests": 10
+    },
+    {
+      "check": "test_postgres_settings",
+      "exitCode": 0,
+      "tests": 14
+    },
+    {
+      "check": "test_source_inventory",
+      "exitCode": 0,
+      "tests": 3
+    },
+    {
+      "check": "test_runtime_delivery",
+      "exitCode": 0,
+      "tests": 11
+    }
+  ],
+  "passed": true,
+  "beforeFix": {
+    "unequalPerClientMixFailed": true,
+    "ssePartialTimeoutFailed": true,
+    "silentDrainExitFailed": true
+  },
+  "socketPairUsed": true,
+  "realPostgresMeasured": false,
+  "realChatAckMeasured": false,
+  "fullVmAARerun": false,
+  "historicalNoiseStatus": "NOISY",
+  "historicalResultsRewritten": false,
+  "sourceSha256Lf": {
+    "benchmarks/function3_mixed.py": "96fc78cd8aae3307739ab1fdf72cc3266232fbc25de395c6cb2cd068335ff27d",
+    "benchmarks/phase15_business_benchmark.py": "8df48d094993d56fcaa4c07b4cb1f73c9ab24a7c22741b6c70843ccc48d9581e",
+    "benchmarks/client_schedule_diagnostic.py": "2bb5339364fe93e7538c3a371575cebfd531feaac124acf81694c9fa8c63a153",
+    "scripts/function3/validation/phase47_benchmark.py": "5502e7f70c7af40f27114e8c10f9bcca5232b4c0f7a3d1aa5f71b944c8e50588",
+    "tests/project/test_mixed_measurement.py": "724110c723de6bf40e9c0e91889b2e77aceb5c25350c2662aa1e6ea195f8d772",
+    "tests/project/test_benchmark_streams.py": "2ac273c7077ed4032920b181ce64cc71a1ed3a11886fce8f73512873198d466c",
+    "tests/project/test_benchmark_databases.py": "84a971f94a33152cea38117a57f1b9b78a03dcb43015a2e099c5ee6f81186206",
+    "tests/project/test_postgres_tuning_gate.py": "5efe33a775367d9a80b33cbffbca51d2db895cdafe99f177873a9dabcc7fef31"
+  },
+  "initialLocalCiFailure": "Existing database-scope test double lacked the new producer clientSchedule/residentStreams fields; fixture updated to the new report contract, database protections retained.",
+  "completeSourceCi": {
+    "passed": true,
+    "checks": 60,
+    "platform": "Linux",
+    "tools": {
+      "python": "3.12.14",
+      "node": "v24.22.3"
+    },
+    "observerHttp": "passed",
+    "newClientContracts": "Nine client tests rerun after widening only the post-recovery socket timeout for Windows TCP socketpair compatibility."
+  }
+}

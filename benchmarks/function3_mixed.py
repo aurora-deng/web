@@ -23,14 +23,29 @@ if not 1 <= args.workers <= 64 or args.operations < 10:
     p.error('requires 1–64 workers and at least 10 operations')
 if not 0 <= args.warmup_operations <= args.operations or args.warmup_operations % (args.workers * 10):
     p.error('warmup operations must be 0 or a multiple of 10 per worker, no larger than measured operations')
+if args.operations % (args.workers * 10):
+    p.error('measured operations must be a multiple of 10 per worker for identical client schedules')
 b=BusinessBenchmark(args);pairs=[b.create_pair('f3mix'+str(i)) for i in range(args.workers)]
 channels=b._message_channels(pairs);streams=[SseClient(pair.receiver.api) for pair in pairs]
 stop=threading.Event();threads=[]
+stream_failures=[];stream_lock=threading.Lock()
 def drain(stream):
     while not stop.is_set():
         try:stream.read_event()
         except socket.timeout:continue
-        except (OSError,AssertionError):return
+        except Exception as error:
+            if not stop.is_set():
+                with stream_lock:stream_failures.append(type(error).__name__)
+            return
+
+def stream_health():
+    with stream_lock:
+        return {'expected':args.workers,'alive':sum(t.is_alive() for t in threads),
+                'failures':len(stream_failures),'failureTypes':list(stream_failures)}
+
+def require_streams():
+    state=stream_health()
+    assert state['failures']==0 and state['alive']==args.workers,'resident SSE drain failed; workload was not preserved'
 for stream in streams:
     stream.connect();stream.socket.settimeout(.5)
     t=threading.Thread(target=drain,args=(stream,),daemon=True);t.start();threads.append(t)
@@ -46,8 +61,12 @@ ready_seconds=time.monotonic()-ready
 observer=None
 accepted=[];captured=[];lock=threading.Lock();sampler=ResourceSampler(args.server_pid)
 phases={};measurement_phase='warmup'
+def new_counts():
+    return [{'client':i,'attempted':{'http.conversations':0,'http.history':0,'chat':0},
+             'completed':{'http.conversations':0,'http.history':0,'chat':0}} for i in range(args.workers)]
+client_counts=new_counts()
 def perform(worker,index):
-    pair=pairs[worker];choice=index%10 # 固定操作比例不受线程抢到哪个任务影响。
+    pair=pairs[worker];choice=index%10 # 每个客户端拥有相同的本地操作序列。
     if choice<5:
         phases[worker]='http.conversations';status,data=pair.sender.api.request('GET','/api/conversations');assert status==200 and isinstance(data,list)
     elif choice<7:
@@ -66,19 +85,21 @@ def perform(worker,index):
                                  'sentMonoNs':sent_ns, 'ackMonoNs':ack_ns})
         phases[worker]='websocket.delivery:'+key;receiver.wait('chat.message',client_message_id=key)
 def operation(worker,index):
-    try:perform(worker,index)
+    kind='http.conversations' if index%10<5 else 'http.history' if index%10<7 else 'chat'
+    client_counts[worker]['attempted'][kind]+=1
+    try:
+        perform(worker,index)
+        client_counts[worker]['completed'][kind]+=1
     except Exception as error:raise AssertionError(f'worker={worker} index={index} stage={phases.get(worker)}: {error}') from error
 try:
+    require_streams()
     warmup=None
     if args.warmup_operations:
-        def warmup_client(_thread, client):
-            # Every client gets the same 50/20/30 prefill, independent of thread scheduling.
-            for index in range(args.warmup_operations // args.workers):
-                operation(client,index)
-        warmup=b.run_parallel('mixed-warmup-excluded',args.workers,args.workers,warmup_client,units=args.warmup_operations // args.workers)
+        warmup=b.run_parallel('mixed-warmup-excluded',args.workers,args.warmup_operations,operation,fixed_clients=True)
         assert warmup.error_count==0,'mixed warmup errors; measured workload was not started'
     # run_parallel joins every worker before returning: no warmup task can leak into measurement.
-    measurement_phase='measured';accepted.clear();captured.clear()
+    measurement_phase='measured';accepted.clear();captured.clear();client_counts=new_counts()
+    require_streams()
     if args.observe_database:
         from phase41_database_observer import DatabaseObserver
         observer=DatabaseObserver(args.observe_database)
@@ -86,11 +107,16 @@ try:
     sampler.start()
     context_before=context_snapshot()
     started_ns = time.monotonic_ns()
-    metric=b.run_parallel('mixed-http-ws-sse',args.workers,args.operations,operation)
+    metric=b.run_parallel('mixed-http-ws-sse',args.workers,args.operations,operation,fixed_clients=True)
     finished_ns = time.monotonic_ns()
     context=describe_context(context_before,context_snapshot())
-    report={'subscriptionReadySeconds':round(ready_seconds,3),'configuration':{'workers':args.workers,'operations':args.operations,'warmupOperations':args.warmup_operations,'httpListPercent':50,'historyPercent':20,'chatPercent':30,'residentSse':args.workers},
+    cycles=args.operations//args.workers//10
+    expected={'http.conversations':5*cycles,'http.history':2*cycles,'chat':3*cycles}
+    schedule_verified=all(row['attempted']==expected and row['completed']==expected for row in client_counts)
+    report={'subscriptionReadySeconds':round(ready_seconds,3),'configuration':{'workers':args.workers,'operations':args.operations,'warmupOperations':args.warmup_operations,'httpListPercent':50,'historyPercent':20,'chatPercent':30,'residentSse':args.workers,'clientSchedule':'fixed-per-client-v1'},
             'mixed':metric.summary(),'durableChatAckMs':{f'p{int(q*100)}':round(percentile(accepted,q),3) for q in (.5,.95,.99)},
+            'clientSchedule':{'version':'fixed-per-client-v1','operationsPerClient':args.operations//args.workers,'verified':schedule_verified,'clients':client_counts},
+            'residentStreams':stream_health(),
             'warmup':{'operations':args.warmup_operations,'includedInMeasuredSamples':False,'clientSchedule':'equal fixed operations per client','metric':{'operations':args.warmup_operations,'errors':warmup.error_count} if warmup is not None else None},
             'measurementContext':context,'durableChatAckSamples':len(accepted),'resources':sampler.stop(),'applicationMetrics':{'before':metrics_before,'after':b.application_metrics()}}
     if args.capture_acks:
@@ -100,10 +126,13 @@ try:
     args.output.parent.mkdir(parents=True,exist_ok=True);args.output.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     print(json.dumps({k:v for k,v in report.items() if k!='ackSamples'},ensure_ascii=False))
     assert metric.error_count==0,'mixed workload errors'
+    assert schedule_verified,'mixed client schedule was not preserved'
+    require_streams()
 finally:
     sampler.stop()
     if observer:observer.stop()
     stop.set()
     for stream in streams:stream.close()
+    for thread in threads:thread.join(timeout=1)
     for sender,receiver in channels:sender.close();receiver.close()
     for user in b.users:user.api.close()

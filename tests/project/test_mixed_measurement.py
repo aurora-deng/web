@@ -88,7 +88,7 @@ class ContextTests(unittest.TestCase):
 
 
 class MixedWarmupTests(unittest.TestCase):
-    def run_fixture(self, root, warmup_operations=40, fail_warmup=False):
+    def run_fixture(self, root, warmup_operations=40, fail_warmup=False, fail_stream=False):
         events, sent = [], []
 
         class FakeSocket:
@@ -113,6 +113,8 @@ class MixedWarmupTests(unittest.TestCase):
             def __init__(self, _): pass
             def connect(self): pass
             def read_event(self):
+                if fail_stream:
+                    raise AssertionError('synthetic SSE transport failure')
                 time.sleep(.001)
                 raise socket.timeout()
             def close(self): pass
@@ -137,10 +139,14 @@ class MixedWarmupTests(unittest.TestCase):
             def application_metrics(self):
                 events.append("metrics")
                 return {}
-            def run_parallel(self, name, workers, operations, operation, units=1):
+            def run_parallel(self, name, workers, operations, operation, units=1, *, fixed_clients=False):
                 events.append(name)
                 if name == "mixed-warmup-excluded" and fail_warmup: return Metric(1, operations)
-                for index in range(operations): operation(index % workers, index)
+                if fixed_clients:
+                    for client in range(workers):
+                        for index in range(operations // workers):operation(client,index)
+                else:
+                    for index in range(operations):operation(index % workers,index)
                 return Metric(0, operations * units)
 
         fake = types.ModuleType("phase15_business_benchmark")
@@ -155,6 +161,12 @@ class MixedWarmupTests(unittest.TestCase):
         with patch.dict(sys.modules, {"phase15_business_benchmark": fake, "measurement_context": fake_context}), \
              patch.object(sys, "argv", argv), patch("socket.socket", side_effect=AssertionError("real socket forbidden")), \
              contextlib.redirect_stdout(io.StringIO()):
+            if fail_stream:
+                with self.assertRaisesRegex(AssertionError, 'SSE'):
+                    runpy.run_path(argv[0], run_name='__main__')
+                self.assertFalse(destination.exists())
+                self.assertNotIn('mixed-http-ws-sse', events)
+                return
             if fail_warmup:
                 with self.assertRaisesRegex(AssertionError, "warmup errors"):
                     runpy.run_path(argv[0], run_name="__main__")
@@ -175,6 +187,9 @@ class MixedWarmupTests(unittest.TestCase):
         for client in range(4):
             self.assertEqual(sum(f"-warmup-{client}-" in key for key in sent), 3)
         self.assertFalse(report["warmup"]["includedInMeasuredSamples"])
+        self.assertTrue(report['clientSchedule']['verified'])
+        self.assertEqual(report['residentStreams']['alive'], 4)
+        self.assertEqual(report['residentStreams']['failures'], 0)
         self.assertEqual(report["warmup"]["metric"]["operations"], 40)
         self.assertLess(events.index("mixed-warmup-excluded"), events.index("metrics"))
         self.assertLess(events.index("metrics"), events.index("mixed-http-ws-sse"))
@@ -187,6 +202,18 @@ class MixedWarmupTests(unittest.TestCase):
             self.assertNotIn("mixed-warmup-excluded", events)
         with tempfile.TemporaryDirectory() as folder:
             self.run_fixture(Path(folder), fail_warmup=True)
+
+    def test_measured_mix_is_identical_for_each_client_not_only_globally(self):
+        with tempfile.TemporaryDirectory() as folder:
+            report, _, sent = self.run_fixture(Path(folder))
+        self.assertEqual(report['durableChatAckSamples'], 24)
+        for client in range(4):
+            self.assertEqual(sum(f'-measured-{client}-' in key for key in sent), 6,
+                             'each client must execute the same 50/20/30 sequence')
+
+    def test_dead_resident_stream_is_not_a_successful_mixed_workload(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.run_fixture(Path(folder), fail_stream=True)
 
     def test_invalid_warmup_is_rejected_before_service_or_database_access(self):
         mixed = ROOT / "benchmarks/function3_mixed.py"
@@ -201,6 +228,16 @@ class MixedWarmupTests(unittest.TestCase):
                     self.assertIn("warmup", result.stderr.lower())
                     self.assertIn("multiple of 10", result.stderr)
 
+    def test_incomplete_measured_client_cycles_are_rejected_before_access(self):
+        for script, required in (
+            (ROOT / 'benchmarks/function3_mixed.py', ['--server-pid', '1', '--output', 'unused.json']),
+            (ROOT / 'scripts/function3/validation/phase47_benchmark.py', ['--diagnostic']),
+        ):
+            result = subprocess.run([sys.executable, '-B', str(script), '--operations', '81', *required],
+                                    capture_output=True, text=True, encoding='utf-8', timeout=10)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('multiple of 10 per worker', result.stderr)
+
     def test_harness_forwards_and_hashes_the_exact_protocol(self):
         source = (ROOT / "scripts/function3/validation/phase47_benchmark.py").read_text(encoding="utf-8")
         self.assertIn("'--warmup-operations',str(a.mixed_warmup_operations)", source)
@@ -208,6 +245,9 @@ class MixedWarmupTests(unittest.TestCase):
         self.assertIn("'measurementContextSourceSha256'", source)
         self.assertIn("entry['measurementContext'] = mixed['measurementContext']", source)
         self.assertIn("'observationWindow'", source)
+        self.assertIn("mixedClientSchedule='fixed-per-client-v1'", source)
+        self.assertIn("entry['clientSchedule'] = mixed['clientSchedule']", source)
+        self.assertIn("entry['residentStreams'] = mixed['residentStreams']", source)
         self.assertLess(source.index("if not 0 <= a.mixed_warmup_operations"), source.index("ROOT.mkdir("))
 
 

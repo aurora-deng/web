@@ -1,0 +1,155 @@
+{
+  "schema": "synthetic-client-schedule-diagnostic-v1",
+  "rows": [
+    {
+      "schedule": "legacy-shared",
+      "deliberatelySlowerClient": 0,
+      "totalOperations": 400,
+      "clients": [
+        {
+          "client": 0,
+          "operations": 17,
+          "conversations": 8,
+          "history": 3,
+          "chat": 6
+        },
+        {
+          "client": 1,
+          "operations": 126,
+          "conversations": 61,
+          "history": 25,
+          "chat": 40
+        },
+        {
+          "client": 2,
+          "operations": 129,
+          "conversations": 67,
+          "history": 25,
+          "chat": 37
+        },
+        {
+          "client": 3,
+          "operations": 128,
+          "conversations": 64,
+          "history": 27,
+          "chat": 37
+        }
+      ],
+      "everyClientMatchesExpected": false
+    },
+    {
+      "schedule": "legacy-shared",
+      "deliberatelySlowerClient": 1,
+      "totalOperations": 400,
+      "clients": [
+        {
+          "client": 0,
+          "operations": 122,
+          "conversations": 63,
+          "history": 21,
+          "chat": 38
+        },
+        {
+          "client": 1,
+          "operations": 17,
+          "conversations": 11,
+          "history": 3,
+          "chat": 3
+        },
+        {
+          "client": 2,
+          "operations": 134,
+          "conversations": 69,
+          "history": 24,
+          "chat": 41
+        },
+        {
+          "client": 3,
+          "operations": 127,
+          "conversations": 57,
+          "history": 32,
+          "chat": 38
+        }
+      ],
+      "everyClientMatchesExpected": false
+    },
+    {
+      "schedule": "fixed-per-client-v1",
+      "deliberatelySlowerClient": 0,
+      "totalOperations": 400,
+      "clients": [
+        {
+          "client": 0,
+          "operations": 100,
+          "conversations": 50,
+          "history": 20,
+          "chat": 30
+        },
+        {
+          "client": 1,
+          "operations": 100,
+          "conversations": 50,
+          "history": 20,
+          "chat": 30
+        },
+        {
+          "client": 2,
+          "operations": 100,
+          "conversations": 50,
+          "history": 20,
+          "chat": 30
+        },
+        {
+          "client": 3,
+          "operations": 100,
+          "conversations": 50,
+          "history": 20,
+          "chat": 30
+        }
+      ],
+      "everyClientMatchesExpected": true
+    },
+    {
+      "schedule": "fixed-per-client-v1",
+      "deliberatelySlowerClient": 1,
+      "totalOperations": 400,
+      "clients": [
+        {
+          "client": 0,
+          "operations": 100,
+          "conversations": 50,
+          "history": 20,
+          "chat": 30
+        },
+        {
+          "client": 1,
+          "operations": 100,
+          "conversations": 50,
+          "history": 20,
+          "chat": 30
+        },
+        {
+          "client": 2,
+          "operations": 100,
+          "conversations": 50,
+          "history": 20,
+          "chat": 30
+        },
+        {
+          "client": 3,
+          "operations": 100,
+          "conversations": 50,
+          "history": 20,
+          "chat": 30
+        }
+      ],
+      "everyClientMatchesExpected": true
+    }
+  ],
+  "supportSourceSha256Lf": "8df48d094993d56fcaa4c07b4cb1f73c9ab24a7c22741b6c70843ccc48d9581e",
+  "diagnosticSourceSha256Lf": "2bb5339364fe93e7538c3a371575cebfd531feaac124acf81694c9fa8c63a153",
+  "realDatabase": false,
+  "realChatAck": false,
+  "noiseGateEvaluated": false,
+  "limitation": "Synthetic client speed skew proves schedule identity, not historical ACK noise attribution or performance gain."
+}

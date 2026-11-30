@@ -123,5 +123,14 @@ class TuningGate(unittest.TestCase):
                 validate_tuning_context(data["calibration"], report["baselineBinarySha256"],
                                         wrong["configuration"], wrong["workload"])
 
+    def test_legacy_shared_schedule_cannot_calibrate_fixed_client_protocol(self):
+        data = fixture()
+        calibrated = data['calibration']
+        workload = dict(calibrated['workload'], mixedClientSchedule='fixed-per-client-v1',
+                        mixedOperationsPerClient=1000)
+        with self.assertRaisesRegex(ValueError, 'workload'):
+            validate_tuning_context(calibrated, calibrated['baselineBinarySha256'],
+                                    calibrated['configuration'], workload)
+
 
 if __name__ == "__main__": unittest.main()

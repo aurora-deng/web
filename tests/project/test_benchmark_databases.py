@@ -115,7 +115,9 @@ class HarnessTargetTests(unittest.TestCase):
         fcntl = types.ModuleType("fcntl")
         fcntl.LOCK_EX, fcntl.LOCK_NB, fcntl.flock = 1, 2, MagicMock()
         mixed = {"durableChatAckMs": {"p99": 1}, "mixed": {"errors": 0},
-                 "measurementContext": {}, "warmup": {}, "ackSamples": [], "durableChatAckSamples": 1}
+                 "measurementContext": {}, "warmup": {}, "ackSamples": [], "durableChatAckSamples": 1,
+                 "clientSchedule": {"version": "fixed-per-client-v1", "verified": True},
+                 "residentStreams": {"expected": 4, "alive": 4, "failures": 0, "failureTypes": []}}
         def read_text(path, *args, **kwargs):
             if path.name.endswith("mixed.json"): return json.dumps(mixed)
             if path.name.endswith("tree.json"): return '{"latencyMs": {}}'

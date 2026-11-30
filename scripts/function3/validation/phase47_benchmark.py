@@ -62,6 +62,7 @@ if a.synchronous_commit=='off' and not a.diagnostic:parser.error('Asynchronous c
 if a.rounds<1 or a.operations<10:parser.error('positive rounds and >=10 operations required')
 if a.calibration and (a.diagnostic or a.rounds<10 or a.operations<4000):parser.error('Calibration needs >=10 rounds, >=4000 operations and durable commit')
 if not 0 <= a.mixed_warmup_operations <= a.operations or a.mixed_warmup_operations % 40:parser.error('Mixed warmup must be 0 or a multiple of 10 per worker (40 total), no larger than measured operations')
+if a.operations % 40:parser.error('Measured operations must be a multiple of 10 per worker (40 total) for identical client schedules')
 if not a.calibration and not a.diagnostic and a.rounds<3:parser.error('Acceptance needs >=3 complete rounds')
 try:
     placement = resolve_placement(a.server_cpus, a.load_cpus)
@@ -108,6 +109,7 @@ summary['configuration']['databasePlan'] = database_plan
 summary['configuration']['cpuPlacement'] = {key: placement[key] for key in ('mode', 'serverCpus', 'loadCpus', 'inheritedCpus')}
 summary['workload']={'fastWarmupSeconds':3,'fastSeconds':10,'fastThreads':2,'fastConnections':64,'mixedOperations':a.operations,'mixedWarmupOperations':a.mixed_warmup_operations,'mixedWorkers':4,'httpListPercent':50,'historyPercent':20,'chatPercent':30,'residentSse':4,'harnessSha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),'placementSourceSha256':hashlib.sha256(Path(__file__).with_name('benchmark_placement.py').read_bytes()).hexdigest(),'databaseScopeSourceSha256':hashlib.sha256(Path(__file__).with_name('benchmark_databases.py').read_bytes()).hexdigest(),'ackStagesSourceSha256':hashlib.sha256(Path(__file__).with_name('chat_ack_stages.py').read_bytes()).hexdigest(),'mixedSourceSha256':hashlib.sha256((SOURCE/'benchmarks/function3_mixed.py').read_bytes()).hexdigest(),'measurementContextSourceSha256':hashlib.sha256((SOURCE/'benchmarks/measurement_context.py').read_bytes()).hexdigest(),'treeSourceSha256':hashlib.sha256((SOURCE/'benchmarks/function3_tree_reads.py').read_bytes()).hexdigest(),'supportSourceSha256':hashlib.sha256((SOURCE/'benchmarks/phase15_business_benchmark.py').read_bytes()).hexdigest()}
 summary['environment']={'startedUtc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'kernel':os.uname().release,'cpuCount':os.cpu_count(),'loadAverageStart':os.getloadavg(),'governor':Path('/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor').read_text().strip() if Path('/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor').is_file() else 'unavailable','globalSettingsModified':False,'ioTimingSessionOnly':True}
+summary['workload'].update(mixedClientSchedule='fixed-per-client-v1',mixedOperationsPerClient=a.operations//4)
 if a.postgres_tuning:
     validate_tuning_context(calibration, binary_hashes['baseline'], summary['configuration'], summary['workload'])
 # 复用已存在的基准库，追加缺少的迁移；不创建数据库、不接触原业务库。
@@ -208,6 +210,8 @@ for round_number in range(1,rounds+1):
             if placement['loadCpus'] is not None and any(mixed['measurementContext']['loadGeneratorCpuAffinity'].get(when) != placement['loadCpus'] for when in ('before','after')):
                 raise RuntimeError('Load-generator affinity differs from the recorded configuration; retain failed evidence')
             entry['mixedWarmup'] = mixed['warmup']
+            entry['clientSchedule'] = mixed['clientSchedule']
+            entry['residentStreams'] = mixed['residentStreams']
             if a.trace_acks:
                 log.flush()
                 entry['ackStageDiagnostic'] = analyse_ack_stages(mixed['ackSamples'],read_traces(log.name))

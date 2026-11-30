@@ -82,6 +82,7 @@ def source_checks(report, observer_http):
         ('snapshotPruning', 'tests/project/test_snapshot_pruning.py'),
         ('measurement', 'tests/project/test_measurement_evidence.py'),
         ('mixedMeasurement', 'tests/project/test_mixed_measurement.py'),
+        ('benchmarkClients', 'tests/project/test_benchmark_streams.py'),
         ('benchmarkDatabases', 'tests/project/test_benchmark_databases.py'),
         ('postgresTuningGate', 'tests/project/test_postgres_tuning_gate.py'),
         ('postgresSettings', 'tests/project/test_postgres_settings.py'),

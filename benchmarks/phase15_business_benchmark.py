@@ -398,12 +398,20 @@ class SseClient:
     def read_event(self) -> tuple[str, object]:
         while b"\r\n" not in self.buffer:
             self._fill(len(self.buffer) + 1)
-        raw_size, rest = bytes(self.buffer).split(b"\r\n", 1)
-        self.buffer = bytearray(rest)
+        header_end = self.buffer.index(b"\r\n")
+        raw_size = bytes(self.buffer[:header_end])
         size = int(raw_size.split(b";", 1)[0], 16)
-        self._fill(size + 2)
-        payload = bytes(self.buffer[:size]).decode()
-        del self.buffer[:size + 2]
+        if size <= 0:
+            raise AssertionError("SSE stream ended")
+        payload_start = header_end + 2
+        end = payload_start + size
+        # Keep the header and partial body until the whole chunk is present.
+        # A polling timeout must not turn the next body fragment into a header.
+        self._fill(end + 2)
+        if self.buffer[end:end + 2] != b"\r\n":
+            raise AssertionError("invalid SSE chunk terminator")
+        payload = bytes(self.buffer[payload_start:end]).decode()
+        del self.buffer[:end + 2]
         event = next((line[7:] for line in payload.splitlines()
                       if line.startswith("event: ")), "message")
         data = "\n".join(line[6:] for line in payload.splitlines()
@@ -513,19 +521,38 @@ class BusinessBenchmark:
         return pair
 
     def run_parallel(self, name: str, workers: int, operations: int,
-                     operation: Callable[[int, int], None], units: int = 1) -> Metric:
+                     operation: Callable[[int, int], None], units: int = 1,
+                     *, fixed_clients: bool = False) -> Metric:
+        """Optionally bind an equal local sequence to every logical client.
+
+        The default shared schedule is preserved for existing benchmarks.
+        Fixed mode passes (client ID, client-local index), starts all clients
+        together, and measures each operation rather than one whole client.
+        """
+        if fixed_clients and (workers < 1 or operations < workers or operations % workers):
+            raise ValueError("fixed clients require equal nonempty operation counts")
         metric = Metric(name)
         lock = threading.Lock()
         next_index = 0
+        ready = threading.Barrier(workers) if fixed_clients else None
 
-        def worker(worker_id: int) -> None:
+        def assigned_indices():
             nonlocal next_index
+            if fixed_clients:
+                yield from range(operations // workers)
+                return
             while True:
                 with lock:
                     if next_index >= operations:
                         return
                     index = next_index
                     next_index += 1
+                yield index
+
+        def worker(worker_id: int) -> None:
+            if ready is not None:
+                ready.wait(timeout=10)
+            for index in assigned_indices():
                 started = time.perf_counter()
                 try:
                     operation(worker_id, index)

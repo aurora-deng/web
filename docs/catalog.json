@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-11-29",
+  "generated": "2026-11-30",
   "scope": "public human-readable documents; raw evidence and local account files excluded",
   "documents": [
     {
@@ -1032,6 +1032,12 @@
     {
       "path": "docs/function3/model-benchmark.md",
       "title": "离线合成模型对比",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
+      "path": "docs/function3/noise-harness-findings.md",
+      "title": "ACK 噪声排查：负载分配与 SSE 接收修复",
       "category": "function3",
       "kind": "document"
     },
