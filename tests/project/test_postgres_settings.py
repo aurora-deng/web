@@ -65,7 +65,9 @@ class BenchmarkCredentials(unittest.TestCase):
         self.assertIn("--credential-directory", script)
         self.assertIn("env.update(credentials)", script)
         self.assertLess(script.index("credentials = benchmark_credentials("), script.index("ROOT.mkdir("))
-        self.assertEqual(script.count("'/home/pikachu/phase11-data/function3/runtime/localhost.key'"), 1)
+        self.assertEqual(script.count(
+            "str(Path.home()/'phase11-data/function3/runtime/localhost.key')"
+        ), 1)
 
 
 class SettingsSnapshots(unittest.TestCase):
