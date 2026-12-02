@@ -63,4 +63,56 @@ namespace webserver::phase11 {
             preference(c,user,conversation),false
         };
     }
+
+    std::vector<Message> PostgresWorkspaceRepository::threadReplies(PGconn* c, UserId user, ConversationId conversation,
+                                                                     MessageId root, std::uint64_t before, std::size_t limit){
+        return PostgresMessageRepository::hydrate(c,pg::query(c,
+            "SELECT "+PostgresMessageRepository::columns("m.")+" FROM messages m "
+            "JOIN conversation_members cm ON cm.conversation_id=m.conversation_id AND cm.user_id=$1 "
+            "JOIN conversations c ON c.id=m.conversation_id AND c.state='active' "
+            "WHERE m.conversation_id=$2 AND m.thread_root_id=$3 AND ($4::bigint=0 OR m.conversation_seq<$4) "
+            "ORDER BY m.conversation_seq DESC LIMIT $5",
+            {std::to_string(user),std::to_string(conversation),std::to_string(root),std::to_string(before),std::to_string(limit)}));
+    }
+
+    std::vector<chat::FollowedThread> PostgresWorkspaceRepository::followedThreads(PGconn* c, UserId user,
+        ConversationId conversation,MessageId before,std::size_t limit,bool unreadOnly){
+        const auto rows=pg::query(c,"SELECT "+PostgresMessageRepository::columns("m.")+",reply_status.unread FROM chat_thread_follows f "
+            "JOIN conversations c ON c.id=f.conversation_id AND c.state='active' "
+            "JOIN conversation_members cm ON cm.conversation_id=f.conversation_id AND cm.user_id=f.user_id "
+            "JOIN messages m ON m.id=f.root_id AND m.conversation_id=f.conversation_id "
+            "CROSS JOIN LATERAL (SELECT EXISTS(SELECT 1 FROM messages r WHERE r.conversation_id=f.conversation_id "
+            "AND r.thread_root_id=f.root_id AND r.conversation_seq>f.read_through AND r.sender_id<>f.user_id "
+            "AND r.state='active') AS unread) reply_status "
+            "WHERE f.user_id=$1 AND ($2::bigint=0 OR f.conversation_id=$2) AND ($3::bigint=0 OR f.root_id<$3) "
+            "AND (NOT $5::boolean OR reply_status.unread) "
+            "ORDER BY f.root_id DESC LIMIT $4",
+            {std::to_string(user),std::to_string(conversation),std::to_string(before),std::to_string(limit),unreadOnly?"true":"false"});
+        auto roots=PostgresMessageRepository::hydrate(c,rows);
+        std::vector<chat::FollowedThread> result;
+        result.reserve(roots.size());
+        for(int i=0;i<rows.rows();++i) result.push_back({std::move(roots.at(i)),rows.value(i,14)=="t"});
+        return result;
+    }
+
+    bool PostgresWorkspaceRepository::followsThread(PGconn* c, UserId user, ConversationId conversation, MessageId root){
+        return pg::query(c,"SELECT 1 FROM chat_thread_follows WHERE user_id=$1 AND conversation_id=$2 AND root_id=$3",
+            {std::to_string(user),std::to_string(conversation),std::to_string(root)}).rows()!=0;
+    }
+
+    void PostgresWorkspaceRepository::setThreadFollow(PGconn* c, UserId user, ConversationId conversation, MessageId root, bool follow){
+        const auto statement = follow ?
+            "INSERT INTO chat_thread_follows(user_id,conversation_id,root_id,read_through) "
+            "SELECT $1,$2,$3,COALESCE(MAX(conversation_seq),0) FROM messages "
+            "WHERE conversation_id=$2 AND thread_root_id=$3 ON CONFLICT DO NOTHING" :
+            "DELETE FROM chat_thread_follows WHERE user_id=$1 AND conversation_id=$2 AND root_id=$3";
+        (void)pg::query(c,statement,{std::to_string(user),std::to_string(conversation),std::to_string(root)});
+    }
+
+    bool PostgresWorkspaceRepository::readThread(PGconn* c,UserId user,ConversationId conversation,MessageId root,std::uint64_t through){
+        return pg::query(c,"UPDATE chat_thread_follows f SET read_through=GREATEST(f.read_through,$4::bigint) "
+            "WHERE f.user_id=$1 AND f.conversation_id=$2 AND f.root_id=$3 AND EXISTS(SELECT 1 FROM messages m "
+            "WHERE m.conversation_id=f.conversation_id AND m.thread_root_id=f.root_id AND m.conversation_seq=$4) RETURNING f.root_id",
+            {std::to_string(user),std::to_string(conversation),std::to_string(root),std::to_string(through)}).rows()!=0;
+    }
 }

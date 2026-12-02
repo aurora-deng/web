@@ -33,7 +33,13 @@ struct ProxyServer::State:std::enable_shared_from_this<State>{
         for(const auto&entry:std::filesystem::recursive_directory_iterator(root)){
             if(entry.is_symlink()||!entry.is_regular_file())continue;const auto extension=entry.path().extension().string();
             std::string mime=extension==".js"?"text/javascript; charset=utf-8":extension==".css"?"text/css; charset=utf-8":extension==".html"?"text/html; charset=utf-8":extension==".svg"?"image/svg+xml":extension==".png"?"image/png":"";
-            if(mime.empty())continue;const auto relative=entry.path().lexically_relative(root).generic_string();
+            const auto relative=entry.path().lexically_relative(root).generic_string();
+            if(mime.empty()&&relative.starts_with("vendor/pdfjs-6.5.438/")){
+                if(extension==".wasm")mime="application/wasm";
+                else if(extension==".ttf")mime="font/ttf";
+                else if(extension==".bcmap"||extension==".icc"||extension==".pfb")mime="application/octet-stream";
+            }
+            if(mime.empty())continue;
             assets.emplace("/phase11/"+relative,std::make_pair(entry.path(),mime));
             if(entry.path().filename()=="index.html")assets.emplace("/phase11/"+relative.substr(0,relative.size()-10),std::make_pair(entry.path(),mime));
         }

@@ -37,6 +37,7 @@ Message readMessage(const Result &result, int row)
     message.state = messageState(result.value(row, 10));
     message.recalledBy = decodeOptionalId(result, row, 11);
     message.recalledAt = decodeOptionalTime(result, row, 12);
+    message.threadRootId = decodeOptionalId(result, row, 13);
     return message;
 }
 
@@ -44,7 +45,7 @@ constexpr std::string_view kMessageColumns =
     "id, conversation_id, conversation_seq, sender_id, client_message_id, body, "
     "model_node_id, model_version_id, adapter_name, "
     "(extract(epoch FROM created_at) * 1000000)::bigint, state, recalled_by, "
-    "(extract(epoch FROM recalled_at) * 1000000)::bigint";
+    "(extract(epoch FROM recalled_at) * 1000000)::bigint, thread_root_id";
 
 std::vector<MessageAttachment> readAttachments(PGconn *connection,
                                                 MessageId message)
@@ -99,15 +100,16 @@ AppendMessageResult PostgresMessageWriteRepository::appendMessage(PGconn *connec
             " WHERE id=$1::bigint AND state='active'"
             " RETURNING next_sequence-1 AS message_sequence"
             ") "
-            "INSERT INTO messages(conversation_id,conversation_seq,sender_id,client_message_id,body,model_node_id,model_version_id,adapter_name,created_at) "
+            "INSERT INTO messages(conversation_id,conversation_seq,sender_id,client_message_id,body,model_node_id,model_version_id,adapter_name,created_at,thread_root_id) "
             "SELECT $1::bigint,allocated.message_sequence,$2::bigint,$3,$4,$5::bigint,$6::bigint,$7,"
-            "to_timestamp($8::double precision/1000000.0) FROM allocated RETURNING " +
+            "to_timestamp($8::double precision/1000000.0),$9::bigint FROM allocated RETURNING " +
             std::string(kMessageColumns),
             {number(message.conversationId), number(message.senderId),
              message.clientMessageId, message.body,
              message.modelTrace.nodeId ? std::optional<std::string>{number(*message.modelTrace.nodeId)} : std::nullopt,
              message.modelTrace.versionId ? std::optional<std::string>{number(*message.modelTrace.versionId)} : std::nullopt,
-             message.modelTrace.adapterName, encodeTime(message.createdAt)});
+             message.modelTrace.adapterName, encodeTime(message.createdAt),
+             message.threadRootId ? std::optional<std::string>{number(*message.threadRootId)} : std::nullopt});
         if (!inserted.rows())
             throw std::invalid_argument("conversation does not exist");
         if (localTransaction) command(connection, "COMMIT");

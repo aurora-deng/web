@@ -2,6 +2,19 @@
   "version": 1,
   "transport": "Existing WebSocket JSON and SSE data envelopes, not a new protocol parser",
   "ws": {
+    "chat.call": {
+      "required": ["v", "type", "id", "conversationId", "replyTo", "status", "content"],
+      "meaning": "Short-lived human direct call. id identifies the browser tab, replyTo identifies the call. status is invite, accept, decline, offer, answer, keepalive or end. content is the bounded SDP for offer/answer and an explicit empty string for other commands; recipient is resolved server-side."
+    },
+    "chat.call.event": {
+      "required": ["type", "id", "conversationId", "from", "status"],
+      "optional": ["replyTo", "content"],
+      "audience": "Authorized call participants. id is the call ID, replyTo identifies the participating tab when applicable. No persistence or history replay."
+    },
+    "chat.call.error": {
+      "required": ["type", "id", "conversationId", "status"],
+      "audience": "Command issuer only."
+    },
     "chat.send": {
       "required": [
         "v",
@@ -50,6 +63,14 @@
         "sequence",
         "state"
       ]
+    },
+    "chat.message": {
+      "optional": ["threadRootId"],
+      "meaning": "A thread reply includes a decimal string root ID. Existing delivery, unread and history sequence semantics apply."
+    },
+    "chat.message-recalled": {
+      "optional": ["threadRootId"],
+      "meaning": "The root ID remains available for locating a recalled reply. The body and attachments are cleared."
     },
     "chat.recall": {
       "required": [

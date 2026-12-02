@@ -3,9 +3,22 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 
 ROOT=Path(__file__).resolve().parents[2]
+def required_migration():
+    folder=ROOT/'backend/application/storage/postgres/migrations'
+    versions=[]
+    for path in folder.glob('*.sql'):
+        match=re.fullmatch(r'(\d{3})_[A-Za-z0-9_]+\.sql',path.name)
+        if not match:
+            raise ValueError(f'Invalid migration filename: {path.name}')
+        versions.append(int(match.group(1)))
+    if not versions or sorted(versions)!=list(range(1,max(versions)+1)):
+        raise ValueError('Migrations must be unique and contiguous from 001')
+    return max(versions)
+
 def fingerprint():
     paths=[ROOT/'main.cpp',ROOT/'CMakeLists.txt']
     paths.extend(p for p in (ROOT/'cmake').rglob('*.cmake') if not any(x.startswith(('build','.')) for x in p.relative_to(ROOT/'cmake').parts))
@@ -21,7 +34,7 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('--header',type=Path,required=True);a=p.parse_args()
     try:revision=subprocess.check_output(['git','rev-parse','--short=12','HEAD'],cwd=ROOT,stderr=subprocess.DEVNULL,text=True).strip()
     except (OSError,subprocess.CalledProcessError):revision='source-snapshot'
-    payload=json.dumps({'sourceFingerprint':fingerprint(),'revision':revision,'requiredMigration':26,'testResults':'see phase49 evidence and retained phase43-48 history; not a runtime health assertion'},separators=(',',':'))
+    payload=json.dumps({'sourceFingerprint':fingerprint(),'revision':revision,'requiredMigration':required_migration(),'testResults':'see phase49 evidence and retained phase43-48 history; not a runtime health assertion'},separators=(',',':'))
     text='#pragma once\nnamespace webserver::build { inline constexpr const char* versionJson=R"stamp('+payload+')stamp"; }\n'
     a.header.parent.mkdir(parents=True,exist_ok=True)
     if not a.header.exists() or a.header.read_text()!=text:a.header.write_text(text,encoding='utf-8')

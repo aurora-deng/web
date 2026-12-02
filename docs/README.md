@@ -17,6 +17,8 @@
 |学习母 Agent 和 Skill|[运行与代码导读](learning/nebula-fleet-agent-and-skills.md)、[LangGraph 实验](learning/langgraph-nebula-lab.md)、[Skill 合同](roadmap/embodied-systems/skills/README.md)|
 |日常启动/停止与客户端入口|[运行文档](ops/runtime/README.md)|
 |研途客户端与网页同步、故事广场、七日榜、小研与训练授权|[接入改造、启动与验收](ops/runtime/nebula-yantu-community.md)|
+|独立求职、工具箱和本机计算|[求职工作台](function3/job-workspace.md)、[网页采集](function3/crawler-toolbox.md)、[MATLAB](function3/matlab-worksheet.md)、[阅读与听书](function3/local-reader.md)|
+|按需求核对 Function3.7 扩展|[扩展验收台账](function3/expansion-acceptance.md)|
 |学习小研怎样识别偏好、召回个人要点和组织回答|[个性化记忆进度](reports/xiaoyan-personalization-progress.md)|
 |看从通信到业务、模型的完整图|[当前端到端总图](architecture/business/flows/current-end-to-end.md)、[系统总览](architecture/overview/ARCHITECTURE.md)|
 |了解后续优先级与验收标准|[ACK 长尾、Envoy 与多机计划](roadmap/next-steps.md)、[近期工程计划](roadmap/engineering-credibility.md)|

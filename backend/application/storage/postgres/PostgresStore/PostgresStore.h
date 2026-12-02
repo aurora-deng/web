@@ -53,6 +53,11 @@ public:
     std::vector<Message>searchVisibleMessages(UserId,ConversationId,std::string_view,MessageId,std::size_t)const override;
     webserver::chat::ConversationPreference preference(UserId,ConversationId)const override;
     webserver::chat::PreferenceWrite writePreference(UserId,ConversationId,bool)override;
+    std::vector<Message> threadReplies(UserId,ConversationId,MessageId,std::uint64_t,std::size_t)const override;
+    std::vector<chat::FollowedThread> followedThreads(UserId,ConversationId,MessageId,std::size_t,bool)const override;
+    bool readThread(UserId,ConversationId,MessageId,std::uint64_t)override;
+    bool followsThread(UserId,ConversationId,MessageId)const override;
+    void setThreadFollow(UserId,ConversationId,MessageId,bool)override;
     User create(User user) override;
     std::optional<User> findUser(UserId id) const override;
     std::optional<User> findUserByName(std::string_view username) const override;

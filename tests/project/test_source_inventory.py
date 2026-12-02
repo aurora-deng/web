@@ -1,6 +1,7 @@
 import importlib.util
 import hashlib
 from pathlib import Path
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -10,6 +11,39 @@ inventory=importlib.util.module_from_spec(spec);spec.loader.exec_module(inventor
 spec=importlib.util.spec_from_file_location('build_stamp',ROOT/'scripts/project/build_stamp.py')
 stamp=importlib.util.module_from_spec(spec);spec.loader.exec_module(stamp)
 class Inventory(unittest.TestCase):
+    def test_linux_archive_normalizes_shell_line_endings_and_hashes_archived_bytes(self):
+        base = ROOT / 'build-function3/inventory-contract'
+        base.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=base) as folder:
+            root = Path(folder)
+            archive_path = root / 'source.tar.gz'
+            entries = {'supervisor.sh': b'#!/bin/bash\r\nset -eu\r\n', 'README.md': b'notes\r\n'}
+            for name, data in entries.items():
+                (root / name).write_bytes(data)
+            with patch.object(inventory, 'ROOT', root):
+                hashes = inventory.archive_sources(archive_path, entries)
+            with tarfile.open(archive_path) as archive:
+                for name, original in entries.items():
+                    expected = original.replace(b'\r\n', b'\n') if name.endswith('.sh') else original
+                    self.assertEqual(archive.extractfile(name).read(), expected)
+                    self.assertEqual(hashes[name], hashlib.sha256(expected).hexdigest())
+                    self.assertEqual((root / name).read_bytes(), original)
+
+    def test_build_stamp_uses_latest_contiguous_migration(self):
+        base=ROOT/'build-function3/inventory-contract';base.mkdir(parents=True,exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=base) as folder:
+            root=Path(folder);migrations=root/'backend/application/storage/postgres/migrations'
+            migrations.mkdir(parents=True)
+            for number in (1,2,3):
+                (migrations/f'{number:03d}_fixture.sql').write_text('-- fixture\n')
+            with patch.object(stamp,'ROOT',root):
+                self.assertEqual(stamp.required_migration(),3)
+                (migrations/'003_duplicate.sql').write_text('-- duplicate\n')
+                with self.assertRaises(ValueError):stamp.required_migration()
+                (migrations/'003_duplicate.sql').unlink()
+                (migrations/'002_fixture.sql').unlink()
+                with self.assertRaises(ValueError):stamp.required_migration()
+
     def test_build_fingerprint_uses_portable_case_and_newline_order(self):
         base=ROOT/'build-function3/inventory-contract';base.mkdir(parents=True,exist_ok=True)
         with tempfile.TemporaryDirectory(dir=base) as folder:

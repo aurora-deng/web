@@ -25,9 +25,12 @@ ROOT = Path(__file__).resolve().parents[2]
 # databases and model files are outside the allowlisted paths and formats.
 RUNTIME_FILES = {
     "frontend/phase11": {".html", ".css", ".js", ".json", ".svg", ".webp", ".png", ".jpg", ".jpeg", ".woff2", ".txt"},
+    "frontend/phase11/vendor/pdfjs-6.5.438": {".ttf", ".pfb", ".bcmap", ".icc", ".wasm"},
     "frontend/observability": {".html", ".css", ".js", ".svg"},
     "static": {".svg"},
     "tools/observability/observer": {".py"},
+    "tools/crawler": {".py"},
+    "tools/voice": {".py"},
     "backend/application/observability/catalog": {".def"},
     "docs/contracts": {".json"},
     "config/observability/dashboards": {".json"},

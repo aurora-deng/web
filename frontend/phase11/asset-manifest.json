@@ -1,7 +1,7 @@
 {
-  "version": "6379cfd433c352a5",
-  "nativeFiles": 145,
-  "vendor": "three-r186 (unchanged)",
+  "version": "17feb698eaffa78a",
+  "nativeFiles": 164,
+  "vendor": "three-r186, pdfjs-6.5.438",
   "includesDynamicReferences": true,
   "binaryImages": 2
 }

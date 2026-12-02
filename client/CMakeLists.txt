@@ -32,6 +32,8 @@ target_link_libraries(companion_upstream PUBLIC companion_tls)
 add_library(companion_proxy companion/ProxyServer/ProxyServer.cpp companion/LoopbackPolicy/LoopbackPolicy.cpp)
 target_link_libraries(companion_proxy PUBLIC companion_upstream)
 add_library(companion_assistant assistant/LocalAssistantService/LocalAssistantService.cpp storage/CredentialVault/CredentialVault.cpp)
+target_sources(companion_assistant PRIVATE assistant/BrowserAiSites/BrowserAiSites.cpp)
+target_sources(companion_assistant PRIVATE assistant/DesktopAi/DesktopAi.cpp)
 target_sources(companion_assistant PRIVATE assistant/PrivateMigration/PrivateMigration.cpp)
 target_sources(companion_assistant PRIVATE assistant/PreferenceInference/PreferenceInference.cpp)
 target_sources(companion_assistant PRIVATE assistant/PersonalSpeech/PersonalSpeech.cpp assistant/WindowsCloudSpeech/WindowsCloudSpeech.cpp
@@ -39,7 +41,7 @@ target_sources(companion_assistant PRIVATE assistant/PersonalSpeech/PersonalSpee
     ../backend/ai/speech/application/WaveCodec/WaveCodec.cpp
     ../backend/ai/speech/application/SpeechWire/SpeechWire.cpp
     ../backend/ai/speech/application/CloudSpeechPolicy/CloudSpeechPolicy.cpp)
-target_link_libraries(companion_assistant PRIVATE winhttp)
+target_link_libraries(companion_assistant PRIVATE winhttp shell32 ole32)
 target_link_libraries(companion_assistant PUBLIC companion_proxy companion_private_data)
 add_executable(nebula_companion companion/CompanionMain/CompanionMain.cpp)
 target_link_libraries(nebula_companion PRIVATE companion_assistant)
@@ -47,7 +49,10 @@ if(MINGW)
     target_link_options(nebula_companion PRIVATE -municode)
 endif()
 add_executable(companion_tls_probe ../tests/client/tls_probe.cpp)
-target_link_libraries(companion_tls_probe PRIVATE companion_tls)
+# The probe exercises the verified connection pool as well as the raw
+# Schannel stream.  Link the pool-owning target so its implementation is
+# present instead of relying on transitive archive ordering.
+target_link_libraries(companion_tls_probe PRIVATE companion_upstream)
 add_executable(companion_http_pool_probe ../tests/client/http_pool_probe.cpp)
 target_link_libraries(companion_http_pool_probe PRIVATE companion_upstream)
 if(BUILD_TESTING)

@@ -1,5 +1,5 @@
-import { chatApi } from "../ChatApi/ChatApi.js?v=6379cfd433c352a5";
-import { createChatScope } from '../ChatScope/ChatScope.js?v=6379cfd433c352a5';
+import { chatApi } from "../ChatApi/ChatApi.js?v=17feb698eaffa78a";
+import { createChatScope } from '../ChatScope/ChatScope.js?v=17feb698eaffa78a';
 export const dependencies={"resources":["$","elements","state"],"commands":["setStatus","toast","setButtonBusy","api","renderConversations","loadConversations","paintConversationChrome","openConversation","createDirectConversation","openConversationDialog","searchWorkspace"],"types":[],"events":true};
 /** Conversation UI subscriptions. All listeners belong to the page lifecycle. */
 export function bindConversation(context) {
@@ -29,6 +29,7 @@ document.querySelectorAll('[data-conversation-filter]').forEach(button => {
     state.conversationFilter = button.dataset.conversationFilter;
     document.querySelectorAll('[data-conversation-filter]').forEach(item => {
       item.classList.toggle('active', item === button);
+      item.setAttribute('aria-pressed', String(item === button));
     });
     renderConversations();
   });
@@ -52,6 +53,23 @@ listen(document, 'keydown', event => {
     $('#conversation-filter-input').focus();
   }
   if (event.key === 'Escape') elements.detailPane.classList.remove('open');
+  if (!state.me || !event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey
+      || !['ArrowUp', 'ArrowDown'].includes(event.key) || event.repeat || event.isComposing
+      || event.target?.closest?.('input,textarea,select,[contenteditable=true]')
+      || document.querySelector('dialog[open]')) return;
+  const conversations = [...elements.conversationList.querySelectorAll('button.conversation-item')];
+  if (!conversations.length) return;
+  const direction = event.key === 'ArrowUp' ? -1 : 1;
+  const current = conversations.findIndex(button => button.classList.contains('active'));
+  const start = current < 0 && direction < 0 ? 0 : current;
+  for (let offset = 1; offset <= conversations.length; offset++) {
+    const index = (start + direction * offset + conversations.length) % conversations.length;
+    const button = conversations[index];
+    if (index === current || !button.querySelector('.unread-badge')) continue;
+    event.preventDefault();
+    button.click();
+    break;
+  }
 });
 
 

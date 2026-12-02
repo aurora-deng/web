@@ -47,14 +47,29 @@ class ApplicationLayout(unittest.TestCase):
                 data = (ROOT / name).read_bytes()
                 if name == 'frontend/phase11/asset-manifest.json':
                     for record in ('frontend-lazy-assistant-evolution.json', 'frontend-dag-deadline-evolution.json',
-                                   'frontend-xiaoyan-output-evolution.json'):
+                                   'frontend-xiaoyan-output-evolution.json', 'frontend-function3-7-expansion-evolution.json'):
                         evolution = json.loads((ROOT / 'docs/function3' / record).read_text(encoding='utf-8'))
                         original = subprocess.check_output(['git', 'show', evolution['baseCommit'] + ':' + name], cwd=ROOT)
                         self.assertTrue(matches_text_digest(original, expected), 'reviewed manifest baseline changed')
                         expected = reviewed_frontend_manifest_digest(expected, evolution)
                 if name == 'docs/contracts/business-routes.json':
-                    # Only source-location metadata follows moved C++ files.
-                    text = data.decode('utf-8')
+                    # Permit precisely the reviewed additive chat routes and still verify the old catalog digest.
+                    payload = json.loads(data)
+                    additions = {
+                        ('GET', '/api/conversations/:id/messages/:messageId/thread'): 'getConversationsIdMessagesMessageIdThread',
+                        ('PATCH', '/api/conversations/:id/messages/:messageId/thread'): 'patchConversationsIdMessagesMessageIdThread',
+                        ('GET', '/api/conversations/:id/threads/followed'): 'getConversationsIdThreadsFollowed',
+                        ('GET', '/api/threads/followed'): 'getThreadsFollowed',
+                        ('POST', '/api/conversations/:id/messages/:messageId/thread/read'): 'postConversationsIdMessagesMessageIdThreadRead',
+                    }
+                    new_routes = {(route['method'], route['path']): route for route in payload['routes']
+                                  if (route['method'], route['path']) in additions}
+                    self.assertEqual(set(new_routes), set(additions))
+                    for key, route in new_routes.items():
+                        self.assertEqual((route['domain'], route['operation']), ('chat', additions[key]))
+                        self.assertEqual(route['sources'], ['backend/application/modules/chat/transport/ChatWorkspaceHttp/ChatWorkspaceHttp.cpp'])
+                    payload['routes'] = [route for route in payload['routes'] if (route['method'], route['path']) not in additions]
+                    text = json.dumps(payload, ensure_ascii=False, indent=2) + '\n'
                     for old, new in sorted(migration.MOVES, key=lambda item: -len(item[1])):
                         text = text.replace(new + '/' if not Path(new).suffix else new,
                                             old + '/' if not Path(old).suffix else old)

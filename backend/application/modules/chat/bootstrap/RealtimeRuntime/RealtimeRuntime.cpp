@@ -12,6 +12,7 @@
 #include "backend/application/modules/bootstrap/Function3Runtime/Function3Runtime.h"
 #include "backend/application/modules/messaging/infrastructure/ChatOutboxWriter/ChatOutboxWriter.h"
 #include "backend/application/modules/chat/transport/Phase11Realtime/Phase11Realtime.h"
+#include "backend/application/modules/chat/transport/DirectCallSignals/DirectCallSignals.h"
 #include "backend/server/Runtime/ServerRuntime.h"
 #include <optional>
 #include <stdexcept>
@@ -28,6 +29,7 @@ struct RealtimeRuntime::Impl {
     std::optional<phase11::RealtimeRelay> relay;
     std::unique_ptr<phase11::transport::Phase11OutboxPump> pump;
     std::unique_ptr<phase11::transport::Phase11Realtime> commands;
+    std::unique_ptr<phase11::transport::DirectCallSignals> calls;
     std::unique_ptr<phase11::transport::Phase11PresenceBridge> presence;
     bool notifyEnabled=!flag("WEB_PHASE11_OUTBOX_POLL_ONLY");
     std::function<void()> notifier(){return [this]{if(notifyEnabled)pump->notifyCommitted();};}
@@ -51,6 +53,8 @@ struct RealtimeRuntime::Impl {
         }
         commands=std::make_unique<phase11::transport::Phase11Realtime>(c.chat(),s.executor(),&a.chat(),notifier());
         commands->registerHandlers(net.wsDispatcher());
+        calls=std::make_unique<phase11::transport::DirectCallSignals>(c.chat(),s.executor());
+        calls->registerHandlers(net.wsDispatcher());
         presence=std::make_unique<phase11::transport::Phase11PresenceBridge>(contacts.service(),s.executor(),net.wsManager(),notifier());
     }
 };

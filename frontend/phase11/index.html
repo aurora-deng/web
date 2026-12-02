@@ -7,22 +7,22 @@
   <meta name="theme-color" content="#07101f">
   <title>缘续-聊天 · NEBULA</title>
   <!-- Only already-eager dependencies; image and optional features stay lazy. -->
-  <link rel="modulepreload" href="/phase11/chat/ChatApplication/ChatApplication.js?v=6379cfd433c352a5">
-  <link rel="modulepreload" href="/phase11/chat/ChatContext/ChatContext.js?v=6379cfd433c352a5">
-  <link rel="modulepreload" href="/phase11/shared/ApiContracts/ApiCatalog.js?v=6379cfd433c352a5">
-  <link rel="modulepreload" href="/phase11/shared/SharedApi/SharedApi.js?v=6379cfd433c352a5">
-  <link rel="modulepreload" href="/phase11/shared/AccountSession/AccountSession.js?v=6379cfd433c352a5">
-  <link rel="stylesheet" href="/phase11/shared/AnnouncementPlayer/AnnouncementPlayer.css?v=6379cfd433c352a5">
-  <link rel="stylesheet" href="/phase11/styles.css?v=6379cfd433c352a5">
-<link rel="stylesheet" href="/phase11/chat/ChatWorkbench/ChatWorkbench.css?v=6379cfd433c352a5">
+  <link rel="modulepreload" href="/phase11/chat/ChatApplication/ChatApplication.js?v=17feb698eaffa78a">
+  <link rel="modulepreload" href="/phase11/chat/ChatContext/ChatContext.js?v=17feb698eaffa78a">
+  <link rel="modulepreload" href="/phase11/shared/ApiContracts/ApiCatalog.js?v=17feb698eaffa78a">
+  <link rel="modulepreload" href="/phase11/shared/SharedApi/SharedApi.js?v=17feb698eaffa78a">
+  <link rel="modulepreload" href="/phase11/shared/AccountSession/AccountSession.js?v=17feb698eaffa78a">
+  <link rel="stylesheet" href="/phase11/shared/AnnouncementPlayer/AnnouncementPlayer.css?v=17feb698eaffa78a">
+  <link rel="stylesheet" href="/phase11/styles.css?v=17feb698eaffa78a">
+<link rel="stylesheet" href="/phase11/chat/ChatWorkbench/ChatWorkbench.css?v=17feb698eaffa78a">
 <!-- NEBULA DS v1：token → 基础层 → 工作区桥接。必须放在本页样式之后。 -->
-<link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=6379cfd433c352a5">
-<link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=6379cfd433c352a5">
-<link rel="stylesheet" href="/phase11/shared/DesignSystem/workspaces.css?v=6379cfd433c352a5">
+<link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=17feb698eaffa78a">
+<link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=17feb698eaffa78a">
+<link rel="stylesheet" href="/phase11/shared/DesignSystem/workspaces.css?v=17feb698eaffa78a">
 <!-- 业务层样式：必须排在 workspaces.css 之后，否则压不住 DS 桥接层。回滚 = 删这一行。 -->
-<link rel="stylesheet" href="/phase11/chat/ChatWorkbench/BusinessLayer.css?v=6379cfd433c352a5">
-<link rel="stylesheet" href="/phase11/chat/WorkspaceUi/WorkspaceUi.css?v=6379cfd433c352a5">
-<link rel="stylesheet" href="/phase11/chat/ChatBackdrop/ChatBackdrop.css?v=6379cfd433c352a5">
+<link rel="stylesheet" href="/phase11/chat/ChatWorkbench/BusinessLayer.css?v=17feb698eaffa78a">
+<link rel="stylesheet" href="/phase11/chat/WorkspaceUi/WorkspaceUi.css?v=17feb698eaffa78a">
+<link rel="stylesheet" href="/phase11/chat/ChatBackdrop/ChatBackdrop.css?v=17feb698eaffa78a">
 </head>
 <body data-workspace="chat">
   <section id="account-check" class="account-check" aria-labelledby="account-check-status">
@@ -70,12 +70,13 @@
         <button id="show-friends" class="side-action" type="button"><span class="nav-glyph">♧</span><span>联系人</span></button>
         <button id="show-requests" class="side-action" type="button"><span class="nav-glyph">♙</span><span>好友申请</span><span id="friend-badge" class="badge warning hidden">0</span></button>
         <button id="open-global-search" class="side-action" type="button"><span class="nav-glyph">⌕</span><span>消息搜索</span></button>
+        <button id="chat-thread-inbox" class="side-action hidden" type="button"><span>关注的线程</span><span id="chat-thread-badge" class="badge hidden" aria-live="polite">有新回复</span></button>
         <button id="show-knowledge" class="side-action" type="button"><span class="nav-glyph">▤</span><span>知识库</span></button>
         <details class="chat-more"><summary class="side-action"><span class="nav-glyph">⋯</span><span>更多工具</span></summary><div><button id="show-training" class="side-action" type="button"><span class="nav-glyph">◎</span><span>训练授权</span></button><button id="show-model-status" class="side-action" type="button"><span class="nav-glyph">✦</span><span>模型状态</span></button></div></details>
       </nav>
     </aside>
     <aside class="sidebar" aria-label="会话列表">
-      <a class="private-friend-entry" href="/phase11/assistant/"><span><img src="/phase11/shared/XiaoYan/XiaoYan.png?v=6379cfd433c352a5" alt="" width="32" height="32" decoding="async"></span><div><strong>小研</strong><small>对话与模型连接</small></div><b aria-hidden="true">↗</b></a>
+      <a class="private-friend-entry" href="/phase11/assistant/"><span><img src="/phase11/shared/XiaoYan/XiaoYan.png?v=17feb698eaffa78a" alt="" width="32" height="32" decoding="async"></span><div><strong>小研</strong><small>对话与模型连接</small></div><b aria-hidden="true">↗</b></a>
       <section class="friend-preview" aria-labelledby="friend-preview-title">
         <header>
           <div><span id="friend-preview-title">我的好友</span><small id="sidebar-friend-count">0</small></div>
@@ -86,7 +87,7 @@
       <div class="conversation-heading"><div><span>会话列表</span><small id="conversation-count">0</small></div></div>
       <label class="conversation-search"><span aria-hidden="true">⌕</span><input id="conversation-filter-input" type="search" placeholder="搜索会话名称"><kbd>⌘K</kbd></label>
       <div class="conversation-create-row"><button id="new-direct-conversation" class="primary-soft" type="button">＋ 新建私聊</button><button id="new-group-conversation" class="ghost-soft" type="button">＋ 新建群聊</button><button id="new-conversation" class="hidden" type="button" aria-hidden="true" tabindex="-1"></button></div>
-      <div class="conversation-filters" role="group" aria-label="会话筛选"><button class="active" data-conversation-filter="all" type="button">全部</button><button data-conversation-filter="direct" type="button">私聊</button><button data-conversation-filter="group" type="button">群聊</button><button data-conversation-filter="ai" type="button">含 AI</button></div>
+      <div class="conversation-filters" role="group" aria-label="会话筛选"><button class="active" data-conversation-filter="all" type="button" aria-pressed="true">全部</button><button data-conversation-filter="unread" type="button" aria-pressed="false" title="Alt+Shift+↑ / ↓ 切换未读会话">未读</button><button data-conversation-filter="direct" type="button" aria-pressed="false">私聊</button><button data-conversation-filter="group" type="button" aria-pressed="false">群聊</button><button data-conversation-filter="ai" type="button" aria-pressed="false">含 AI</button></div>
       <div id="conversation-loading" class="list-skeleton hidden" aria-hidden="true"><span></span><span></span><span></span></div>
       <ul id="conversation-list" class="conversation-list"></ul>
       <p id="conversation-empty" class="empty-hint hidden">暂时没有会话<br><button id="empty-create-conversation" type="button">开始新对话</button></p>
@@ -96,7 +97,7 @@
     <section class="conversation-pane">
       <header class="conversation-header">
         <button id="mobile-back" class="mobile-back" type="button">‹ 返回</button><div class="current-conversation"><span id="conversation-avatar" class="avatar avatar-chat">✦</span><div><h1 id="conversation-title">请选择会话</h1><p id="conversation-subtitle">选择左侧会话，开始交流</p></div></div>
-        <div class="header-actions"><span class="header-connection"><i id="header-ws-dot" class="status-dot"></i><b id="header-ws-state">WebSocket 连接中</b></span><button id="search-messages" class="outline-button" type="button" disabled><span aria-hidden="true">⌕</span>当前会话搜索</button><button id="toggle-details" class="outline-button" type="button">查看详情</button><button id="add-member" class="primary-soft hidden" type="button">邀请成员</button></div>
+        <div class="header-actions"><span class="header-connection"><i id="header-ws-dot" class="status-dot"></i><b id="header-ws-state">WebSocket 连接中</b></span><button id="search-messages" class="outline-button" type="button" disabled><span aria-hidden="true">⌕</span>当前会话搜索</button><button id="chat-thread-list" class="outline-button hidden" type="button">关注的线程</button><button id="chat-call-start" class="outline-button" type="button" hidden disabled>语音通话</button><button id="toggle-details" class="outline-button" type="button">查看详情</button><button id="add-member" class="primary-soft hidden" type="button">邀请成员</button></div>
       </header>
       <div id="reconnect-banner" class="reconnect-banner hidden"><span class="spinner"></span><div><strong>正在重新连接实时通道</strong><small>已经落库的历史消息不会丢失</small></div></div>
       <section id="empty-conversation" class="welcome-state">
@@ -120,6 +121,22 @@
       <section class="detail-card delivery-card"><span class="delivery-icon">DB</span><div><h3>离线投递已启用</h3><p>接收成员不在线也可以发送。消息与 Outbox 在同一事务内保存，上线后按序恢复。</p></div></section>
     </aside>
   </main>
+
+  <section id="chat-call-panel" class="chat-call-panel" aria-labelledby="chat-call-title" hidden>
+    <h2 id="chat-call-title">单聊通话</h2>
+    <p id="chat-call-status" role="status"></p>
+    <div class="chat-call-media">
+      <video id="chat-call-remote" aria-label="对方画面" playsinline autoplay hidden></video>
+      <video id="chat-call-local" aria-label="本机画面" playsinline autoplay muted hidden></video>
+    </div>
+    <div class="chat-call-actions">
+      <button id="chat-call-accept" class="primary-button" type="button" hidden>接听</button>
+      <button id="chat-call-play" class="outline-button" type="button" hidden>播放对方声音</button>
+      <button id="chat-call-mute" class="outline-button" type="button" aria-pressed="false" hidden>静音</button>
+      <button id="chat-call-camera" class="outline-button" type="button" aria-pressed="false" hidden>打开摄像头</button>
+      <button id="chat-call-hangup" class="outline-button chat-call-hangup" type="button" hidden>挂断</button>
+    </div>
+  </section>
 
   <dialog id="register-dialog" aria-labelledby="register-title"><form id="register-form" class="dialog-card auth-dialog"><header><div><p class="eyebrow"><span></span> 账号注册</p><h2 id="register-title">创建你的星云账号</h2><p>在缘续-聊天和朋友联系，也能在缘生-广场分享故事。</p></div><button class="dialog-close" type="button" data-close-dialog>×</button></header><label>用户名<input name="username" autocomplete="username" placeholder="3–32 个字符" required minlength="3" maxlength="32"><small>用于登录，创建后不可随意修改</small></label><label>显示名称<input name="displayName" placeholder="其他用户看到的名字" required maxlength="64"></label><label>密码<input name="password" type="password" autocomplete="new-password" placeholder="至少 8 位" required minlength="8"></label><p class="form-status" id="register-status" role="status"></p><footer><button type="button" class="ghost-button" data-close-dialog>返回登录</button><button type="submit" class="primary-button">创建账号 →</button></footer></form></dialog>
 
@@ -145,6 +162,16 @@
 
   <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
   <!-- 版本参数让已经打开过旧页面的浏览器重新获取修复后的 ES Module。 -->
-  <script type="module" src="/phase11/app.js?v=6379cfd433c352a5"></script>
+  <script type="module" src="/phase11/app.js?v=17feb698eaffa78a"></script>
+  <dialog id="chat-thread-dialog" aria-labelledby="chat-thread-title">
+    <section class="dialog-card dialog-wide chat-thread-card">
+      <header><h2 id="chat-thread-title">消息线程</h2><button class="dialog-close" type="button" data-close-dialog aria-label="关闭线程">×</button></header>
+      <div class="chat-thread-actions"><button id="chat-thread-follow" class="outline-button" type="button" hidden>关注线程</button><button id="chat-thread-more" class="ghost-button" type="button" hidden>加载更早记录</button></div>
+      <label id="chat-thread-unread-filter" hidden><input type="checkbox">只看未读线程</label>
+      <ol id="chat-thread-rows" class="chat-thread-rows"></ol>
+      <form id="chat-thread-form" hidden><label>回复<textarea name="text" rows="3" maxlength="16384" required></textarea></label><button type="submit" class="primary-button">发送回复</button></form>
+      <p class="form-status" id="chat-thread-status" role="status"></p>
+    </section>
+  </dialog>
 </body>
 </html>

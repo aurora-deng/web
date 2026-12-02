@@ -1,6 +1,7 @@
 #include "ChatWorkspaceService.h"
 #include "backend/application/modules/shared/domain/ApplicationError/ApplicationError.h"
 #include <algorithm>
+#include <limits>
 namespace webserver::chat {
     namespace {
         void queryText(std::string&query){
@@ -10,6 +11,12 @@ namespace webserver::chat {
         }
         void pageSize(std::size_t limit,std::size_t max){
             if(!limit||limit>max)throw ApplicationError(ErrorCode::InvalidArgument,"page limit outside allowed range");
+        }
+        void redactRecalled(Message& message){
+            if(message.state==MessageState::Recalled){
+                message.body.clear();
+                message.attachments.clear();
+            }
         }
     }
     void ChatWorkspaceService::active(UserId actor)const{
@@ -44,6 +51,57 @@ namespace webserver::chat {
         member(actor,conversation);
         return workspace_.preference(actor,conversation);
     }
+    Message ChatWorkspaceService::requireThreadRoot(ConversationId conversation,MessageId root)const{
+        auto message=messages_.findMessage(root);
+        if(!message || message->conversationId!=conversation || message->threadRootId)
+            throw ApplicationError(ErrorCode::NotFound,"thread root not found in this conversation");
+        return std::move(*message);
+    }
+    MessageThread ChatWorkspaceService::thread(UserId actor,ConversationId conversation,MessageId root,std::uint64_t before,std::size_t limit)const{
+        member(actor,conversation);
+        pageSize(limit,50);
+        MessageThread result{requireThreadRoot(conversation,root),workspace_.threadReplies(actor,conversation,root,before,limit+1),0,
+            workspace_.followsThread(actor,conversation,root)};
+        if(result.replies.size()>limit){
+            result.replies.resize(limit);
+            result.nextCursor=result.replies.back().sequence;
+        }
+        std::reverse(result.replies.begin(),result.replies.end());
+        redactRecalled(result.root);
+        for(auto& message:result.replies)redactRecalled(message);
+        return result;
+    }
+    FollowedThreadPage ChatWorkspaceService::followedThreads(UserId actor,ConversationId conversation,MessageId before,
+                                                            std::size_t limit,bool unreadOnly)const{
+        if(conversation) member(actor,conversation);
+        else active(actor);
+        pageSize(limit,50);
+        FollowedThreadPage result{workspace_.followedThreads(actor,conversation,before,limit+1,unreadOnly),0};
+        if(result.items.size()>limit){
+            result.items.resize(limit);
+            result.nextCursor=result.items.back().root.id;
+        }
+        for(auto& item:result.items)redactRecalled(item.root);
+        return result;
+    }
+    bool ChatWorkspaceService::readThread(UserId actor,ConversationId conversation,MessageId root,std::uint64_t through){
+        if(!through || through>std::uint64_t(std::numeric_limits<std::int64_t>::max()))
+            throw ApplicationError(ErrorCode::InvalidArgument,"thread read cursor outside allowed range");
+        auto transaction=db_.beginTransaction();
+        member(actor,conversation);
+        requireThreadRoot(conversation,root);
+        const auto read=workspace_.readThread(actor,conversation,root,through);
+        transaction->commit();
+        return read;
+    }
+    bool ChatWorkspaceService::setThreadFollow(UserId actor,ConversationId conversation,MessageId root,bool follow){
+        auto transaction=db_.beginTransaction();
+        member(actor,conversation);
+        requireThreadRoot(conversation,root);
+        workspace_.setThreadFollow(actor,conversation,root,follow);
+        transaction->commit();
+        return follow;
+    }
     ConversationPreference ChatWorkspaceService::setPreferences(UserId actor,SetConversationPreference input,TimePoint now){
         const auto[conversation,muted]=input;
         auto transaction=db_.beginTransaction();
@@ -73,14 +131,8 @@ namespace webserver::chat {
         const auto after=messages_.messagesAfter(conversation,target->sequence,radius);
         result.items.insert(result.items.end(),after.begin(),after.end());
         // Repository may retain audit data. Public use-case output never exposes a recalled body/media.
-        const auto redact=[](Message&m){
-            if(m.state==MessageState::Recalled){
-                m.body.clear();
-                m.attachments.clear();
-            }
-        };
-        redact(result.target);
-        for(auto&message:result.items)redact(message);
+        redactRecalled(result.target);
+        for(auto&message:result.items)redactRecalled(message);
         return result;
     }
 }

@@ -47,6 +47,7 @@ WRITE = {
     '/api/workspace/assistant-preview', '/api/workspace/assistant-confirm', '/api/workspace/assistant-undo',
     '/api/workspace/assistant-generate', '/api/workspace/assistant-cancel',
     '/api/workspace/exam-save', '/api/workspace/exam-preview', '/api/workspace/exam-confirm',
+    '/api/workspace/question-panel',
     '/api/workspace/knowledge-preview', '/api/workspace/knowledge-merge', '/api/workspace/knowledge-undo',
     '/api/workspace/cleanup', '/api/workspace/reading-export', '/api/protection/resolve', '/api/protection/backup',
     '/api/recovery/restore', '/api/recovery/purge', '/api/reset-study',

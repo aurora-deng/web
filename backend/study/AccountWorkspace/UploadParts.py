@@ -87,9 +87,11 @@ def receive(handler, runtime, quota):
                         raise
             result = None
             if end + 1 == total:
+                checksum = hashlib.sha256()
                 with part.open('rb') as complete:
-                    digest = hashlib.file_digest(complete, 'sha256').hexdigest()
-                result = store.install_file(part, file_id, name, mime, total, digest)
+                    for block in iter(lambda: complete.read(1024 * 1024), b''):
+                        checksum.update(block)
+                result = store.install_file(part, file_id, name, mime, total, checksum.hexdigest())
                 descriptor.unlink(missing_ok=True)
         return handler.reply(200, {'received': end + 1, 'file': result})
     except (OSError, ValueError):

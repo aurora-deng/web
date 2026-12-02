@@ -9,5 +9,10 @@ namespace webserver::chat {
         virtual std::vector<Message>searchVisibleMessages(UserId viewer,ConversationId conversation,std::string_view query,MessageId before,std::size_t limit)const=0;
         virtual ConversationPreference preference(UserId user,ConversationId conversation)const=0;
         virtual PreferenceWrite writePreference(UserId user,ConversationId conversation,bool muted)=0;
+        virtual std::vector<Message> threadReplies(UserId user,ConversationId conversation,MessageId root,std::uint64_t before,std::size_t limit)const=0;
+        virtual std::vector<FollowedThread> followedThreads(UserId user,ConversationId conversation,MessageId before,std::size_t limit,bool unreadOnly)const=0;
+        virtual bool readThread(UserId user,ConversationId conversation,MessageId root,std::uint64_t through)=0;
+        virtual bool followsThread(UserId user,ConversationId conversation,MessageId root)const=0;
+        virtual void setThreadFollow(UserId user,ConversationId conversation,MessageId root,bool follow)=0;
     };
 }

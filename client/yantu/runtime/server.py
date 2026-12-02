@@ -35,6 +35,13 @@ LABELS = {"mistakes": "错题", "notes": "学习笔记", "resources": "电子资
 SAFE_ID = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
 MAX_JSON = 12 * 1024 * 1024
 MAX_FILE = 256 * 1024 * 1024
+QUESTION_PANEL_ACTIONS = {
+    'import-preview': 'import_preview',
+    'import-confirm': 'import_confirm',
+    'paper-defaults': 'paper_defaults',
+    'paper-preview': 'paper_preview',
+    'paper-confirm': 'paper_confirm',
+}
 
 
 def encode(value):
@@ -546,9 +553,10 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(200, {**self.services.resource_backup.status(), 'local': self.is_pc})
                 elif path == "/api/workspace/capabilities":
                     capabilities = self.services.workspace.capabilities()
+                    if self.is_pc:
+                        capabilities['features'].append('question-workflow-v1')
                     if self.is_pc and not self.services.hosted:
                         from question_skills import SKILLS
-                        capabilities['features'].append('question-workflow-v1')
                         capabilities['questionSkills'] = {
                             skill: {action: tool[0] for action, tool in actions.items()}
                             for skill, actions in SKILLS.items()
@@ -765,14 +773,19 @@ class Handler(BaseHTTPRequestHandler):
                     result = self.services.private.enable(body) if path.endswith('enable') else self.services.private.disable()
                     self.reply(200, result)
             elif path.startswith('/api/workspace/'):
-                if path.startswith('/api/workspace/question-') and (not self.is_pc or self.services.hosted):
-                    self.reply(403, {'error': '识题、题库和自动组卷请在研途电脑本机操作'})
+                if path == '/api/workspace/question-skill' and (not self.is_pc or self.services.hosted):
+                    self.reply(403, {'error': '识题技能请在研途电脑本机操作'})
+                    return
+                if path == '/api/workspace/question-panel' and not self.services.hosted:
+                    self.reply(403, {'error': '请从 NEBULA 账号工作区操作题库'})
                     return
                 body = json.loads(self.read_body(MAX_JSON))
                 workspace = self.services.workspace
                 if path == '/api/workspace/question-skill':
                     from question_skills import run_skill
                     self.reply(200, run_skill(self.services.questions, body))
+                elif path == '/api/workspace/question-panel':
+                    self.reply(200, self.question_panel_action(body))
                 elif path == '/api/workspace/assistant-generate':
                     self.reply(200, self.services.assistant_jobs.start(self.planning_owner(), body))
                 elif path == '/api/workspace/assistant-cancel':
@@ -927,6 +940,18 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"error": str(error)})
         except Exception as error:
             self.reply(500, {"error": str(error)})
+
+    def question_panel_action(self, body):
+        if not isinstance(body, dict) or set(body) != {'action', 'args'}:
+            raise ValueError('题库请求无效')
+        action, args = body['action'], body['args']
+        method = QUESTION_PANEL_ACTIONS.get(action) if isinstance(action, str) else None
+        if method is None or not isinstance(args, dict):
+            raise ValueError('题库操作无效')
+        draft = args.get('draft')
+        if {'photo', 'photoHash'} & args.keys() or (isinstance(draft, dict) and 'photoHash' in draft):
+            raise ValueError('图片识别及原图导入请在 Windows 本地研途操作')
+        return getattr(self.services.questions, method)(args)
 
     def do_PUT(self):
         if not self.same_origin() or not self.require_auth():

@@ -1,6 +1,6 @@
-import { contactsApi } from "../../contacts/ContactsApi/ContactsApi.js?v=6379cfd433c352a5";
-import { chatApi } from "../ChatApi/ChatApi.js?v=6379cfd433c352a5";
-import { matchesRecallReceipt, recalledFromReceipt } from '../MessageRecall/MessageRecall.js?v=6379cfd433c352a5';
+import { contactsApi } from "../../contacts/ContactsApi/ContactsApi.js?v=17feb698eaffa78a";
+import { chatApi } from "../ChatApi/ChatApi.js?v=17feb698eaffa78a";
+import { matchesRecallReceipt, recalledFromReceipt } from '../MessageRecall/MessageRecall.js?v=17feb698eaffa78a';
 export const dependencies={"resources":["$","unreadWatermarks","wsBackoff","sseBackoff","elements","state","history","sender","runtime"],"commands":["setStatus","toast","createClientId","rememberMessageId","advanceConversationSequence","bumpUnread","clearConversationView","api","renderConversations","loadConversations","openConversation","renderConversationMembers","renderGroupGovernance","createMessageElement","renderCurrentMessages","scrollMessages","refreshMessageReceipts","generationElement","appendMessage","applyRecall","refreshCancelButton","renderContactLists","renderFriendPreview","loadFriendsPreview","loadContacts"],"types":[]};
 /** RealtimeController: explicit use cases; shared state/other controllers arrive through context. */
 export function createRealtimeController(context) {
@@ -152,10 +152,15 @@ function acknowledge(message) {
 }
 
 function onRealtimeMessage(message) {
+  if (message.type === 'chat.call.event' || message.type === 'chat.call.error') {
+    runtime.calls?.receive(message);
+    return;
+  }
   if (message.type === 'chat.message') {
     // 先收敛待确认命令，再做双通道去重。发送成功证明可能先于 accepted 抵达。
     if (Number(message.senderId) === Number(state.me?.id)) sender.confirmMessage(message);
     const duplicate = rememberMessageId(message.id);
+    if (message.threadRootId && !duplicate) runtime.threads?.refreshBadge?.();
     advanceConversationSequence(message.conversationId, message.sequence);
     const summary = state.conversations.find(item => Number(item.id) === Number(message.conversationId));
     if (summary && Number(message.sequence) >= Number(summary.nextSequence) - 1) {
@@ -178,6 +183,7 @@ function onRealtimeMessage(message) {
     return;
   }
   if (message.type === 'chat.message-recalled') {
+    runtime.threads?.refreshBadge?.();
     const summary = state.conversations.find(item => Number(item.id) === Number(message.conversationId));
     if (summary && Number(message.sequence) === Number(summary.nextSequence) - 1) {
       summary.lastMessagePreview = '这条消息已被撤回';renderConversations();
@@ -317,12 +323,14 @@ function connectSocket() {
   socket.addEventListener('open', () => {
     if (state.socket !== socket || !state.me || state.leaving) return;
     setRealtimeState('ws', 'online');
+    runtime.calls?.refresh();
     wsBackoff.reset();
     recoverRealtime();
   });
   socket.addEventListener('close', () => {
     if (state.socket !== socket) return;
     sender.disconnected();
+    runtime.calls?.disconnect();
     setRealtimeState('ws', state.me && !state.leaving ? 'error' : 'offline');
     if (state.me && !state.leaving) state.reconnectTimer = setTimeout(connectSocket, wsBackoff.next());
   });
@@ -345,6 +353,7 @@ function connectEvents() {
   state.events = events;
   for (const name of ['announcement.created','announcement.audio.ready']) events.addEventListener(name,()=>window.dispatchEvent(new Event('nebula:announcement')));
   events.addEventListener('open', () => {
+    runtime.threads?.refreshBadge?.();
     if (state.events !== events || !state.me || state.leaving) return;
     setRealtimeState('sse', 'online');
     sseBackoff.reset();
@@ -357,7 +366,7 @@ function connectEvents() {
     if (state.me && !state.leaving) runtime.sseTimer = setTimeout(connectEvents, sseBackoff.next());
   });
   // 回放窗口过期时，数据库历史是最终恢复来源。
-  events.addEventListener('replay-reset', () => scheduleCatchup());
+  events.addEventListener('replay-reset', () => { scheduleCatchup(); runtime.threads?.refreshBadge?.(); });
   events.addEventListener('message.notification', event => {
     try { onRealtimeMessage(JSON.parse(event.data)); } catch { /* EventSource will keep running. */ }
   });

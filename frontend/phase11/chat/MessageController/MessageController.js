@@ -1,5 +1,6 @@
-import { chatApi } from "../ChatApi/ChatApi.js?v=6379cfd433c352a5";
-import { CHAT_RECALL_WINDOW_MS } from '../ChatHistory.js?v=6379cfd433c352a5';
+import { chatApi } from "../ChatApi/ChatApi.js?v=17feb698eaffa78a";
+import { CHAT_RECALL_WINDOW_MS } from '../ChatHistory.js?v=17feb698eaffa78a';
+import { collapseThreadReplies, messageThreadRoot } from '../ChatThreads/ChatThreads.js?v=17feb698eaffa78a';
 export const dependencies={"resources":["$","elements","state","messageView","history","sender","runtime"],"commands":["settleHistoryPending","recoverRealtime","setStatus","initials","createClientId","conversationTitle","api","formatBytes","paintAvatar","openConversation","openCitationDetails","openTrainingConsent","sendSocket","selectAiTarget","applyAiModels","loadAiModels"],"types":["groupMessages","canRecallMessage","formatChatTime","formatDateDivider"]};
 /** MessageController: explicit use cases; shared state/other controllers arrive through context. */
 export function createMessageController(context) {
@@ -163,6 +164,14 @@ function createMessageElement(message, options = {}) {
   status.className = `message-delivery ${message.deliveryState || ''}`.trim();
   status.textContent = deliveryLabel(message);
   footer.append(status);
+  const threadRoot = messageThreadRoot(message);
+  if (!options.threadPanel && threadRoot && runtime.threads?.available()) {
+    const thread = document.createElement('button');
+    thread.type = 'button'; thread.className = 'message-citations';
+    thread.textContent = message.threadRootId ? '查看所属线程' : '打开线程';
+    thread.addEventListener('click', () => runtime.threads.open(threadRoot));
+    footer.append(thread);
+  }
   if (message.clientMessageId && ['unknown', 'waiting', 'failed'].includes(message.deliveryState) &&
       sender.entries.has(message.clientMessageId)) {
     const retry = document.createElement('button');
@@ -276,9 +285,11 @@ function renderCurrentMessages(mode = 'preserve') {
       .catch(error => setStatus(elements.chatStatus, error.message, 'error')));
     pager.append(newer);
   }
-  const rows = withDateDividers([...history.messages, ...pending, ...files]);
-  rows.forEach(message => rememberMessageId(message.id));
-  messageView.setMessages(rows, JSON.stringify([state.me?.id, state.members]),
+  const allRows = [...history.messages, ...pending, ...files];
+  allRows.forEach(message => rememberMessageId(message.id));
+  const threadsEnabled = runtime.threads?.available();
+  const rows = withDateDividers(threadsEnabled ? collapseThreadReplies(allRows) : allRows);
+  messageView.setMessages(rows, JSON.stringify([state.me?.id, state.members, threadsEnabled]),
     { before: [pager], after: streams });
   const version = state.viewVersion;
   requestAnimationFrame(() => {
@@ -357,6 +368,13 @@ async function jumpToMessage(message) {
     if (!target) throw new Error('会话已不可访问，请刷新列表');
     await openConversation(target);
   }
+  if (message.threadRootId && runtime.threads?.available() && state.me?.id === userId &&
+      Number(state.conversation?.id) === Number(message.conversationId)) {
+    elements.searchDialog.close();
+    const sequence = String(message.sequence || '');
+    await runtime.threads.open(messageThreadRoot(message), /^\d+$/.test(sequence) ? String(BigInt(sequence) + 1n) : '0');
+    return;
+  }
   const version=state.viewVersion, conversation=state.conversation;
   const context=await api(chatApi.getConversationsIdMessagesMessageIdContext({"id":(conversation.id),"messageId":(message.id)}, "radius=30"));
   if(version!==state.viewVersion||state.me?.id!==userId) return;
@@ -384,6 +402,7 @@ function refreshMessageReceipts() {
 function appendMessage(message) {
   if (!message) return;
   if (message.id) {
+    runtime.threads?.ingest(message);
     if (Number(message.senderId) === Number(state.me?.id)) state.transientMessages.delete(message.clientMessageId);
     if (Number(message.conversationId) === history.conversationId) history.ingest(message);
     rememberMessageId(message.id);
@@ -393,6 +412,7 @@ function appendMessage(message) {
 
 function applyRecall(message) {
   history.ingest(message);
+  runtime.threads?.ingest(message);
   state.pendingRecalls.forEach((entry, commandId) => {
     if (entry.id === String(message.id)) {
       clearTimeout(entry.timer);

@@ -187,6 +187,7 @@ bool MemoryConversationRepository::updateMemberMute(storage_detail::MemoryState 
 bool MemoryConversationRepository::removeMember(storage_detail::MemoryState &memory, ConversationId conversation, UserId user)
 {
     memory.conversationPreferences.erase({conversation,user});
+    memory.threadFollows.erase({conversation,user});
     return memory.members.erase({conversation, user}) == 1;
 }
 

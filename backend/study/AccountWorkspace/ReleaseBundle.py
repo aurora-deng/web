@@ -9,7 +9,7 @@ import re
 import subprocess
 import tarfile
 
-from backend.study.AccountWorkspace.FrontendSnapshot import MIME
+from backend.study.AccountWorkspace.FrontendSnapshot import MIME, PDFJS_MIME
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -30,14 +30,21 @@ FRONT_ADDITIONS = {
     'accounts/AccountEntryView/AccountEntryView.js', 'shared/AccountSession/AccountSession.js',
     'admin/AdminAccess/AdminAccess.js', 'admin/CommunityTrainingPanel/CommunityTrainingPanel.js',
     'files/AttachmentUpload/AttachmentUpload.js', 'profile/ProfileSettings/ProfileSettings.js',
+    'chat/ChatThreads/ChatThreads.js',
     'shared/DiscussionThreads/DiscussionThreads.css', 'shared/DiscussionThreads/DiscussionThreads.js',
     'shared/WebAssistantPanel/WebAssistantHistory.js', 'shared/XiaoYan/XiaoYan.js', 'shared/XiaoYan/XiaoYan.png',
+    'shared/BrowserAiDelegation/BrowserAiDelegation.js',
+    'shared/BrowserAiDelegation/BrowserScriptChannel.js',
     'shared/PersonalAgent/AssistantInference.js', 'shared/PersonalAgent/PersonalAgent.js',
     'shared/PersonalAgent/AgentTurnDag.js', 'shared/PersonalAgent/ContextWindow.js',
     'shared/AgentRuntime/DagExecutor.js', 'shared/AgentRuntime/AgentCoordination.js',
     'shared/PersonalAgent/PreferenceProfile.js', 'shared/PersonalAgent/PreferenceSettings.js',
     'shared/PersonalAgent/PreferenceStore.js',
     'study/StudyWorkspace/StudyWorkspace.css', 'study/StudyWorkspace/StudyWorkspace.js', 'study/index.html',
+    'jobs/index.html', 'jobs/JobsWorkspace.js', 'jobs/JobsWorkspace.css',
+    'jobs/JobPlatforms.js', 'jobs/JobResponseSummary.js', 'jobs/JobLearningPlan.js', 'jobs/ResumeDraft.js',
+    'jobs/OverleafPackage.js', 'jobs/ResumePdf.js', 'jobs/boss-helper.user.js',
+    'tools/index.html', 'tools/ToolsWorkspace.js', 'tools/ToolsWorkspace.css', 'tools/LocalReader.js', 'tools/BookDraft.js',
     'tree/CategoryRanking/CategoryRanking.js', 'tree/StoryPreview/StoryPreview.css', 'tree/StoryPreview/StoryPreview.js',
     'tree/TrainingConsent/TrainingConsent.js',
 }
@@ -83,6 +90,16 @@ def payload():
     frontend = {name.removeprefix(FRONT) for name in tracked if name.startswith(FRONT)
                 and PurePosixPath(name).suffix in MIME and PurePosixPath(name).suffix != '.json'}
     frontend |= FRONT_ADDITIONS | FRONT_METADATA
+    pdfjs = 'vendor/pdfjs-6.5.438/'
+    provenance = json.loads(read_code(FRONT + pdfjs + 'SOURCE.json'))
+    for name, checksum in provenance['files'].items():
+        path = PurePosixPath(name)
+        if not safe_name(name) or (path.suffix not in MIME and path.suffix not in PDFJS_MIME and not path.name.startswith('LICENSE')):
+            raise ValueError(f'不支持的 PDF.js 静态资源 {name}')
+        if digest(read_code(FRONT + pdfjs + name)) != checksum:
+            raise ValueError(f'PDF.js 资源摘要不匹配 {name}')
+        frontend.add(pdfjs + name)
+    frontend.add(pdfjs + 'SOURCE.json')
     names = TOOLS | {RUNTIME + name for name in runtime} | {FRONT + name for name in frontend}
     files = {name: read_code(name) for name in sorted(names)}
     catalog = json.loads(files[RUNTIME + 'target/data/school-catalog.json'])

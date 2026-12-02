@@ -41,7 +41,7 @@
             <select data-field="group" aria-label="分组"><option value="">不分组</option><option value="kind">按资料类型分组</option><option value="subject">按科目分组</option><option value="year">按资料年份分组</option><option value="month">按记录月份分组</option><option value="format">按文件格式分组</option></select>
             <div class="library-layouts" role="group" aria-label="显示方式"><button class="btn btn-icon btn-ghost" data-action="layout" data-layout="gallery" title="卡片视图" aria-label="卡片视图"><i class="fas fa-table-cells-large"></i></button><button class="btn btn-icon btn-ghost" data-action="layout" data-layout="table" title="列表视图" aria-label="列表视图"><i class="fas fa-list"></i></button></div></div>
             <div class="library-facets"><select data-field="role" aria-label="资料类型"></select><select data-field="type" aria-label="文件格式"></select><select data-field="year" aria-label="资料年份"></select><select data-field="month" aria-label="记录月份"></select><select data-field="tag" aria-label="标签"></select>
-            ${col==='mistakes'?'<select data-field="status" aria-label="掌握情况"><option value="">所有错题</option><option value="due">待复习</option><option value="new">未标记</option><option value="review">仍需练习</option><option value="mastered">已掌握</option></select><button class="btn btn-ghost btn-sm" data-action="review"><i class="fas fa-layer-group"></i> 复习这一组</button>':''}
+            ${col==='mistakes'?'<select data-field="status" aria-label="掌握情况"><option value="">所有错题</option><option value="due">待复习</option><option value="new">未标记</option><option value="review">仍需练习</option><option value="mastered">已掌握</option></select><button class="btn btn-ghost btn-sm" data-action="review-due">复习到期错题</button><button class="btn btn-ghost btn-sm" data-action="review"><i class="fas fa-layer-group"></i> 复习这一组</button>':''}
             ${col==='papers'?'<select data-field="status" aria-label="试卷状态"><option value="">所有状态</option><option value="todo">未开始</option><option value="doing">进行中</option><option value="done">已完成</option></select>':''}
             <label class="library-favorite-filter"><input type="checkbox" data-field="favorite" /><i class="fas fa-star" aria-hidden="true"></i> 收藏</label><button class="btn btn-icon btn-ghost" data-action="reset" title="清除筛选" aria-label="清除筛选"><i class="fas fa-filter-circle-xmark"></i></button></div>
             <div class="library-summary" role="status"></div>
@@ -79,6 +79,7 @@
             else if(action==='favorite'){for(const record of state[col])if(ui.selected.has(record.id))record.favorite=true;persist(col);return;}
             else if(action==='delete'){removeSelected(col);return;}
             else if(action==='review'){review(col);return;}
+            else if(action==='review-due'){review(col,true);return;}
             remember();refreshRecords(col);
         });
         return root;
@@ -168,7 +169,7 @@
         root.querySelectorAll('[data-layout]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.layout===ui.layout)));
         const selected=ui.results.slice((ui.page-1)*ui.pageSize,ui.page*ui.pageSize);container.className=ui.layout==='table'?'library-list':'library-gallery';
         container.innerHTML=selected.length?(ui.layout==='table'?table(selected,col):groupedPage(selected,col,rows=>rows.map(record=>renderRecordCard(record,extractSubject(record.path||record.subject))).join(''))):`<div class="empty-state"><i class="fas fa-folder-open" aria-hidden="true"></i><p>${records.length?'没有符合筛选条件的记录':'还没有'+configs[col][2]}</p><button class="btn btn-ghost btn-sm" onclick="${col==='papers'?'openPaperDialog()':`openRecordDialog('${col}')`}"><i class="fas fa-plus"></i> 添加${configs[col][2]}</button></div>`;
-        const day=today();root.querySelector('.library-summary').textContent=`${ui.folder||'全部分类'} · ${ui.results.length} / ${records.length} 条${col==='mistakes'?` · ${records.filter(record=>due(record,day)).length} 条待复习`:''}`;
+        const day=today();root.querySelector('.library-summary').textContent=`${ui.folder||'全部分类'} · ${ui.results.length} / ${records.length} 条${col==='mistakes'?` · 当前范围 ${ui.results.filter(record=>due(record,day)).length} 条到期`:''}`;
         const pager=root.querySelector('.library-pager'),first=selected.length?(ui.page-1)*ui.pageSize+1:0,last=(ui.page-1)*ui.pageSize+selected.length;
         for(const range of root.querySelectorAll('.library-page-range'))range.textContent=`本页显示 ${first}-${selected.length?last:0} 条，共 ${ui.results.length} 条`;
         for(const jump of root.querySelectorAll('[data-page-jump]')){if(jump._pages!==pages){jump.innerHTML=Array.from({length:pages},(_,index)=>`<option value="${index+1}">第 ${index+1} / ${pages} 页</option>`).join('');jump._pages=pages;}jump.value=String(ui.page);jump.disabled=pages===1;}
@@ -240,7 +241,17 @@
         const {record,col}=findRecordWithCol(id);if(!record||!configs[col])return;
         const ids=view(col).results.map(record=>record.id);detail={col,ids:ids.includes(id)?ids:[id],index:Math.max(0,ids.indexOf(id)),review:reviewMode,marked:new Set(),showSolution:!reviewMode};renderDetail();el('studyDetail').showModal();
     }
-    function review(col){const records=view(col).results;if(!records.length)return;detail={col,ids:records.map(record=>record.id),index:0,review:true,marked:new Set(),showSolution:false};renderDetail();el('studyDetail').showModal();}
+    function review(col,dueOnly=false){
+        let records=view(col).results;
+        if(dueOnly){
+            const day=today();
+            records=records.filter(record=>due(record,day)).sort((a,b)=>
+                (a.nextReview||'9999-12-31').localeCompare(b.nextReview||'9999-12-31'));
+        }
+        if(!records.length){PrepLocal.toast(dueOnly?'当前筛选范围没有到期错题':'当前筛选范围没有错题');return;}
+        detail={col,ids:records.map(record=>record.id),index:0,review:true,dueOnly,marked:new Set(),showSolution:false};
+        renderDetail();const dialog=el('studyDetail');if(!dialog.open)dialog.showModal();
+    }
     function refreshDetail(col){
         if(!detail||!el('studyDetail')?.open||(col&&col!==detail.col))return;
         const record=findRecord(detail.ids[detail.index]),snapshot=JSON.stringify(record);
@@ -255,7 +266,11 @@
         const metadata=tags(record).map(tag=>`<span class="record-tag">${esc(tag)}</span>`).join('');
         el('studyDetailBody').innerHTML=`<div class="detail-meta">${esc(pathKey(record))} · ${esc(record.date)} ${metadata}</div><section class="detail-text"><h4>${detail.col==='mistakes'?'题目与记录':'内容'}</h4><p>${esc(record.content||record.remark||'暂无文字内容')}</p></section>${files(record).length?`<section class="detail-attachments"><h4>附件 (${files(record).length})</h4>${files(record).map((file,index)=>`<button class="attachment-button" onclick="openViewer('${record.id}',${index})"><i class="fas ${file.type?.startsWith('image/')?'fa-image':'fa-file-lines'}"></i><span>${esc(file.name)}</span><i class="fas fa-expand"></i></button>`).join('')}</section>`:''}${detail.col==='mistakes'?`<section class="detail-text"><h4>错误原因</h4><p>${esc(record.cause||'未填写')}</p></section><section class="detail-text"><h4>解析与解题思路</h4>${detail.showSolution?`<p>${esc(record.solution||'未填写解析')}</p>`:'<button class="btn btn-ghost" onclick="StudyLibrary.reveal()"><i class="fas fa-eye"></i> 查看解析</button>'}</section>`:''}`;
         el('studyReviewControls').hidden=!detail.review;el('studyDetailEdit').onclick=()=>{el('studyDetail').close();editRecord(record.id);};el('studyDetailDownload').hidden=!files(record).length;el('studyDetailDownload').onclick=()=>downloadRecord(record.id);
-        if(detail.currentId!==record.id){el('studyNextReview').value=record.nextReview||nextDate(1);el('studyReviewInterval').value=record.nextReview?'custom':'1';detail.currentId=record.id;touch(record.id);}
+        if(detail.currentId!==record.id){
+            const day=today(), future=record.nextReview&&record.nextReview>day;
+            el('studyNextReview').min=day;el('studyNextReview').value=future?record.nextReview:nextDate(1);
+            el('studyReviewInterval').value=future?'custom':'1';detail.currentId=record.id;touch(record.id);
+        }
         detail.snapshot=JSON.stringify(record);
         window.dispatchEvent(new CustomEvent('study-detail',{detail:{id:record.id,col:detail.col,review:detail.review}}));
     }
@@ -263,8 +278,14 @@
     function moveDetail(step){if(!detail)return;detail.completed=false;detail.index=Math.min(detail.ids.length-1,Math.max(0,detail.index+step));detail.showSolution=!detail.review;renderDetail();}
     async function rate(value){
         const record=findRecord(detail?.ids[detail.index]);if(!record)return;
-        record.mastery=value;record.reviewedAt=PrepLocal.nowDate().toISOString();record.nextReview=value==='mastered'?'':el('studyNextReview').value;detail.marked.add(record.id);await persist(detail.col);
-        if(detail.index<detail.ids.length-1)moveDetail(1);else{detail.completed=true;el('studyDetailBody').innerHTML=`<div class="empty-state"><i class="fas fa-circle-check"></i><p>已到本组末尾</p><p>${detail.marked.size} / ${detail.ids.length} 条已标记</p><button class="btn btn-ghost" onclick="StudyLibrary.restartReview()">继续复习</button></div>`;el('studyReviewControls').hidden=true;}
+        const dateField=el('studyNextReview');
+        if(value!=='mastered'&&(!dateField.value||dateField.value<today())){PrepLocal.toast('请选择今天或之后的复习日期');return;}
+        record.mastery=value;record.reviewedAt=PrepLocal.nowDate().toISOString();record.nextReview=value==='mastered'?'':dateField.value;detail.marked.add(record.id);await persist(detail.col);
+        if(detail.index<detail.ids.length-1)moveDetail(1);else{detail.completed=true;el('studyDetailBody').innerHTML=`<div class="empty-state"><i class="fas fa-circle-check"></i><p>已到本组末尾</p><p>${detail.marked.size} / ${detail.ids.length} 条已标记</p><button class="btn btn-ghost" onclick="StudyLibrary.restartReview()">${detail.dueOnly?'检查剩余到期错题':'继续复习'}</button></div>`;el('studyReviewControls').hidden=true;}
+    }
+    function restartReview(){
+        if(detail.dueOnly){review(detail.col,true);return;}
+        detail.completed=false;detail.index=0;detail.marked.clear();detail.showSolution=false;renderDetail();
     }
     function setup(){
         window.addEventListener('pagehide',saveUsage);
@@ -289,5 +310,5 @@
     const previousView=renderView;
     renderView=which=>{previousView(which);if(which==='resources')selectResourceTab(resourceTab);refreshDetail();};
     for(const event of ['workspace-change','yantu-sync'])addEventListener(event,()=>refreshDetail());
-    window.StudyLibrary={open,favorite,saved,touch,classify,tab:selectResourceTab,move:moveDetail,rate,paperAttachments,reveal:()=>{detail.showSolution=true;renderDetail();},restartReview:()=>{detail.completed=false;detail.index=0;detail.marked.clear();detail.showSolution=false;el('studyReviewControls').hidden=false;renderDetail();},fullscreen:()=>el('studyDetail').classList.toggle('is-fullscreen'),refresh:col=>{refreshRecords(col);refreshDetail(col);},files};
+    window.StudyLibrary={open,favorite,saved,touch,classify,tab:selectResourceTab,move:moveDetail,rate,paperAttachments,reveal:()=>{detail.showSolution=true;renderDetail();},restartReview,fullscreen:()=>el('studyDetail').classList.toggle('is-fullscreen'),refresh:col=>{refreshRecords(col);refreshDetail(col);},files};
 })();

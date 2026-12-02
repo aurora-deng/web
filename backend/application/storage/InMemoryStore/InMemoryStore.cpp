@@ -81,6 +81,34 @@ webserver::chat::PreferenceWrite InMemoryStore::writePreference(UserId user,Conv
     return MemoryWorkspaceRepository::writePreference(state_, std::move(user), std::move(conversation), std::move(muted));
 }
 
+std::vector<Message> InMemoryStore::threadReplies(UserId user, ConversationId conversation, MessageId root,
+                                                  std::uint64_t before, std::size_t limit)const
+{
+    std::lock_guard lock(mutex_);
+    return MemoryWorkspaceRepository::threadReplies(state_,user,conversation,root,before,limit);
+}
+std::vector<chat::FollowedThread> InMemoryStore::followedThreads(UserId user, ConversationId conversation, MessageId before,
+                                                               std::size_t limit,bool unreadOnly)const
+{
+    std::lock_guard lock(mutex_);
+    return MemoryWorkspaceRepository::followedThreads(state_,user,conversation,before,limit,unreadOnly);
+}
+bool InMemoryStore::followsThread(UserId user, ConversationId conversation, MessageId root)const
+{
+    std::lock_guard lock(mutex_);
+    return MemoryWorkspaceRepository::followsThread(state_,user,conversation,root);
+}
+bool InMemoryStore::readThread(UserId user, ConversationId conversation, MessageId root, std::uint64_t through)
+{
+    std::lock_guard lock(mutex_);
+    return MemoryWorkspaceRepository::readThread(state_,user,conversation,root,through);
+}
+void InMemoryStore::setThreadFollow(UserId user, ConversationId conversation, MessageId root, bool follow)
+{
+    std::lock_guard lock(mutex_);
+    MemoryWorkspaceRepository::setThreadFollow(state_,user,conversation,root,follow);
+}
+
 std::unique_ptr<ITransaction> InMemoryStore::beginTransaction()
 {
     return std::make_unique<Transaction>(*this);

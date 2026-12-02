@@ -1,4 +1,4 @@
-import { adminApi } from '../AdminApi/AdminApi.js?v=6379cfd433c352a5';
+import { adminApi } from '../AdminApi/AdminApi.js?v=17feb698eaffa78a';
 
 function element(tag, text) {
   const node = document.createElement(tag);

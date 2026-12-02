@@ -29,3 +29,16 @@
 .personal-agent-settings ul{display:grid;gap:8px;padding-inline-start:20px;}
 .personal-agent-settings li button{font-size:var(--fs-meta);padding:3px 9px;}
 @media(max-width:520px){.assistant-heading strong{font-size:var(--fs-lead);}.assistant-empty{min-height:120px;padding:20px 12px;}.assistant-threadbar button{padding-inline:8px;}}
+.browser-ai-dialog{width:min(720px,calc(100vw - 28px));max-height:calc(100vh - 28px);padding:0;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--text);overflow:auto;}
+.browser-ai-dialog::backdrop{background:color-mix(in srgb,var(--overlay) 65%,transparent);}
+.browser-ai-dialog .dialog-card{width:auto;display:grid;gap:12px;padding:20px;}
+.browser-ai-dialog header{display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.browser-ai-dialog label:not([hidden]):not(.assistant-consent){display:grid;gap:6px;}
+.browser-ai-dialog [data-manual]:not([hidden]),.browser-ai-dialog [data-result]:not([hidden]){display:grid;gap:10px;justify-items:start;}
+.browser-ai-dialog [data-manual] label{width:100%;}
+.browser-ai-dialog textarea,.browser-ai-dialog select,.browser-ai-dialog input[type=password]{width:100%;background:var(--surface-2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;}
+.browser-ai-dialog .browser-ai-actions{display:flex;flex-wrap:wrap;gap:8px;}
+.browser-ai-dialog :is(p,pre){overflow-wrap:anywhere;}
+.browser-ai-dialog pre{margin:0;white-space:pre-wrap;max-width:100%;max-height:48vh;overflow:auto;}
+.assistant-threadbar:has([data-browser-ai]){flex-wrap:wrap;}
+.assistant-threadbar:has([data-browser-ai]) select{min-width:9ch;}

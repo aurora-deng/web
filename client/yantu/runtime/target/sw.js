@@ -1,5 +1,5 @@
 const RECEIPTS = 'yantu-push-receipts-v1';
-const SHELL = 'yantu-shell-nebula-v3';
+const SHELL = 'yantu-shell-nebula-v5';
 // The standalone worker caches the standalone shell. Account pages have their own scoped storage.
 const ASSETS = ['/mobile', '/manifest.webmanifest', '/sw.js', '/device-store.js', '/device-assistant.js', '/local-runtime.js', '/nebula-downloads.js', '/phone-runtime.js', '/mood-runtime.js', '/assistant-runtime.js', '/studio-runtime.js', '/study-library.js', '/gradebook-runtime.js', '/reliability.js', '/workspace.css', '/companion.css', '/studio.css', '/study-library.css', '/reliability.css', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/study-pet.png', '/icons/mood-stationery.png', '/vendor/chart.umd.min.js', '/vendor/lz-string.min.js', '/vendor/email.min.js', '/vendor/css/all.min.css', '/vendor/webfonts/fa-solid-900.woff2', '/vendor/webfonts/fa-regular-400.woff2', '/vendor/webfonts/fa-brands-400.woff2'];
 ASSETS.push('/workspace-context.js', '/study-flow.js', '/study-report.js', '/annotation-text.js', '/annotation-selection.js', '/media-preview.js', '/media-workspace.js', '/media-workspace.css');

@@ -36,6 +36,7 @@ struct Message
     std::optional<UserId> recalledBy;
     std::optional<TimePoint> recalledAt;
     std::vector<MessageAttachment> attachments;
+    std::optional<MessageId> threadRootId;
 };
 
 struct AppendMessageResult

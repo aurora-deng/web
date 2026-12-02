@@ -60,6 +60,9 @@ public:
                                  std::string clientMessageId,
                                  std::string body, TimePoint now,
                                  MessageModelTrace trace = {}) override;
+    AppendMessageResult sendThreadReply(UserId sender, ConversationId conversation,
+                                        MessageId root, std::string clientMessageId,
+                                        std::string body, TimePoint now);
     AppendMessageResult sendFile(UserId sender, ConversationId conversation,
                                  std::string clientMessageId,
                                  std::string caption, FileId file,
@@ -82,6 +85,7 @@ public:
     std::optional<Message> ownMessage(UserId user, ConversationId conversation,
                                       std::string_view clientMessageId) const override;
     Message visibleMessage(UserId user,ConversationId conversation,MessageId message)const;
+    UserId directCallPeer(UserId actor, ConversationId conversation) const;
     std::vector<Message> search(UserId user, ConversationId conversation,
                                 std::string_view query,
                                 std::size_t limit) const override;
@@ -98,7 +102,8 @@ private:
                                     std::string body,
                                     std::optional<FileId> file,
                                     TimePoint now,
-                                    MessageModelTrace trace);
+                                    MessageModelTrace trace,
+                                    std::optional<MessageId> threadRootId = std::nullopt);
 
     IDatabase &database_;
     IUserRepository &users_;

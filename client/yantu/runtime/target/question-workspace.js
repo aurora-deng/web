@@ -1,8 +1,12 @@
 (() => {
     const W = Workspace, {el, esc, button} = W;
     const capture = 'study.question_capture', paper = 'study.history_paper';
-    const invoke = (skill, action, args, long = false) =>
-        PrepLocal.jsonRequest('/api/workspace/question-skill', {skill, action, args}, {long});
+    const hasLocalSkills = () => Boolean(W.capabilities()?.questionSkills);
+    const invoke = (skill, action, args, long = false) => hasLocalSkills()
+        ? PrepLocal.jsonRequest('/api/workspace/question-skill', {skill, action, args}, {long})
+        : PrepLocal.jsonRequest('/api/workspace/question-panel', {
+            action: (skill === capture ? 'import-' : 'paper-') + action, args,
+        });
     const subjectOptions = selected => '<option value="">选择现有科目</option>' +
         (state.subjects || []).map(row => '<option value="' + esc(row.id) + '"' +
             (row.id === selected ? ' selected' : '') + '>' + esc(row.name) + '</option>').join('');
@@ -10,6 +14,23 @@
     const selectedValues = select => [...select.selectedOptions].map(item => item.value).filter(Boolean);
     const fresh = () => crypto.randomUUID();
     const field = (root, name) => root.querySelector('[name="' + name + '"]');
+    const textDraftFields = {title:300, content:40000, questionType:100, solution:20000};
+
+    function portableQuestion(row) {
+        if (!row || typeof row !== 'object' || Array.isArray(row)) throw new Error('题干文件格式无效');
+        const values = {};
+        for (const [name, limit] of Object.entries(textDraftFields)) {
+            const value = row[name] ?? '';
+            if (typeof value !== 'string' || value.length > limit) throw new Error('题干文件包含无效字段');
+            values[name] = value;
+        }
+        if (!values.content.trim()) throw new Error('每道题都需要填写题干');
+        const options = row.options ?? [];
+        if (!Array.isArray(options) || options.length > 20 || options.some(value => typeof value !== 'string' || value.length > 2000)) {
+            throw new Error('题干文件中的选项格式无效');
+        }
+        return {...values, options};
+    }
 
     async function sync() {
         await PrepLocal.flush();
@@ -24,21 +45,25 @@
     }
 
     function mount(section) {
+        const localPhoto = hasLocalSkills();
         const actions = section.querySelector('.workspace-actions');
         const bankPanel = document.createElement('section');
         bankPanel.className = 'workspace-list';
         bankPanel.innerHTML = '<h3>组卷题库</h3><label>搜索题库<input id="questionBankFilter" type="search" placeholder="题干或标题"></label><div id="questionBankRows"></div>';
         section.querySelector('.workspace-content').prepend(bankPanel);
         const importDialog = W.dialog('questionImportDialog', '导入题目与归档',
-            '<div class="question-input-tools"><section><label>选择本机照片<input id="questionPhoto" type="file" accept="image/png,image/jpeg,image/webp"></label>' +
-            '<button type="button" class="btn btn-ghost" id="questionReadPhoto">本地识字</button>' +
+            '<div class="question-input-tools"><section><label>' + (localPhoto ? '选择本机照片' : '选择原图对照（仅浏览器预览）') +
+            '<input id="questionPhoto" type="file" accept="image/png,image/jpeg,image/webp"></label>' +
+            '<button type="button" class="btn btn-ghost" id="questionReadPhoto"' + (localPhoto ? '' : ' hidden disabled') + '>本地识字</button>' +
             '</section><section><label>粘贴题干<textarea id="questionPaste" rows="4" maxlength="120000"></textarea></label>' +
-            '<button type="button" class="btn btn-ghost" id="questionUsePaste">加入文字题干</button></section></div>' +
+            '<button type="button" class="btn btn-ghost" id="questionUsePaste">加入文字题干</button>' +
+            '<label>导入已校对题干文件<input id="questionDraftFile" type="file" accept=".json,application/json"></label></section></div>' +
             '<details><summary>从错题本或历史题组选择</summary><div id="questionHistorySources"></div>' +
             '<button type="button" class="btn btn-ghost" id="questionUseSources">添加勾选题目</button></details>' +
             '<div class="question-review"><aside id="questionPhotoAside" hidden><img id="questionPhotoPreview" alt="待校对的原图"></aside><div id="questionDraftRows"></div></div>' +
             '<p role="status" id="questionImportStatus"></p><ul id="questionImportPreview"></ul>' +
             '<div class="dialog-actions"><button class="btn btn-ghost" type="button" id="questionImportCancel">返回</button>' +
+            '<button class="btn btn-ghost" type="button" id="questionExportDraft">导出校对草稿</button>' +
             '<button class="btn btn-ghost" type="button" id="questionImportCheck">预览归档</button>' +
             '<button class="btn btn-primary" type="button" id="questionImportConfirm" disabled>确认保存</button></div>');
         const paperDialog = W.dialog('questionPaperDialog', '按历史自动组卷',
@@ -161,11 +186,13 @@
             editMode = Boolean(entry);
             rows = entry ? [{...entry, bankId:entry.id, targets:['questionBank']}] : [];
             photo = null;
-            el('questionPhoto').value = ''; el('questionPaste').value = '';
+            el('questionPhoto').value = ''; el('questionPaste').value = ''; el('questionDraftFile').value = '';
             clearOriginalPreview();
             importDialog.querySelector('.question-input-tools').hidden = editMode;
             importDialog.querySelector('details').hidden = editMode;
-            importStatus.textContent = editMode ? '修改只用于之后的组卷。' : '在电脑本机识字。遇到公式或图形，请对照原图校对。';
+            importStatus.textContent = editMode ? '修改只用于之后的组卷。'
+                : localPhoto ? '在电脑本机识字。遇到公式或图形，请对照原图校对。'
+                : '可导入 Windows 本地研途的校对草稿，并在此选择原图对照。原图只在当前浏览器显示，确认后归档校对文字。';
             invalidateImport(); renderSources(); renderRows(); importDialog.showModal();
             const original = entry?.files?.find(file => file.id.startsWith('question-photo-'));
             if (original) {
@@ -191,7 +218,8 @@
                 row.append(name, button('校对题目', 'pen', () => openImport(item)));
                 host.append(row);
             }
-            if (!matches.length) host.textContent = '暂无匹配题目，可从照片、错题或历史题组导入。';
+            if (!matches.length) host.textContent = localPhoto ? '暂无匹配题目，可从照片、文字、错题或历史题组导入。'
+                : '暂无匹配题目，可从文字、错题或历史题组导入。';
             else if (matches.length > 80) host.append(document.createTextNode('仅显示前 80 题，可缩小搜索范围。'));
         }
 
@@ -213,13 +241,18 @@
             photo = null; rows = []; invalidateImport(); renderRows();
         };
         el('questionPhoto').onchange = () => {
-            if (previewURL) URL.revokeObjectURL(previewURL);
-            const image = el('questionPhotoPreview'), file = el('questionPhoto').files[0];
+            clearOriginalPreview();
+            photo = null; invalidateImport();
+            const picker = el('questionPhoto'), image = el('questionPhotoPreview'), file = picker.files[0];
+            if (file && (file.size > 6 * 1024 * 1024 ||
+                !['image/png', 'image/jpeg', 'image/webp'].includes(file.type))) {
+                picker.value = '';
+                importStatus.textContent = '请选择不超过 6 MiB 的 PNG、JPEG 或 WebP 原图。';
+                return;
+            }
             previewURL = file ? URL.createObjectURL(file) : '';
             if (previewURL) image.src = previewURL;
-            else image.removeAttribute('src');
             el('questionPhotoAside').hidden = !file;
-            photo = null; invalidateImport();
         };
         el('questionReadPhoto').onclick = event => task(event.currentTarget, importStatus, async () => {
             const file = el('questionPhoto').files[0], id = openId;
@@ -246,6 +279,34 @@
             try { addRows([{content:input.value}]); input.value = ''; }
             catch (error) { importStatus.textContent = error.message; }
         };
+        el('questionExportDraft').onclick = () => {
+            try {
+                const questions = rowData().map(portableQuestion);
+                if (!questions.length) throw new Error('请先加入题干并完成校对');
+                const blob = new Blob([JSON.stringify({format:'yantu-question-draft-v1', questions})], {type:'application/json'});
+                if (blob.size > 6 * 1024 * 1024) throw new Error('草稿超过 6 MiB，请分批导出');
+                const url = URL.createObjectURL(blob), link = document.createElement('a');
+                link.href = url; link.download = 'yantu-question-draft.json'; link.click();
+                setTimeout(() => URL.revokeObjectURL(url), 60000);
+                importStatus.textContent = '已导出校对文字。导入后请按当前工作区重新选择科目和知识点。';
+            } catch (error) { importStatus.textContent = error.message; }
+        };
+        el('questionDraftFile').onchange = async event => {
+            const picker = event.currentTarget, file = picker.files[0], id = openId;
+            picker.value = '';
+            if (!file) return;
+            try {
+                if (file.size > 6 * 1024 * 1024) throw new Error('草稿文件不能超过 6 MiB');
+                const value = JSON.parse(await file.text());
+                if (value?.format !== 'yantu-question-draft-v1' || !Array.isArray(value.questions)
+                    || value.questions.length < 1 || value.questions.length > 50) throw new Error('无法识别此题干草稿');
+                if (id !== openId || editMode) return;
+                addRows(value.questions.map(portableQuestion));
+                importStatus.textContent = '校对草稿已加入。请选择当前工作区的科目和归档位置。';
+            } catch (error) {
+                if (id === openId) importStatus.textContent = error instanceof SyntaxError ? '题干草稿不是有效 JSON' : error.message;
+            }
+        };
         el('questionUseSources').onclick = () => {
             const picked = [...el('questionHistorySources').querySelectorAll('input:checked')];
             try {
@@ -261,7 +322,7 @@
         el('questionImportCheck').onclick = event => task(event.currentTarget, importStatus, async () => {
             invalidateImport(); await sync();
             const draft = {items:rowData(), ...(photo ? {photoHash:photo.hash} : {})};
-            if (el('questionPhoto').files[0] && !photo) throw new Error('请先点击本地识字以核对原图，或移除照片');
+            if (localPhoto && el('questionPhoto').files[0] && !photo) throw new Error('请先点击本地识字以核对原图，或移除照片');
             const id = openId, result = await invoke(capture, 'preview', draft);
             if (openId !== id || JSON.stringify(draft.items) !== JSON.stringify(rowData()) || draft.photoHash !== photo?.hash) return;
             pendingImport = {draft, digest:result.digest, requestId:fresh()};

@@ -11,6 +11,13 @@ namespace webserver::chat {
         std::string messageJson(const Message&m){
             return phase11::transport::serializeMessageJson(m);
         }
+        std::string followedJson(const FollowedThreadPage& page){
+            return "{\"items\":"+http::array(page.items,[](const FollowedThread& item){
+                auto result=messageJson(item.root);
+                result.pop_back();
+                return result+",\"threadUnread\":"+(item.unread?"true}":"false}");
+            })+",\"nextCursor\":"+http::id(page.nextCursor)+"}";
+        }
     }
     void ChatWorkspaceHttp::registerRoutes(Router&router){
         auto scope=http::executor(router,executor_);
@@ -43,6 +50,48 @@ namespace webserver::chat {
             );
         }
         );
+        router.GET("/api/conversations/:id/messages/:messageId/thread",[this](RequestContext&ctx){
+            return http::guarded(ctx,[&]{
+                const auto actor=auth_.authorizeRequest(ctx).user.id;
+                const auto value=service_.thread(actor,http::path(ctx,"id"),http::path(ctx,"messageId"),
+                    http::number(http::query(ctx,"before","0"),true),http::number(http::query(ctx,"limit","30")));
+                http::reply(ctx,"{\"root\":"+messageJson(value.root)+",\"items\":"+http::array(value.replies,messageJson)+
+                    ",\"nextCursor\":"+http::id(value.nextCursor)+",\"following\":"+(value.following?"true}":"false}"));
+            });
+        });
+        router.PATCH("/api/conversations/:id/messages/:messageId/thread",[this](RequestContext&ctx){
+            return http::guarded(ctx,[&]{
+                const auto actor=auth_.authorizeRequest(ctx,true).user.id;
+                const auto input=http::body(ctx);
+                const auto following=service_.setThreadFollow(actor,http::path(ctx,"id"),http::path(ctx,"messageId"),
+                    http::boolean(http::field(input,"following")));
+                http::reply(ctx,following?"{\"following\":true}":"{\"following\":false}");
+            });
+        });
+        router.GET("/api/conversations/:id/threads/followed",[this](RequestContext&ctx){
+            return http::guarded(ctx,[&]{
+                const auto actor=auth_.authorizeRequest(ctx).user.id;
+                const auto value=service_.followedThreads(actor,http::path(ctx,"id"),
+                    http::number(http::query(ctx,"before","0"),true),http::number(http::query(ctx,"limit","30")));
+                http::reply(ctx,followedJson(value));
+            });
+        });
+        router.GET("/api/threads/followed",[this](RequestContext&ctx){
+            return http::guarded(ctx,[&]{
+                const auto actor=auth_.authorizeRequest(ctx).user.id;
+                const auto value=service_.followedThreads(actor,0,http::number(http::query(ctx,"before","0"),true),
+                    http::number(http::query(ctx,"limit","30")),http::boolean(http::query(ctx,"unreadOnly","false")));
+                http::reply(ctx,followedJson(value));
+            });
+        });
+        router.POST("/api/conversations/:id/messages/:messageId/thread/read",[this](RequestContext&ctx){
+            return http::guarded(ctx,[&]{
+                const auto actor=auth_.authorizeRequest(ctx,true).user.id;
+                const auto through=http::number(http::field(http::body(ctx),"through"));
+                const auto read=service_.readThread(actor,http::path(ctx,"id"),http::path(ctx,"messageId"),through);
+                http::reply(ctx,read?"{\"read\":true}":"{\"read\":false}");
+            });
+        });
         router.GET("/api/client-capabilities",[this](RequestContext&ctx){
             return http::guarded(ctx,[&]{
                 auth_.authorizeRequest(ctx);using F=phase11::FileService;using P=webserver::function3::TreeContentPolicy;
@@ -53,7 +102,7 @@ namespace webserver::chat {
                     )+"}";
                 }
                 );
-                http::reply(ctx,"{\"contractVersion\":\"1\",\"userSearch\":true,\"messageSearchPage\":true,\"messageContext\":true,\"conversationPreferences\":true,\"uploads\":{\"chat\":{\"maxBytes\":"+std::to_string(F::kMaximumFileBytes)+",\"imageMaxBytes\":"+std::to_string(F::kMaximumImageBytes)+",\"chunkBytes\":"+std::to_string(F::kMaximumChunkBytes)+",\"allowed\":"+types+"},\"avatar\":{\"maxBytes\":"+std::to_string(F::kMaximumImageBytes)+"},\"treeImage\":{\"maxBytes\":"+std::to_string(P::imageBytes)+",\"maxCount\":"+std::to_string(P::images)+",\"mediaTypes\":"+http::array(P::imageTypes,[](auto value){
+                http::reply(ctx,"{\"contractVersion\":\"1\",\"userSearch\":true,\"messageSearchPage\":true,\"messageContext\":true,\"conversationPreferences\":true,\"messageThreads\":true,\"messageThreadInbox\":true,\"uploads\":{\"chat\":{\"maxBytes\":"+std::to_string(F::kMaximumFileBytes)+",\"imageMaxBytes\":"+std::to_string(F::kMaximumImageBytes)+",\"chunkBytes\":"+std::to_string(F::kMaximumChunkBytes)+",\"allowed\":"+types+"},\"avatar\":{\"maxBytes\":"+std::to_string(F::kMaximumImageBytes)+"},\"treeImage\":{\"maxBytes\":"+std::to_string(P::imageBytes)+",\"maxCount\":"+std::to_string(P::images)+",\"mediaTypes\":"+http::array(P::imageTypes,[](auto value){
                     return http::quote(value);
                 }
                 )+"},\"treeVoice\":{\"maxBytes\":"+std::to_string(P::voiceBytes)+",\"maxDurationMs\":"+std::to_string(P::voiceMilliseconds)+",\"mediaTypes\":"+http::array(P::voiceTypes,[](auto value){

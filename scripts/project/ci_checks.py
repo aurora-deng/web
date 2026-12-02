@@ -99,6 +99,11 @@ def source_checks(report, observer_http):
         ('scriptUtilitiesLayout', 'tests/project/test_script_utilities_layout.py'),
         ('dailyOnnxWorker', 'tests/project/test_daily_onnx_worker.py'),
         ('yantuQuestionWorkflow', 'tests/client/yantu_question_workflow_test.py'),
+        ('yantuAccountWorkspace', 'tests/client/yantu_account_workspace_test.py'),
+        ('crawlerPolicy', '-m', 'unittest', 'discover', '-s', 'tests/project', '-p', 'test_crawler_policy.py'),
+        ('readerAudio', '-m', 'unittest', 'discover', '-s', 'tests/project', '-p', 'test_reader_audio.py'),
+        ('reviewedSources', '-m', 'unittest', 'discover', '-s', 'tests/project', '-p', 'test_reviewed_sources.py'),
+        ('matlabWorksheet', '-m', 'unittest', 'discover', '-s', 'tests/project', '-p', 'test_matlab_worksheet.py'),
     ]:
         check(name, python, script, *args)
     if os.name != 'nt' or observer_http:

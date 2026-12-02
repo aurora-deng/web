@@ -64,13 +64,30 @@ def main():
         context=expect(member,'GET',f'/api/conversations/{cid}/messages/{records[0]["id"]}/context?radius=1')
         assert context['target']['state']=='recalled' and not context['target']['body']
         assert len(expect(member,'GET','/api/search/messages/page?q=needle')['items'])==3
+        root=str(records[1]['id']);thread_url=f'/api/conversations/{cid}/messages/{root}/thread'
+        post_url=f'/api/conversations/{cid}/messages'
+        thread_command={'clientMessageId':prefix+'-thread','text':'fixture reply','threadRootId':root}
+        reply=expect(member,'POST',post_url,thread_command,201)
+        assert reply['threadRootId']==root and expect(member,'POST',post_url,thread_command,201)['id']==reply['id']
+        expect(member,'POST',post_url,dict(thread_command,threadRootId=str(records[2]['id'])),409)
+        expect(other,'GET',thread_url,code=403)
+        expect(other,'PATCH',thread_url,{'following':'true'},403)
+        thread=expect(member,'GET',thread_url)
+        assert thread['root']['id']==int(root) and [item['id'] for item in thread['items']]==[reply['id']]
+        assert expect(member,'PATCH',thread_url,{'following':'true'})['following']
+        assert expect(member,'PATCH',thread_url,{'following':'true'})['following']
+        assert [item['id'] for item in expect(member,'GET',f'/api/conversations/{cid}/threads/followed')['items']]==[int(root)]
+        assert not expect(owner,'GET',thread_url)['following']
+        assert not expect(member,'PATCH',thread_url,{'following':'false'})['following']
         expect(member,'POST',f'/api/conversations/{cid}/leave',{})
         assert expect(member,'GET','/api/search/messages/page?q=needle')['items']==[]
         expect(member,'GET',f'/api/conversations/{cid}/messages/{records[1]["id"]}/context',code=403)
+        expect(member,'GET',thread_url,code=403)
         capabilities=expect(owner,'GET','/api/client-capabilities');assert capabilities['uploads']['chat']['maxBytes']==25*1024*1024
         assert capabilities['uploads']['treeVoice']['maxDurationMs']==60000
+        assert capabilities['messageThreads'] is True
     finally:sock.close()
-    result={'passed':True,'database':'function3_runtime_test','checks':['public user search/cursor/self exclusion','safe directory DTO','auth/CSRF/member isolation','global search stable pages','bounded context','same-value preference idempotence','per-member mute independent of delivery/unread','recalled content redaction','permission revocation on leave','server upload capabilities']}
+    result={'passed':True,'database':'function3_runtime_test','checks':['public user search/cursor/self exclusion','safe directory DTO','auth/CSRF/member isolation','global search stable pages','bounded context','same-value preference idempotence','per-member mute independent of delivery/unread','recalled content redaction','permission revocation on leave','server upload capabilities','durable thread replies and member-isolated follows']}
     a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_text(json.dumps(result,indent=2)+'\n');print('PASS workspace real HTTP/WS/PostgreSQL')
 
 if __name__=='__main__':main()

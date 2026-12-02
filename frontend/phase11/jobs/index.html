@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>求职 · NEBULA</title>
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=17feb698eaffa78a">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=17feb698eaffa78a">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/workspaces.css?v=17feb698eaffa78a">
+  <link rel="stylesheet" href="/phase11/jobs/JobsWorkspace.css?v=17feb698eaffa78a">
+  <script type="module" src="/phase11/jobs/JobsWorkspace.js?v=17feb698eaffa78a"></script>
+</head>
+<body data-workspace="jobs">
+  <main class="jobs-workspace">
+    <header class="jobs-hero">
+      <p class="eyebrow">NEBULA / CAREER WORKSPACE</p>
+      <h1>求职工作台</h1>
+      <p>独立于研途。BOSS 页面上的完整执行能力沿用你的脚本；这里整理岗位备份和 JD 学习线索。</p>
+    </header>
+    <section class="jobs-panel" aria-labelledby="platforms-title">
+      <div class="panel-heading"><div><h2 id="platforms-title">平台接入</h2><p>当前只有 BOSS 适配器可用。其他平台通过相同接口扩展，尚未声称兼容。</p></div><span class="badge">BOSS · 已接入</span></div>
+      <div class="platform-actions">
+        <a class="primary-action" href="/phase11/jobs/boss-helper.user.js?v=17feb698eaffa78a">安装 / 查看脱敏版 BOSS 脚本</a>
+        <a href="https://www.zhipin.com/" target="_blank" rel="noopener noreferrer">打开 BOSS 直聘 ↗</a>
+        <label class="file-action" for="jobs-backup">导入脚本完整备份 JSON</label>
+        <input id="jobs-backup" type="file" accept=".json,application/json">
+      </div>
+      <details class="privacy-note">
+        <summary>新电脑启用 BOSS 脚本</summary>
+        <ol>
+          <li>在实际用于求职的浏览器中，从商店安装并授权脚本猫。<a href="https://docs.scriptcat.org/docs/use/use/" target="_blank" rel="noopener noreferrer">Edge、Chrome 和 Firefox 安装入口</a></li>
+          <li>点上方「安装 / 查看脱敏版 BOSS 脚本」，核对权限后确认安装。若只打开了源码，按<a href="https://docs.scriptcat.org/docs/use/script_installation/" target="_blank" rel="noopener noreferrer">脚本猫安装说明</a>导入或从链接安装。</li>
+          <li>用同一个浏览器打开 BOSS 直聘，自行登录。看到脚本工作台后，先核对岗位及简历文件，再按平台规则操作。</li>
+        </ol>
+        <p>登录和脚本权限按浏览器配置保留。使用其他浏览器配置时，请在那个配置中重新检查。暂时跳过扩展安装时，可在此整理岗位和简历，再到 BOSS 手动投递。</p>
+      </details>
+      <p class="privacy-note">备份只在当前浏览器页面内解析：不上传、不保存到本站，也不放进公开知识库。关闭或刷新页面后需重新导入。BOSS 上的沟通、投递与附件操作仍在脚本工作台进行；导入的状态不等同于网站实时核验。</p>
+      <p class="privacy-note">安装前请检查脚本权限：为了支持自定义 AI 接口，脚本仍声明 <code>@connect *</code>；PDF/OCR 依赖从 jsDelivr 加载。AI 回复默认关闭，但开启前仍须确认接口地址、发送的数据范围及脚本管理器授权。若不信任这些权限或外部依赖，请不要安装。</p>
+      <p id="jobs-import-status" role="status">尚未导入岗位备份。</p>
+    </section>
+    <section class="jobs-panel" aria-labelledby="overview-title">
+      <div class="panel-heading"><h2 id="overview-title">岗位概览</h2><span id="jobs-platform-count">1 个已实现平台适配器</span></div>
+      <button id="jobs-share-counts" type="button" title="仅含岗位、投递和回复数量" disabled>导出匿名统计</button>
+      <div class="metrics" aria-live="polite"><div><strong id="jobs-total">0</strong><span>岗位记录</span></div><div><strong id="jobs-contacted">0</strong><span>脚本标记已沟通 / 已投递</span></div><div><strong id="jobs-submitted">0</strong><span>有附件投递证据</span></div><div><strong id="jobs-replied">0</strong><span>记录了非自动回复</span></div><div><strong id="jobs-response-review">0</strong><span>回复或投递需复核</span></div><div><strong id="jobs-review">0</strong><span>脚本标记待核实</span></div><div><strong id="jobs-queues">0</strong><span>队列项目</span></div></div>
+      <label for="jobs-filter">搜索公司、岗位或城市</label><input id="jobs-filter" type="search" placeholder="导入备份后筛选" disabled>
+      <div class="job-filters"><label for="jobs-submission-filter">投递记录<select id="jobs-submission-filter" disabled><option value="">全部</option><option value="evidenced">有附件投递证据</option><option value="contacted">仅沟通</option><option value="unverified">状态待核实</option><option value="none">无投递证据</option></select></label><label for="jobs-reply-filter">招聘方回复线索<select id="jobs-reply-filter" disabled><option value="">全部</option><option value="interview">疑似面试邀约</option><option value="resume">疑似索取简历</option><option value="conversation">有沟通意向线索</option><option value="rejected">疑似拒绝</option><option value="review">内容待复核</option><option value="manual_review">所有需人工复核</option><option value="automatic">仅自动回执</option><option value="none">未记录回复</option></select></label></div>
+      <p class="privacy-note">分类只从你导入的本地备份临时计算，按脚本岗位键关联；页面不保存或显示聊天原文、消息 ID、附件名及密钥。“意向”只是规则线索，不代表真人身份、录用结果或实际附件送达。敏感、矛盾、面试与拒绝消息均需回到平台人工核对。</p>
+      <div id="jobs-list" class="jobs-list"><p class="empty">导入 BOSS 脚本导出的完整备份后，这里显示岗位。原始简历、聊天记录和密钥不会显示。</p></div>
+    </section>
+    <section class="jobs-panel" aria-labelledby="advice-title">
+      <div class="panel-heading"><div><h2 id="advice-title">JD 与学习方向</h2><p>导入备份后，如有附件投递记录，会自动选择一条有 JD 的岗位生成本地学习清单；也可手动选择岗位。技术词表不是完整岗位审核，不代表实际能力或录用概率。</p></div><span class="badge muted">不调用模型</span></div>
+      <div class="advice-grid"><label>我的经历 / 技能摘要<textarea id="jobs-resume" rows="7" maxlength="4000" placeholder="可留空获取通用清单；填写后只作词项对照，不等于证明已掌握"></textarea></label><label>岗位 JD<textarea id="jobs-jd" rows="7" maxlength="8000" placeholder="选择上方岗位可填入已有 JD，也可手动粘贴"></textarea></label></div>
+      <button id="jobs-analyze" type="button">生成本地学习对照</button>
+      <div id="jobs-advice" class="advice-output" role="status">填写经历和 JD 后开始分析。</div>
+    </section>
+    <section class="jobs-panel" aria-labelledby="resume-title">
+      <div class="panel-heading"><div><h2 id="resume-title">JD 定向简历草稿</h2><p>填写真实经历，生成并核对 LaTeX，最后用 Overleaf 编译 PDF。</p></div><span class="badge muted">本页临时处理</span></div>
+      <div class="advice-grid">
+        <label>姓名<input id="resume-name" type="text" maxlength="60" autocomplete="name" placeholder="自行填写"></label>
+        <label>联系方式<input id="resume-contact" type="text" maxlength="160" autocomplete="off" placeholder="自行填写；建议不要粘贴到公开 AI"></label>
+        <label>求职方向<input id="resume-target" type="text" maxlength="120" placeholder="如：C++ 服务端实习"></label>
+        <label>教育背景<input id="resume-education" type="text" maxlength="220" placeholder="只填写真实信息"></label>
+        <label>个人概述<textarea id="resume-summary" rows="4" maxlength="700" placeholder="只填写可核实的事实"></textarea></label>
+        <label>岗位 JD<textarea id="resume-jd" rows="4" maxlength="8000" placeholder="用于排序；不会放入简历正文"></textarea></label>
+      </div>
+      <label for="resume-layout">排版说明（可选）</label><input id="resume-layout" type="text" maxlength="200" placeholder="例如：紧凑，把项目放前面">
+      <label for="resume-evidence">经历与项目事实：每行一条</label>
+      <textarea id="resume-evidence" rows="8" maxlength="12000" placeholder="仅写本人做过、可以解释和举证的经历；不要写身份证号、密钥或他人的隐私"></textarea>
+      <div class="platform-actions resume-actions">
+        <button id="resume-model" type="button">用私人模型生成 LaTeX</button>
+        <button id="resume-rule" type="button">用本地规则生成 LaTeX</button>
+        <button id="resume-export" type="button" disabled>下载 .tex</button>
+        <button id="resume-overleaf-export" type="button" disabled>下载 Overleaf 项目包</button>
+        <a href="https://www.overleaf.com/project" target="_blank" rel="noopener noreferrer">打开 Overleaf ↗</a>
+      </div>
+      <label for="resume-model-choice">私人模型</label><select id="resume-model-choice"><option value="">先登录并选择已配置模型</option></select>
+      <label class="resume-consent"><input id="resume-ai-consent" type="checkbox"> 我同意将 JD、经历事实和排版说明发送给选定的 NEBULA 私人模型。姓名和联系方式字段留在本页，正文里的邮箱和手机号会脱敏。发送前请核对自由文本中的其他隐私。</label>
+      <p id="resume-status" role="status">请先填写真实资料。此页不保存输入，也不会自动投递。</p>
+      <pre id="resume-preview" class="resume-preview" aria-label="LaTeX 源码" hidden></pre>
+      <section class="resume-return" aria-labelledby="resume-pdf-title">
+        <h3 id="resume-pdf-title">编译并预览 PDF</h3>
+        <p>在 Overleaf 上传审核过的 ZIP，选 <strong>XeLaTeX</strong> 编译并下载 PDF。可从浏览器的下载列表或文件夹把 PDF 拖到这里，也可直接选择文件。</p>
+        <label for="resume-pdf-input">选择已编译的 PDF</label>
+        <input id="resume-pdf-input" type="file" accept=".pdf,application/pdf">
+        <p id="resume-pdf-status" role="status"></p>
+        <div id="resume-pdf-result" hidden>
+          <div class="platform-actions resume-actions">
+            <a id="resume-pdf-download" download="nebula-resume.pdf">保存 PDF</a>
+            <a id="resume-pdf-open" target="_blank" rel="noopener noreferrer">在新标签打开</a>
+            <button type="button" id="resume-pdf-render">生成逐页 PNG</button>
+            <button type="button" id="resume-pdf-bundle" disabled>下载 PDF 和 PNG</button>
+            <button type="button" id="resume-pdf-clear">移除预览</button>
+          </div>
+          <iframe id="resume-pdf-preview" class="resume-pdf-preview" title="简历 PDF 预览"></iframe>
+          <div id="resume-pdf-pages" class="resume-pdf-pages" aria-label="逐页 PNG 预览"></div>
+        </div>
+        <details><summary>将 PDF 转成逐页 PNG</summary>
+          <p>在项目根目录运行以下命令。输出目录会保存原 PDF 和每页的 PNG。</p>
+          <pre>python -m tools.resume.artifacts .\resume.pdf --output .\resume-output</pre>
+        </details>
+      </section>
+    </section>
+    <footer>真实投递前，请在招聘平台核对岗位和附件。</footer>
+  </main>
+</body>
+</html>

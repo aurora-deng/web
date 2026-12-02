@@ -6,6 +6,8 @@
 
 采用根项目现有 C++ 标准、CMake 目标和依赖版本，本轮不新增依赖、不改变认证和事务语义。
 
-验证：`python tests/project/test_application_layout.py`；完整源码检查：`python scripts/project/ci_checks.py source`。这些检查不代表正式部署或性能验收。
+单聊通话由 `DirectCallSignals` 在既有 WebSocket 上处理。只接受双方为好友的活跃真人单聊，首个接听的标签页参与通话。WebRTC 媒体由浏览器点对点传输，邀请和媒体协商内容保存在进程短时内存中。部署验收使用可被浏览器信任的 HTTPS 和处于同一可达网络的两台设备。
+
+验证目录布局使用 `python tests/project/test_application_layout.py`，浏览器通话回归使用 `node tests/function3/frontend/chat_calls_browser.cjs`。完整源码检查使用 `python scripts/project/ci_checks.py source`。
 
 规范与限制见 [业务目录规范](../../../../docs/architecture/overview/application-domain-layout.md)。

@@ -9,6 +9,7 @@ void registerFrontendAssets(Router &router) {
     for(auto &entry:std::filesystem::recursive_directory_iterator(root)) {
         if(entry.is_symlink()||!entry.is_regular_file())continue;
         const auto extension=entry.path().extension().string();
+        const auto relative=entry.path().lexically_relative(root).generic_string();
         std::string mime;
         if(extension==".js") mime="text/javascript; charset=utf-8";
         else if(extension==".css") mime="text/css; charset=utf-8";
@@ -16,8 +17,12 @@ void registerFrontendAssets(Router &router) {
         else if(extension==".png") mime="image/png";
         else if(extension==".jpg" || extension==".jpeg") mime="image/jpeg";
         else if(entry.path().filename()=="asset-manifest.json") mime="application/json; charset=utf-8";
+        else if(relative.starts_with("vendor/pdfjs-6.5.438/")) {
+            if(extension==".wasm") mime="application/wasm";
+            else if(extension==".ttf") mime="font/ttf";
+            else if(extension==".bcmap"||extension==".icc"||extension==".pfb") mime="application/octet-stream";
+        }
         if(mime.empty())continue;
-        const auto relative=entry.path().lexically_relative(root).generic_string();
         if(relative.starts_with("agent-control/") || relative.starts_with("admin/permissions/"))continue;
         auto handler=[path=entry.path().string(),mime,extension](RequestContext &ctx){
             const bool immutable = ctx.request.querryParams.contains("v") &&

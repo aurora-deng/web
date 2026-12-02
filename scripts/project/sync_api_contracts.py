@@ -24,7 +24,7 @@ def domain(path):
     if path.startswith(('/api/auth/','/api/me')):return 'accounts'
     if path.startswith(('/api/friends','/api/friend-requests','/api/blocks','/api/users/search')):return 'contacts'
     if path.startswith('/api/files') or path.endswith('/file-messages'):return 'files'
-    if path.startswith(('/api/conversations','/api/search/messages')):return 'chat'
+    if path.startswith(('/api/conversations','/api/search/messages','/api/threads/')):return 'chat'
     if path.startswith('/api/ai/private'):return 'privateAi'
     if path.startswith('/api/ai/web'):return 'webAi'
     first=path.split('/')[2]

@@ -29,6 +29,14 @@ body[data-workspace]{padding-top:64px;}
 #nebula-navigation nav a[aria-current]{background:var(--brand-soft);color:var(--brand-text);}
 #nebula-navigation .workspace-mark{background:var(--brand);color:var(--on-brand);}
 #nebula-navigation .workspace-account[aria-busy] .account-dot { background:var(--text-3); }
+.workspace-tool-menu>div{position:absolute;right:0;top:44px;min-width:170px;padding:8px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-3)}
+#nebula-navigation .workspace-tool-menu[open]{z-index:3}
+#nebula-navigation .workspace-tool-menu a{display:block;padding:9px 12px;border-radius:8px;white-space:nowrap;color:var(--text)}
+#nebula-navigation .workspace-tool-menu a:hover{background:var(--brand-soft);color:var(--brand-text)}
 @media(max-width:760px) {
   #nebula-navigation nav a { padding-inline:clamp(5px, 2.6vw, 16px); }
+  #nebula-navigation .workspace-tool-menu>div{top:42px;right:0}
+}
+@media(max-width:360px) {
+  #nebula-navigation .workspace-brand>span:last-child{display:none}
 }

@@ -19,7 +19,18 @@ void MessageHistoryHttp::registerRoutes(Router &router) {
             const auto conversation = unsignedValue(context.param("id"), "conversationId");
             const auto fields = bodyObject(context);
             const auto result = runMutation([this, user=identity.user.id, conversation, fields]
-            { return chat_.sendText(user, conversation, required(fields, "clientMessageId"), required(fields, "text"), currentTime()); });
+            {
+                auto key=required(fields,"clientMessageId");
+                auto text=required(fields,"text");
+                if (fields.contains("threadRootId"))
+                {
+                    if(!sendThreadReply_)
+                        throw ApplicationError(ErrorCode::Unavailable,"thread replies are not enabled");
+                    const auto root=unsignedValue(required(fields,"threadRootId"),"threadRootId");
+                    return sendThreadReply_(user,conversation,root,std::move(key),std::move(text),currentTime());
+                }
+                return chat_.sendText(user,conversation,std::move(key),std::move(text),currentTime());
+            });
             reply(context, 201, messageJson(result.message));
         });
         finishBusinessHttpSpan(context, span);

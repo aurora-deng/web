@@ -9,6 +9,8 @@ MIME = {
     '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
     '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2',
 }
+PDFJS_MIME = {'.wasm': 'application/wasm', '.ttf': 'font/ttf', '.pfb': 'application/octet-stream',
+              '.bcmap': 'application/octet-stream', '.icc': 'application/octet-stream'}
 FRONTEND_PREFIX = '/phase11/'
 MAX_ASSET_BYTES = 12 * 1024 * 1024
 
@@ -18,7 +20,11 @@ class FrontendSnapshot:
         root = folder.resolve(strict=True)
         self.routes = {}
         for file in sorted(root.rglob('*')):
-            if file.suffix.lower() not in MIME or not file.is_file() or file.resolve() != file:
+            name = file.relative_to(root).as_posix()
+            mime = MIME.get(file.suffix.lower())
+            if name.startswith('vendor/pdfjs-6.5.438/'):
+                mime = mime or PDFJS_MIME.get(file.suffix.lower())
+            if not mime or not file.is_file() or file.resolve() != file:
                 continue
             if any(part.startswith('.') for part in file.relative_to(root).parts) or file.stat().st_size > MAX_ASSET_BYTES:
                 continue
@@ -28,7 +34,7 @@ class FrontendSnapshot:
                 continue
             relative = quote(file.relative_to(root).as_posix(), safe='/')
             route = FRONTEND_PREFIX + relative
-            entry = (file, MIME[file.suffix.lower()])
+            entry = (file, mime)
             self.routes[route] = entry
             if file.name == 'index.html':
                 self.routes[route.removesuffix('index.html')] = entry

@@ -13,10 +13,11 @@ async function until(check, description, ms = 12000) {
   throw new Error('Timed out waiting for ' + description);
 }
 
-async function launch(profile, url) {
+async function launch(profile, url, {extensionDir} = {}) {
   const executable = process.env.CHAT_TEST_BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+  const extensions = extensionDir ? ['--disable-extensions-except=' + extensionDir, '--load-extension=' + extensionDir] : ['--disable-extensions'];
   const proc = spawn(executable, ['--headless=new', '--no-first-run', '--disable-background-networking',
-    '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', '--disable-extensions',
+    '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', ...extensions,
     '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore', windowsHide: true });
   let startError;
   proc.once('error', error => { startError = error; });

@@ -40,4 +40,92 @@ webserver::chat::PreferenceWrite MemoryWorkspaceRepository::writePreference(stor
  auto&value=memory.conversationPreferences[{conversation,user}];value={conversation,user,muted,value.version+1};return{value,true};
 }
 
+std::vector<Message> MemoryWorkspaceRepository::threadReplies(const storage_detail::MemoryState& memory, UserId user,
+    ConversationId conversation, MessageId root, std::uint64_t before, std::size_t limit)
+{
+    std::vector<Message> result;
+    const auto ids=memory.messageIds.find(conversation);
+    if (!memory.members.contains({conversation,user}) || ids==memory.messageIds.end()) return result;
+    for (auto id=ids->second.rbegin();id!=ids->second.rend() && result.size()<limit;++id)
+    {
+        const auto& message=memory.messages.at(*id);
+        if (message.threadRootId==root && (!before || message.sequence<before))
+            result.push_back(MemoryMessageWriteRepository::hydrateMessageLocked(memory,message));
+    }
+    return result;
+}
+
+namespace {
+template<class Predicate>
+bool anyThreadReply(const storage_detail::MemoryState& memory, ConversationId conversation, MessageId root,
+                    std::uint64_t after, Predicate predicate)
+{
+    const auto ids=memory.messageIds.find(conversation);
+    if(ids==memory.messageIds.end()) return false;
+    for(auto id=ids->second.rbegin();id!=ids->second.rend();++id){
+        const auto& message=memory.messages.at(*id);
+        if(message.sequence<=after) break;
+        if(message.threadRootId==root && predicate(message)) return true;
+    }
+    return false;
+}
+}
+
+std::vector<chat::FollowedThread> MemoryWorkspaceRepository::followedThreads(const storage_detail::MemoryState& memory,
+    UserId user, ConversationId conversation, MessageId before, std::size_t limit, bool unreadOnly)
+{
+    std::vector<chat::FollowedThread> result;
+    for(const auto& [key,roots]:memory.threadFollows){
+        const auto [room,member]=key;
+        if(member!=user || (conversation && conversation!=room) || !memory.members.contains(key) ||
+            memory.conversations.at(room).state!=ConversationState::Active) continue;
+        auto next=before?roots.lower_bound(before):roots.end();
+        std::size_t accepted=0;
+        while(next!=roots.begin() && accepted<limit){
+            const auto [root,readThrough]=*--next;
+            const auto unread=anyThreadReply(memory,room,root,readThrough,[&](const Message& message){
+                return message.senderId!=user && message.state==MessageState::Active;
+            });
+            if(unreadOnly && !unread) continue;
+            result.push_back({memory.messages.at(root),unread});
+            ++accepted;
+        }
+    }
+    std::sort(result.begin(),result.end(),[](const auto& a,const auto& b){return a.root.id>b.root.id;});
+    if(result.size()>limit) result.resize(limit);
+    for(auto& row:result) row.root=MemoryMessageWriteRepository::hydrateMessageLocked(memory,row.root);
+    return result;
+}
+
+bool MemoryWorkspaceRepository::followsThread(const storage_detail::MemoryState& memory, UserId user, ConversationId conversation, MessageId root)
+{
+    const auto followed=memory.threadFollows.find({conversation,user});
+    return followed!=memory.threadFollows.end() && followed->second.contains(root);
+}
+
+void MemoryWorkspaceRepository::setThreadFollow(storage_detail::MemoryState& memory, UserId user, ConversationId conversation, MessageId root, bool follow)
+{
+    const MemberKey key{conversation,user};
+    if(follow){
+        std::uint64_t newest=0;
+        anyThreadReply(memory,conversation,root,0,[&](const Message& message){newest=message.sequence;return true;});
+        memory.threadFollows[key].try_emplace(root,newest);
+    }else if(auto found=memory.threadFollows.find(key);found!=memory.threadFollows.end()){
+        found->second.erase(root);
+        if(found->second.empty()) memory.threadFollows.erase(found);
+    }
+}
+
+bool MemoryWorkspaceRepository::readThread(storage_detail::MemoryState& memory, UserId user, ConversationId conversation,
+                                           MessageId root,std::uint64_t through)
+{
+    const auto followed=memory.threadFollows.find({conversation,user});
+    if(!through || followed==memory.threadFollows.end()) return false;
+    const auto cursor=followed->second.find(root);
+    if(cursor==followed->second.end() || !anyThreadReply(memory,conversation,root,through-1,
+        [&](const Message& message){return message.sequence==through;})) return false;
+    cursor->second=std::max(cursor->second,through);
+    return true;
+}
+
 }

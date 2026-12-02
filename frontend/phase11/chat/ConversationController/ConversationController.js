@@ -1,5 +1,5 @@
-import { sharedApi } from "../../shared/SharedApi/SharedApi.js?v=6379cfd433c352a5";
-import { chatApi } from "../ChatApi/ChatApi.js?v=6379cfd433c352a5";
+import { sharedApi } from "../../shared/SharedApi/SharedApi.js?v=17feb698eaffa78a";
+import { chatApi } from "../ChatApi/ChatApi.js?v=17feb698eaffa78a";
 export const dependencies={"resources":["$","userPickers","unreadWatermarks","elements","state","messageView","history","sender","runtime"],"commands":["savePendingMessages","settleHistoryPending","setStatus","toast","initials","api","paintAvatar","renderConversationMembers","renderGroupGovernance","renderCurrentMessages","acknowledge","applyAiModels","loadAiModels","refreshCancelButton","connectRealtime","refreshPendingBadge","loadFriendsPreview"],"types":["UserPicker","BusinessApi","AnnouncementPlayer","formatChatTime"]};
 /** ConversationController: explicit use cases; shared state/other controllers arrive through context. */
 export function createConversationController(context) {
@@ -57,10 +57,13 @@ function bumpUnread(conversationId, sequence) {
 }
 
 function clearConversationView() {
+  runtime.threads?.close();
   state.viewVersion += 1;
   history.reset();
   messageView.clear();
   state.conversation = null;
+  runtime.calls?.refresh();
+  runtime.threads?.refresh();
   state.members = [];
   $('#conversation-title').textContent = '请选择会话';
   $('#conversation-subtitle').textContent = '选择左侧会话，开始交流';
@@ -89,6 +92,7 @@ function updateProfileView() {
 }
 
 async function showChat(me) {
+  runtime.calls?.close();
   runtime.accountAbort.abort();runtime.accountAbort=new AbortController();
   // 只有在「确实换了账号」时才清视图：同一个账号重新进入时不能把用户正在看的会话清掉。
   const switched = state.me && String(state.me.id) !== String(me?.id);
@@ -109,6 +113,7 @@ async function showChat(me) {
 }
 
 function stopChatSession() {
+  runtime.calls?.close();
   runtime.accountAbort.abort();
   state.search.controller?.abort();++state.search.version;
   state.activeGenerations.clear();
@@ -158,10 +163,11 @@ function renderConversations() {
   $('#conversation-count').textContent = String(state.conversations.length);
   const query = state.conversationQuery.toLocaleLowerCase();
   const visible = state.conversations.filter(conversation => {
-    if (state.conversationFilter !== 'all' && state.conversationFilter !== 'ai'
+    if (['direct', 'group'].includes(state.conversationFilter)
         && conversation.kind !== state.conversationFilter) return false;
     if (state.conversationFilter === 'ai'
         && !conversation.containsAi && !state.aiConversations.has(Number(conversation.id))) return false;
+    if (state.conversationFilter === 'unread' && !state.unread.get(Number(conversation.id))) return false;
     return !query || conversationTitle(conversation).toLocaleLowerCase().includes(query);
   });
   // 排序必须发生在渲染入口：state.conversations 的顺序只代表「上次服务端返回的顺序」，
@@ -176,7 +182,9 @@ function renderConversations() {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'conversation-item';
-    button.classList.toggle('active', Number(conversation.id) === Number(state.conversation?.id));
+    const active = Number(conversation.id) === Number(state.conversation?.id);
+    button.classList.toggle('active', active);
+    if (active) button.setAttribute('aria-current', 'true');
     if (state.bumped && state.bumped.id === Number(conversation.id)
         && Date.now() - state.bumped.at < 600) button.classList.add('is-bumped');
 
@@ -259,6 +267,7 @@ async function loadConversations() {
 
 function paintConversationChrome(conversation) {
   if (!conversation) return;
+  runtime.calls?.refresh();
   const title = conversationTitle(conversation);
   const group = conversation.kind === 'group';
   const owner = { avatarUrl: conversation.avatarUrl, displayName: title };
@@ -277,8 +286,10 @@ function paintConversationChrome(conversation) {
 }
 
 async function openConversation(conversation) {
+  runtime.threads?.close();
   const version = ++state.viewVersion;
   state.conversation = conversation;
+  runtime.threads?.refresh();
   renderConversations();
 
   paintConversationChrome(conversation);
@@ -352,6 +363,7 @@ function openConversationDialog() {
 async function loadWorkspaceCapabilities() {
   try {
     state.capabilities=await api(sharedApi.getClientCapabilities({}));
+    runtime.threads?.refresh();
     const uploads=state.capabilities.uploads;
     if(uploads?.chat?.allowed){
       $('#message-file').accept=uploads.chat.allowed.map(type=>type.extension).join(',');

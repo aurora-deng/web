@@ -1,0 +1,20 @@
+body[data-workspace=tools]{background:var(--bg);color:var(--text);font-family:system-ui,"Microsoft YaHei",sans-serif}
+.tools-workspace{max-width:900px;margin:0 auto;padding:34px 22px 72px;display:grid;gap:20px}
+.tools-workspace header,.tool-card{border:1px solid var(--line);border-radius:20px;padding:27px;background:var(--surface)}
+.tools-workspace header{background:linear-gradient(135deg,var(--brand-soft),var(--surface))}
+.eyebrow{letter-spacing:.16em;font-size:12px;color:var(--brand-text);margin:0 0 8px}
+.tools-workspace h1{font-size:clamp(28px,4vw,42px);margin:0 0 8px}.tools-workspace h2{font-size:20px;margin:0 0 8px}
+.tools-workspace p{line-height:1.7;color:var(--text-2);margin:0 0 14px}.tools-workspace a{color:var(--brand-text);font-weight:650}
+.tools-workspace form{display:grid;gap:12px}.tools-workspace label{font-weight:650;font-size:14px}
+.tools-workspace input[type=url],.tools-workspace input[type=text],.tools-workspace input[type=number]{box-sizing:border-box;width:100%;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--surface-2);color:var(--text);font:inherit}
+.tools-workspace .confirm{display:flex;align-items:flex-start;gap:9px;font-weight:400;line-height:1.6}
+.tools-workspace .confirm input{margin-top:5px}.tools-workspace button{justify-self:start;border:1px solid var(--brand);border-radius:10px;background:var(--brand);color:var(--on-brand);padding:10px 16px;font:inherit;cursor:pointer}
+.tools-workspace :focus-visible{outline:2px solid var(--brand);outline-offset:3px}
+#crawl-status,#matlab-status{margin-top:14px;font-size:13px}#crawl-command,#matlab-command{white-space:pre-wrap;overflow-wrap:anywhere;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--text)}
+.tools-workspace .hint{font-size:13px;margin:0}.tools-workspace code{color:var(--brand-text)}
+.reader-controls{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:15px 0}.reader-controls select{padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--text)}
+.reader-controls button{background:var(--surface-2);color:var(--text);border-color:var(--line)}.reader-controls button:disabled{opacity:.5;cursor:not-allowed}
+.reader-layout{display:grid;grid-template-columns:180px minmax(0,1fr);gap:16px}.reader-layout nav{max-height:460px;overflow:auto;display:flex;flex-direction:column;gap:5px}.reader-layout nav button{text-align:left;background:var(--surface-2);color:var(--text);border-color:var(--line);width:100%}.reader-layout nav button[aria-current=true]{border-color:var(--brand);color:var(--brand-text)}
+#reader-paper{white-space:pre-wrap;overflow-wrap:anywhere;max-height:600px;overflow:auto;line-height:1.85;border:1px solid var(--line);border-radius:12px;padding:24px;background:var(--surface-2);min-height:160px}
+@media(max-width:760px){.tools-workspace{padding:18px 12px 86px}.tools-workspace header,.tool-card{padding:19px}}
+@media(max-width:600px){.reader-layout{grid-template-columns:1fr}.reader-layout nav{max-height:150px}.reader-layout #reader-paper{padding:15px}}

@@ -1024,14 +1024,44 @@
       "kind": "document"
     },
     {
+      "path": "docs/function3/crawler-toolbox.md",
+      "title": "受限网页采集工具库",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
       "path": "docs/function3/dag-workflow-noise-report.md",
       "title": "DAG、多工作流与噪声处理报告",
       "category": "function3",
       "kind": "document"
     },
     {
+      "path": "docs/function3/expansion-acceptance.md",
+      "title": "Function3.7 扩展验收台账",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
       "path": "docs/function3/model-benchmark.md",
       "title": "离线合成模型对比",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
+      "path": "docs/function3/job-workspace.md",
+      "title": "独立求职工作台",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
+      "path": "docs/function3/local-reader.md",
+      "title": "本地阅读与听书",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
+      "path": "docs/function3/matlab-worksheet.md",
+      "title": "本机 MATLAB 多项式演示",
       "category": "function3",
       "kind": "document"
     },

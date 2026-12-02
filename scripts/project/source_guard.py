@@ -6,6 +6,7 @@ Credentials/private data are excluded even if accidentally present in the index.
 import argparse
 import fnmatch
 import hashlib
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -13,6 +14,25 @@ import tarfile
 
 ROOT=Path(__file__).resolve().parents[2]
 def digest(path):return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def archive_sources(target, source_names):
+    files = {}
+    with tarfile.open(target, 'w:gz') as archive:
+        for name in source_names:
+            path = ROOT / name
+            member = archive.gettarinfo(str(path), arcname=name)
+            if not member.isfile():
+                raise ValueError(f'Expected a regular source file: {name}')
+            data = path.read_bytes()
+            if path.suffix == '.sh':
+                data = data.replace(b'\r\n', b'\n')
+            member.size = len(data)
+            archive.addfile(member, io.BytesIO(data))
+            files[name] = hashlib.sha256(data).hexdigest()
+    return files
+
+
 def names():
     raw=subprocess.check_output(['git','ls-files','--cached','--others','--exclude-standard','-z'],cwd=ROOT)
     for name in sorted(set(raw.decode().split('\0'))):
@@ -33,9 +53,7 @@ def main():
     if a.action=='capture':
         if manifest.exists():raise SystemExit('Baseline already exists; never overwrite it')
         target.mkdir(parents=True,exist_ok=True)
-        files={name:digest(ROOT/name) for name in names()}
-        with tarfile.open(target/'public-source.tar.gz','w:gz') as archive:
-            for name in files:archive.add(ROOT/name,arcname=name,recursive=False)
+        files=archive_sources(target/'public-source.tar.gz',names())
         value={'head':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'files':files,
                'communication':{k:v for k,v in files.items() if k.startswith('backend/server/')}}
         manifest.write_text(json.dumps(value,indent=2)+'\n',encoding='utf-8')

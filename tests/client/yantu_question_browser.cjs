@@ -4,7 +4,79 @@ const { spawn } = require('node:child_process');
 const fs = require('node:fs/promises');
 const net = require('node:net');
 const path = require('node:path');
+const {createInterface} = require('node:readline');
 const { launch, until } = require('../project/edge_loopback.cjs');
+
+async function verifyHostedDraft(root, run, photoPath, draftPath) {
+  const data = path.join(run, 'hosted-data');
+  await fs.mkdir(data);
+  const child = spawn('python', ['-B', 'tests/client/yantu_account_workspace_test.py',
+    '--serve', '--work-dir', data, '--port', '0'], {cwd:root, windowsHide:true, stdio:['pipe','pipe','inherit']});
+  const exited = new Promise(resolve => child.once('exit', resolve));
+  const lines = createInterface({input:child.stdout});
+  let browser, descriptor;
+  lines.once('line', line => { descriptor = JSON.parse(line); });
+  try {
+    const {url} = await until(() => {
+      if (child.exitCode !== null) throw new Error('Hosted test gateway stopped');
+      return descriptor;
+    }, 'hosted test gateway');
+    browser = await launch(path.join(run, 'hosted-profile'), 'about:blank');
+    const cookie = await browser.command('Network.setCookie', {
+      name:'phase11_session', value:'synthetic_account7_device1', url, httpOnly:true
+    });
+    assert.equal(cookie.success, true);
+    await browser.command('Page.navigate', {url:url + '/phase11/study/'});
+    const inStudy = code => browser.evaluate(`document.querySelector('#study-surface iframe')?.contentWindow.eval(${JSON.stringify(code)})`);
+    await until(() => inStudy("Boolean(document.querySelector('#questionImportDialog'))"), 'authenticated account workspace');
+    await inStudy(`(async () => {
+      await Workspace.put('subjects', {id:'photo-test-subject', name:'合成题库', maximum:100});
+      window.fixtureRequests = [];
+      const request = PrepLocal.jsonRequest;
+      PrepLocal.jsonRequest = function (route, body, options) {
+        if (route === '/api/workspace/question-panel') {
+          fixtureRequests.push({action:body.action,
+            containsOriginal:'photo' in body.args || 'photoHash' in body.args || Boolean(body.args.draft?.photoHash)});
+        }
+        return request.call(this, route, body, options);
+      };
+      document.querySelector('.nav-item[data-view="practice"]').click();
+      [...document.querySelectorAll('#view-practice header button')]
+        .find(node => node.textContent.trim() === '导入题目').click();
+    })()`);
+    const photo = (await fs.readFile(photoPath)).toString('base64');
+    const draft = await fs.readFile(draftPath, 'utf8');
+    await inStudy(`(() => {
+      const select = (selector, content, name, type) => {
+        const field = document.querySelector(selector);
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([content], name, {type}));
+        field.files = transfer.files;
+        field.dispatchEvent(new Event('change', {bubbles:true}));
+      };
+      select('#questionDraftFile', ${JSON.stringify(draft)}, 'draft.json', 'application/json');
+      select('#questionPhoto', Uint8Array.from(atob(${JSON.stringify(photo)}), value => value.charCodeAt(0)), 'source.png', 'image/png');
+    })()`);
+    await until(() => inStudy(`document.querySelector('#questionPhotoPreview').naturalWidth > 0 &&
+      document.querySelector('#questionDraftRows [name=content]')?.value.includes('照片题复核')`), 'actual local OCR draft and original preview');
+    assert.equal(await inStudy("document.querySelector('#questionReadPhoto').hidden"), true);
+    await inStudy(`document.querySelector('#questionDraftRows [name=subjectId]').value = 'photo-test-subject';
+      document.querySelector('#questionImportCheck').click()`);
+    await until(() => inStudy("!document.querySelector('#questionImportConfirm').disabled"), 'hosted archive preview');
+    assert.equal(await inStudy('state.questionBank.length'), 0);
+    await inStudy("document.querySelector('#questionImportConfirm').click()");
+    await until(() => inStudy('state.questionBank.length === 1'), 'current account archive');
+    assert.equal(await inStudy('state.questionBank[0].files.length'), 0);
+    assert.deepEqual(await inStudy('fixtureRequests'), [
+      {action:'import-preview', containsOriginal:false}, {action:'import-confirm', containsOriginal:false}
+    ]);
+  } finally {
+    await browser?.close();
+    lines.close();
+    child.stdin.end();
+    await exited;
+  }
+}
 
 async function main() {
   const root = path.resolve(__dirname, '../..');
@@ -16,6 +88,10 @@ async function main() {
   const port = reservation.address().port;
   await new Promise(resolve => reservation.close(resolve));
   const url = 'http://127.0.0.1:' + port;
+  const downloads = path.join(run, 'downloads');
+  const draftPath = path.join(downloads, 'yantu-question-draft.json');
+  const photoPath = path.join(run, 'source.png');
+  await fs.mkdir(downloads);
   const service = spawn('python', ['-B', '-m', 'client.yantu.LocalWorkspace.LocalWorkspace',
     '--data-dir', path.join(run, 'data'), '--port', String(port)], {cwd:root, windowsHide:true, stdio:'ignore'});
   let browser;
@@ -26,6 +102,7 @@ async function main() {
       return (await fetch(url + '/api/health').catch(() => null))?.ok;
     }, 'Yantu health');
     browser = await launch(path.join(run, 'profile'), url);
+    await browser.command('Browser.setDownloadBehavior', {behavior:'allow', downloadPath:downloads});
     const evaluate = (fn, ...args) => browser.evaluate('(' + fn.toString() + ')(...' + JSON.stringify(args) + ')');
     const waitFor = (fn, description, limit) => until(() => evaluate(fn), description, limit);
     const click = (selector, index = 0) => evaluate((value, position) => document.querySelectorAll(value)[position].click(), selector, index);
@@ -98,6 +175,11 @@ async function main() {
           await evaluate(() => [...document.querySelectorAll('#questionDraftRows fieldset:last-child button')]
             .find(item => item.textContent.trim() === '从草稿移除').click());
         }
+        await click('#questionExportDraft');
+        await until(async () => (await fs.stat(draftPath).catch(() => null))?.size > 0, 'local OCR draft download');
+        const original = await evaluate(async () => Array.from(new Uint8Array(
+          await document.querySelector('#questionPhoto').files[0].arrayBuffer())));
+        await fs.writeFile(photoPath, Buffer.from(original));
         await click('#questionImportCheck');
         await waitFor(() => !document.querySelector('#questionImportConfirm').disabled, 'photo archive preview');
         await click('#questionImportConfirm');
@@ -141,6 +223,29 @@ async function main() {
     await click('#questionPaperCancel');
     checks.push('two confirmed consecutive papers avoid repetition, then show fallback and shortage');
 
+    await evaluate(async () => {
+      state.mistakes.push(
+        {id:'review-overdue', title:'最早到期的合成错题', content:'过去', mastery:'review', nextReview:'2000-01-01'},
+        {id:'review-future', title:'未来的合成错题', content:'未来', mastery:'review', nextReview:'2099-12-31'},
+        {id:'review-mastered', title:'已掌握的合成错题', content:'已掌握', mastery:'mastered', nextReview:'2000-01-01'},
+      );
+      saveState(); await PrepLocal.flush();
+    });
+    await click('.nav-item[data-view="mistakes"]');
+    await click('[data-col=mistakes] [data-action=review-due]');
+    await waitFor(() => document.getElementById('studyDetail')?.open, 'due review dialog');
+    assert.equal(await evaluate(() => document.getElementById('studyDetailTitle').textContent), '最早到期的合成错题');
+    assert.equal(await evaluate(() => document.getElementById('studyDetailPosition').textContent), '1 / 2');
+    const suggested = await evaluate(() => document.getElementById('studyNextReview').value);
+    assert(suggested > await evaluate(() => PrepLocal.dateText(PrepLocal.nowDate())));
+    await evaluate(() => StudyLibrary.rate('review'));
+    assert.equal(await evaluate(() => state.mistakes.find(row => row.id === 'review-overdue').nextReview), suggested);
+    await evaluate(() => StudyLibrary.rate('mastered'));
+    await evaluate(() => StudyLibrary.restartReview());
+    assert.match(await evaluate(() => document.getElementById('studyDetailBody').textContent), /已到本组末尾/);
+    await evaluate(() => document.getElementById('studyDetail').close());
+    checks.push('due review sorts overdue first, skips future and mastered, and schedules rated records');
+
     await evaluate(() => PracticeWorkspace.printSet('legacy-test'));
     await waitFor(() => document.querySelector('#practicePrintPreview iframe')?.contentDocument?.body?.textContent.includes('遗留数据的打印题干'), 'legacy paper print view');
     await click('#practicePrintCancel');
@@ -155,6 +260,8 @@ async function main() {
     await waitFor(() => Workspace.el('examSessionDialog')?.open && state.examSessions.some(row => row.setId === 'legacy-test'), 'legacy exam session');
     checks.push('legacy group still prints, runs as practice, and creates an exam session');
     assert.deepEqual(browser.exceptions, []);
+    await verifyHostedDraft(root, run, photoPath, draftPath);
+    checks.push('real Windows OCR draft enters the hosted account workflow and the original stays in browser preview');
     const report = {passed:true, checks, photoRecognizedRows:photoResults, browser:await evaluate(() => navigator.userAgent)};
     const reportPath = path.join(run, 'browser-yantu.json');
     await fs.writeFile(reportPath, JSON.stringify(report, null, 2));

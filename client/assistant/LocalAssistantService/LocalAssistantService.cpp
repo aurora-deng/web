@@ -1,4 +1,6 @@
 #include "LocalAssistantService.h"
+#include "client/assistant/BrowserAiSites/BrowserAiSites.h"
+#include "client/assistant/DesktopAi/DesktopAi.h"
 #include "client/assistant/LocalKnowledge/LocalKnowledge.h"
 #include "client/assistant/PrivateHistory/PrivateHistory.h"
 #include "client/assistant/ActionService/ActionService.h"
@@ -43,9 +45,9 @@ struct Space{
 j::value documentJson(const LocalDocument&d){return j::object{{"id",d.id},{"title",d.title},{"source",d.source},{"checksum",d.checksum},{"enabled",d.enabled},{"authorized",d.authorized}};}
 }
 struct LocalAssistantService::Impl{
-    std::filesystem::path root;UpstreamTransport&upstream;DocumentImport importer;BoundedPool generations{2,4};std::atomic_bool stopping{};
+    std::filesystem::path root;UpstreamTransport&upstream;DocumentImport importer;DesktopAi desktopAi;BoundedPool generations{2,4};std::atomic_bool stopping{};
     std::mutex mutex;std::map<std::string,std::shared_ptr<Space>>spaces;std::map<std::string,std::shared_ptr<std::atomic_bool>>cancellations;
-    Impl(std::filesystem::path path,UpstreamTransport&u,DocumentImport i):root(std::move(path)),upstream(u),importer(std::move(i)){createPrivateDirectory(root);}
+    Impl(std::filesystem::path path,UpstreamTransport&u,DocumentImport i):root(std::move(path)),upstream(u),importer(std::move(i)),desktopAi(u){createPrivateDirectory(root);}
     std::shared_ptr<Space>space(const std::string&account){
         if(account.empty()||account.size()>24||account.find_first_not_of("0123456789")!=std::string::npos)throw std::runtime_error("缺少已验证账号");
         const auto key=sha256(upstream.origin()+"/"+account);std::lock_guard lock(mutex);if(auto found=spaces.find(key);found!=spaces.end())return found->second;
@@ -135,10 +137,27 @@ struct LocalAssistantService::Impl{
 };
 LocalAssistantService::LocalAssistantService(std::filesystem::path root,UpstreamTransport&upstream,DocumentImport importer):impl_(std::make_unique<Impl>(std::move(root),upstream,std::move(importer))){}
 LocalAssistantService::~LocalAssistantService(){stop();}
-void LocalAssistantService::stop(){if(!impl_||impl_->stopping.exchange(true))return;{std::lock_guard lock(impl_->mutex);for(auto&[key,value]:impl_->cancellations)*value=true;}impl_->generations.shutdown();}
+void LocalAssistantService::stop(){if(!impl_||impl_->stopping.exchange(true))return;{std::lock_guard lock(impl_->mutex);for(auto&[key,value]:impl_->cancellations)*value=true;}impl_->desktopAi.stop();impl_->generations.shutdown();}
 ProxyResponse LocalAssistantService::handle(const ProxyRequest&r,const BoundServerSession&identity){try{
     if(impl_->upstream.session().epoch!=identity.epoch)return localJson(409,{{"message","账号已改变，请重新打开私人空间"}});
     std::string target(r.target());const auto query=target.find('?');const auto path=target.substr(0,query);const std::string prefix="/api/local/assistant";const auto route=path.substr(prefix.size());
+    if(route.starts_with("/desktop-ai/"))return impl_->desktopAi.handle(r,route,identity);
+    if(route=="/browser-ai/sites"&&r.method()==http::verb::get){
+        j::array sites;
+        for(const auto& site:browserAiSites())sites.push_back(j::object{{"id",std::string(site.id)},{"name",std::string(site.name)},{"url",std::string(site.url)}});
+        return localJson(200,j::object{{"sites",std::move(sites)}});
+    }
+    if(route=="/browser-ai/open"){
+        if(r.method()!=http::verb::post)return localJson(405,{{"message","请确认后从小研打开网站"}});
+        if(query!=std::string::npos||r.body().size()>256||!r[http::field::content_type].starts_with("application/json"))
+            return localJson(400,{{"message","无效的网站打开请求"}});
+        const auto input=j::parse(r.body());
+        if(!input.is_object()||input.as_object().size()!=1)return localJson(400,{{"message","网站打开请求只接受目录编号"}});
+        const auto id=text(input.as_object(),"siteId");
+        if(!browserAiSite(id))return localJson(400,{{"message","请选择目录中的网站"}});
+        if(!openBrowserAiSite(id))return localJson(503,{{"message","Windows 未能打开默认浏览器"}});
+        return localJson(200,{{"opened",true},{"siteId",id}});
+    }
     if(route=="/preference-inference"||route.starts_with("/preference-inference/"))
         return handlePreferenceInference(r,route,query==std::string::npos?std::string_view{}:std::string_view(target).substr(query+1),identity,impl_->upstream);
     auto s=impl_->space(identity.account);

@@ -1,5 +1,6 @@
 #pragma once
 #include "backend/application/modules/chat/application/ChatWorkspaceService/ChatWorkspaceService.h"
+#include "backend/application/modules/chat/application/ChatService/ChatService.h"
 #include "backend/application/modules/shared/domain/ApplicationError/ApplicationError.h"
 #include "backend/application/observability/metrics/BusinessMetrics.h"
 #include <stdexcept>
@@ -59,9 +60,48 @@ template<class Store> void runWorkspaceContract(Store& store) {
     }
     require(app.preferences(b.id,group.id).muted && store.pendingOutbox(10000).size()==outbox,"preference/outbox rollback split");
     require(app.setPreferences(b.id,group.id,false,now).version==2,"unmute revision");
+
+    ChatService chat(store,store,store,store,store,store,store);
+    const auto reply1=chat.sendThreadReply(a.id,group.id,first.id,"thread-1","thread a",now);
+    const auto reply2=chat.sendThreadReply(b.id,group.id,first.id,"thread-2","thread b",now);
+    const auto replay=chat.sendThreadReply(a.id,group.id,first.id,"thread-1","thread a",now);
+    require(reply1.inserted && !replay.inserted && replay.message.id==reply1.message.id,"thread reply not idempotent");
+    rejects([&]{chat.sendThreadReply(a.id,group.id,second.id,"thread-1","thread a",now);},ErrorCode::Conflict);
+    rejects([&]{chat.sendThreadReply(a.id,group.id,reply1.message.id,"thread-nested","nested",now);},ErrorCode::NotFound);
+    rejects([&]{chat.sendThreadReply(a.id,group.id,store.messagesAfter(secret.id,0,10).front().id,"thread-foreign","foreign",now);},ErrorCode::NotFound);
+    const auto thread=app.thread(b.id,group.id,first.id,0,1);
+    require(thread.root.body.empty() && thread.replies.size()==1 && thread.replies.front().threadRootId==first.id,"thread root or recall scope failed");
+    require(thread.replies.front().id==reply2.message.id && thread.nextCursor==reply2.message.sequence,"thread cursor");
+    require(app.thread(b.id,group.id,first.id,thread.nextCursor,1).replies.front().id==reply1.message.id,"thread older page");
+    require(app.setThreadFollow(b.id,group.id,first.id,true),"follow thread failed");
+    require(app.setThreadFollow(b.id,group.id,first.id,true) && app.followedThreads(b.id,group.id,0,30).items.size()==1,"repeated follow duplicated row");
+    require(app.thread(b.id,group.id,first.id,0,20).following && !app.thread(a.id,group.id,first.id,0,20).following,"follow not isolated by member");
+    const auto another=store.createConversation({0,ConversationKind::Group,"Another",a.id,1,now},
+        {{0,a.id,MemberRole::Owner,0,0,now},{0,b.id,MemberRole::Member,0,0,now}});
+    const auto anotherRoot=store.appendMessage({0,another.id,0,a.id,"another-root","second room root",{},now}).message;
+    app.setThreadFollow(b.id,another.id,anotherRoot.id,true);
+    require(app.followedThreads(b.id,0,0,10,true).items.empty(),"historical replies became unread on follow");
+    const auto unread1=chat.sendThreadReply(a.id,group.id,first.id,"thread-3","new first reply",now).message;
+    chat.sendThreadReply(a.id,another.id,anotherRoot.id,"another-reply","new second reply",now);
+    app.setThreadFollow(b.id,group.id,first.id,true);
+    const auto inbox=app.followedThreads(b.id,0,0,1,true);
+    require(inbox.items.size()==1 && inbox.items.front().root.id==anotherRoot.id && inbox.nextCursor==anotherRoot.id,"cross-room unread page");
+    require(app.followedThreads(b.id,0,inbox.nextCursor,5,true).items.front().root.id==first.id,"cross-room unread next page");
+    require(!app.readThread(b.id,group.id,first.id,unread1.sequence+100),"nonexistent reply advanced cursor");
+    require(app.readThread(b.id,group.id,first.id,unread1.sequence),"read cursor did not advance");
+    require(app.readThread(b.id,group.id,first.id,reply2.message.sequence),"prior reply read retry failed");
+    require(app.followedThreads(b.id,0,0,10,true).items.size()==1,"read retry rewound cursor or cleared both threads");
+    require(app.followedThreads(a.id,0,0,10,true).items.empty(),"thread inbox leaked a follow");
+    rejects([&]{app.readThread(c.id,group.id,first.id,unread1.sequence);},ErrorCode::Forbidden);
+    store.removeMember(another.id,b.id);
+    require(app.followedThreads(b.id,0,0,10).items.size()==1,"membership removal leaked through global inbox");
+    rejects([&]{app.thread(c.id,group.id,first.id,0,20);},ErrorCode::Forbidden);
+    rejects([&]{app.setThreadFollow(c.id,group.id,first.id,true);},ErrorCode::Forbidden);
+    require(!app.setThreadFollow(b.id,group.id,first.id,false) && app.followedThreads(b.id,group.id,0,30).items.empty(),"unfollow should remove row");
     store.removeMember(group.id,b.id);
     require(app.search(b.id,0,"hello",0,10).items.empty(),"departed membership still searchable");
     rejects([&]{app.preferences(b.id,group.id);},ErrorCode::Forbidden);
+    rejects([&]{app.followedThreads(b.id,group.id,0,30);},ErrorCode::Forbidden);
     // A page of twenty attachments must not execute twenty extra queries.
     for(int i=0;i<20;++i){
         const auto message=store.appendMessage({0,group.id,0,a.id,"batch-"+std::to_string(i),"attachment batch",{},now}).message;

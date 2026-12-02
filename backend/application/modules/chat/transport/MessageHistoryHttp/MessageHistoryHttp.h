@@ -8,10 +8,14 @@ namespace webserver::phase11::transport {
 /** MessageHistory endpoints depend only on their domain business port. */
 class MessageHistoryHttp final:private BusinessHttpExecutor {
 public:
-    MessageHistoryHttp(Phase11AuthHttp &auth,IChatBusiness &business,DatabaseExecutor &executor,std::function<void()> committed={}):BusinessHttpExecutor(auth,executor,std::move(committed)),chat_(business){}
+    using SendThreadReply = std::function<AppendMessageResult(UserId,ConversationId,MessageId,std::string,std::string,TimePoint)>;
+    MessageHistoryHttp(Phase11AuthHttp &auth,IChatBusiness &business,DatabaseExecutor &executor,
+                       std::function<void()> committed={},SendThreadReply sendThreadReply={})
+        :BusinessHttpExecutor(auth,executor,std::move(committed)),chat_(business),sendThreadReply_(std::move(sendThreadReply)){}
     void registerRoutes(Router &router);
 private:
     IChatBusiness &chat_;
+    SendThreadReply sendThreadReply_;
     UserRecoveryBudget historyBudget_;
 };
 }

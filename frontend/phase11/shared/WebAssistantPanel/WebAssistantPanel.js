@@ -1,12 +1,13 @@
-import { webAiApi } from '../../ai/WebAiApi/WebAiApi.js?v=6379cfd433c352a5';
-import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=6379cfd433c352a5';
-import { modelConnection, openModelConnection, requestOwnModel, resetModelConnection, restoreModelMode } from '../ModelConnection/ModelConnection.js?v=6379cfd433c352a5';
-import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=6379cfd433c352a5';
-import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=6379cfd433c352a5';
-import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=6379cfd433c352a5';
-import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=6379cfd433c352a5';
-import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=6379cfd433c352a5';
-import { WebAssistantHistory } from './WebAssistantHistory.js?v=6379cfd433c352a5';
+import { webAiApi } from '../../ai/WebAiApi/WebAiApi.js?v=17feb698eaffa78a';
+import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=17feb698eaffa78a';
+import { modelConnection, openModelConnection, requestOwnModel, resetModelConnection, restoreModelMode } from '../ModelConnection/ModelConnection.js?v=17feb698eaffa78a';
+import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=17feb698eaffa78a';
+import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=17feb698eaffa78a';
+import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=17feb698eaffa78a';
+import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=17feb698eaffa78a';
+import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=17feb698eaffa78a';
+import { WebAssistantHistory } from './WebAssistantHistory.js?v=17feb698eaffa78a';
+import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=17feb698eaffa78a';
 
 const make = (tag, content, className) => {
   const element = document.createElement(tag);
@@ -34,6 +35,7 @@ export class WebAssistantPanel {
         <select data-web-thread aria-label="小研网页会话"></select>
         <button type="button" data-new>新对话</button>
         <button type="button" data-connection>模型连接</button>
+        <button type="button" data-browser-ai>请其他 AI 协助</button>
         <button type="button" data-personalization>个性化记忆</button>
       </div>
       <details class="web-assistant-notice" open>
@@ -61,6 +63,7 @@ export class WebAssistantPanel {
     this.threads.onchange = () => { this.history?.select(this.threads.value); this.paint(); };
     host.querySelector('[data-new]').onclick = () => { if (!this.controller && this.history) { this.history.create(id()); this.paint(); this.input.focus(); } };
     host.querySelector('[data-connection]').onclick = () => this.connections();
+    host.querySelector('[data-browser-ai]').onclick = () => this.delegate(this.input.value);
     host.querySelector('[data-personalization]').onclick = async () => {
       await this.start();
       if (this.agent && !this.preferenceDialog?.open) this.preferenceDialog = openPreferenceSettings(this.agent);
@@ -169,6 +172,8 @@ export class WebAssistantPanel {
     if (this.controller || this.loading) return;
     const content = this.input.value.trim();
     if (!content) return;
+    const task = delegationTask(content);
+    if (task !== null) { this.delegate(task); return; }
     if (!this.consent.checked) { this.status.textContent = '请先确认当前模型的发送范围。'; return; }
     await this.start();
     if (!this.history || !this.consent.checked || this.controller || this.disposed) return;
@@ -256,8 +261,13 @@ export class WebAssistantPanel {
   }
 
   stop() { this.controller?.abort(); }
+  delegate(initialText) {
+    if (!this.disposed && !this.browserAiDialog?.open)
+      this.browserAiDialog = openBrowserAiDelegation({initialText});
+  }
   dispose() {
     this.disposed = true; this.stop(); this.agent?.dispose();
+    this.browserAiDialog?.close();
     this.connectionDialog?.close(); this.preferenceDialog?.close(); resetModelConnection();
   }
 }

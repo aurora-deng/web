@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>NEBULA 网页 AI 协作设置</title>
+<h1>绑定小研和自管 AI 网页</h1>
+<p>填写自己管理且已启用 NEBULA 协作协议的本机网页。本扩展在后台标签页执行，并将文本回传小研。</p>
+<p>扩展 ID <output id="extensionId"></output></p>
+<form>
+  <p><label>小研本机来源 <input name="origin" type="url" required></label></p>
+  <p><label>协作站点，每行用逗号分隔显示名和本机入口<br><textarea name="providers" rows="8" cols="76" required></textarea></label></p>
+  <label><input name="consent" type="checkbox" required>我管理这些网页，并允许它们接收逐次确认的任务。</label>
+  <p><button>保存绑定</button></p>
+</form>
+<p role="status"></p>
+<script type="module" src="options.js"></script>
+</html>

@@ -7,6 +7,8 @@ test('workspace login return stays within declared local workspaces and preserve
   const origin = 'http://localhost:18091';
   assert.equal(workspaceReturn('/phase11/admin/permissions/', origin), '/phase11/admin/permissions/');
   assert.equal(workspaceReturn('/phase11/agent-control/', origin), '/phase11/agent-control/');
+  assert.equal(workspaceReturn('/phase11/jobs/', origin), '/phase11/jobs/');
+  assert.equal(workspaceReturn('/phase11/tools/', origin), '/phase11/tools/');
   const path = '/phase11/study/#download-settings';
   const entry = new URL(accountEntry(path, {change:true, origin}), origin);
   assert.equal(entry.searchParams.get('returnTo'), path);

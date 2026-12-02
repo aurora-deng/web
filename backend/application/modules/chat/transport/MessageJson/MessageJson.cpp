@@ -51,8 +51,10 @@ std::string serializeMessageJson(const Message &message,
             ",\"modelVersionId\":" +
             (message.modelTrace.versionId
                  ? std::to_string(*message.modelTrace.versionId) : "null") +
-            ",\"adapterName\":" + quoteJson(message.modelTrace.adapterName) +
-            ",\"attachments\":[";
+            ",\"adapterName\":" + quoteJson(message.modelTrace.adapterName);
+    if (message.threadRootId)
+        json += ",\"threadRootId\":" + quoteJson(std::to_string(*message.threadRootId));
+    json += ",\"attachments\":[";
     if (!recalled)
     {
         bool first = true;

@@ -523,6 +523,33 @@
     },
     {
       "method": "GET",
+      "path": "/api/conversations/:id/messages/:messageId/thread",
+      "domain": "chat",
+      "operation": "getConversationsIdMessagesMessageIdThread",
+      "sources": [
+        "backend/application/modules/chat/transport/ChatWorkspaceHttp/ChatWorkspaceHttp.cpp"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/conversations/:id/messages/:messageId/thread",
+      "domain": "chat",
+      "operation": "patchConversationsIdMessagesMessageIdThread",
+      "sources": [
+        "backend/application/modules/chat/transport/ChatWorkspaceHttp/ChatWorkspaceHttp.cpp"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/conversations/:id/messages/:messageId/thread/read",
+      "domain": "chat",
+      "operation": "postConversationsIdMessagesMessageIdThreadRead",
+      "sources": [
+        "backend/application/modules/chat/transport/ChatWorkspaceHttp/ChatWorkspaceHttp.cpp"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/conversations/:id/messages/by-client-id",
       "domain": "chat",
       "operation": "getConversationsIdMessagesByClientId",
@@ -550,6 +577,15 @@
     },
     {
       "method": "GET",
+      "path": "/api/conversations/:id/threads/followed",
+      "domain": "chat",
+      "operation": "getConversationsIdThreadsFollowed",
+      "sources": [
+        "backend/application/modules/chat/transport/ChatWorkspaceHttp/ChatWorkspaceHttp.cpp"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/search/messages",
       "domain": "chat",
       "operation": "getSearchMessages",
@@ -562,6 +598,15 @@
       "path": "/api/search/messages/page",
       "domain": "chat",
       "operation": "getSearchMessagesPage",
+      "sources": [
+        "backend/application/modules/chat/transport/ChatWorkspaceHttp/ChatWorkspaceHttp.cpp"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/threads/followed",
+      "domain": "chat",
+      "operation": "getThreadsFollowed",
       "sources": [
         "backend/application/modules/chat/transport/ChatWorkspaceHttp/ChatWorkspaceHttp.cpp"
       ]

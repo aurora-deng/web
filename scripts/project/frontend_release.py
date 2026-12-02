@@ -30,13 +30,18 @@ def main():
     images=sorted((p for p in FRONT.rglob('*') if p.suffix.lower() in ('.png','.jpg','.jpeg') and 'vendor' not in p.relative_to(FRONT).parts),key=asset_order)
     if images:
         payload+='\n'+'\n'.join(p.relative_to(FRONT).as_posix()+':'+hashlib.sha256(p.read_bytes()).hexdigest() for p in images)
+    pdfjs=FRONT/'vendor/pdfjs-6.5.438/SOURCE.json'
+    vendor='three-r186 (unchanged)'
+    if pdfjs.is_file():
+        payload+='\n'+pdfjs.relative_to(FRONT).as_posix()+':'+hashlib.sha256(pdfjs.read_bytes()).hexdigest()
+        vendor='three-r186, pdfjs-6.5.438'
     version=hashlib.sha256(payload.encode()).hexdigest()[:16];changed=[]
     for path,content in texts.items():
         rendered=REF.sub(lambda m:m['quote']+m['url']+'?v='+version+m['quote'],content)
         if rendered!=path.read_text(encoding='utf-8'):
             changed.append(path.relative_to(ROOT).as_posix())
             if not a.check:path.write_text(rendered,encoding='utf-8')
-    manifest={'version':version,'nativeFiles':len(files),'vendor':'three-r186 (unchanged)','includesDynamicReferences':True,'binaryImages':len(images)}
+    manifest={'version':version,'nativeFiles':len(files),'vendor':vendor,'includesDynamicReferences':True,'binaryImages':len(images)}
     output=FRONT/'asset-manifest.json'
     if not a.check:output.write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
     if a.check and (changed or not output.exists() or json.loads(output.read_text())!=manifest):raise SystemExit('Stale frontend release references; run scripts/project/frontend_release.py')

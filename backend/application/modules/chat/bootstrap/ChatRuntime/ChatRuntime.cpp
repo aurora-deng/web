@@ -17,7 +17,10 @@ struct ChatRuntime::Impl {
         phase11::transport::GroupGovernanceHttp groups;
         webserver::chat::ChatWorkspaceModule workspace;
         Transport(StorageRuntime&s,IdentityRuntime&i,ServerRuntime&,phase11::ChatService&chat,std::function<void()> committed)
-        :conversations(i.http(),chat,s.executor(),committed),messages(i.http(),chat,s.executor(),committed),groups(i.http(),chat,s.executor(),committed),
+        :conversations(i.http(),chat,s.executor(),committed),
+         messages(i.http(),chat,s.executor(),committed,[&chat](auto sender,auto conversation,auto root,auto key,auto body,auto now){
+             return chat.sendThreadReply(sender,conversation,root,std::move(key),std::move(body),now);
+         }),groups(i.http(),chat,s.executor(),committed),
          workspace(i.http(),s.executor(),s.store(),s.store(),s.store(),s.store(),s.store(),s.store(),std::move(committed)){}
     };
     StorageRuntime& storage;

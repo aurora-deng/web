@@ -29,4 +29,18 @@ namespace webserver::chat {
         Message target;
         std::vector<Message>items;
     };
+    struct MessageThread {
+        Message root;
+        std::vector<Message> replies;
+        std::uint64_t nextCursor{};
+        bool following{};
+    };
+    struct FollowedThread {
+        Message root;
+        bool unread{};
+    };
+    struct FollowedThreadPage {
+        std::vector<FollowedThread> items;
+        MessageId nextCursor{};
+    };
 }

@@ -44,6 +44,33 @@ std::vector<Message>PostgresStore::searchVisibleMessages(UserId user,Conversatio
 webserver::chat::ConversationPreference PostgresStore::preference(UserId user,ConversationId conversation)const{auto scope=connection();return PostgresWorkspaceRepository::preference(scope.connection,std::move(user),std::move(conversation));}
 webserver::chat::PreferenceWrite PostgresStore::writePreference(UserId user,ConversationId conversation,bool muted){auto scope=connection();return PostgresWorkspaceRepository::writePreference(scope.connection,std::move(user),std::move(conversation),std::move(muted));}
 
+std::vector<Message> PostgresStore::threadReplies(UserId user,ConversationId conversation,MessageId root,std::uint64_t before,std::size_t limit)const
+{
+    auto scope=connection();
+    return PostgresWorkspaceRepository::threadReplies(scope.connection,user,conversation,root,before,limit);
+}
+std::vector<chat::FollowedThread> PostgresStore::followedThreads(UserId user,ConversationId conversation,MessageId before,
+                                                               std::size_t limit,bool unreadOnly)const
+{
+    auto scope=connection();
+    return PostgresWorkspaceRepository::followedThreads(scope.connection,user,conversation,before,limit,unreadOnly);
+}
+bool PostgresStore::followsThread(UserId user,ConversationId conversation,MessageId root)const
+{
+    auto scope=connection();
+    return PostgresWorkspaceRepository::followsThread(scope.connection,user,conversation,root);
+}
+bool PostgresStore::readThread(UserId user,ConversationId conversation,MessageId root,std::uint64_t through)
+{
+    auto scope=connection();
+    return PostgresWorkspaceRepository::readThread(scope.connection,user,conversation,root,through);
+}
+void PostgresStore::setThreadFollow(UserId user,ConversationId conversation,MessageId root,bool follow)
+{
+    auto scope=connection();
+    PostgresWorkspaceRepository::setThreadFollow(scope.connection,user,conversation,root,follow);
+}
+
 void PostgresStore::requireMigrations(std::size_t through) const
 {
     auto scope=connection();

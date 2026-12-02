@@ -166,6 +166,68 @@ def scenario(workdir, port=0, max_active=1, tls=None):
 
 
 class AccountWorkspaceTest(unittest.TestCase):
+    def test_account_question_panel_reuses_workflow_and_keeps_ocr_local(self):
+        workspace = ROOT / 'build-function3'
+        workspace.mkdir(exist_ok=True)
+        first, second, other = SESSIONS
+        with tempfile.TemporaryDirectory(prefix='study-questions-test-', dir=workspace) as run:
+            with scenario(Path(run)) as (gateway, origin):
+                port = gateway.study_port
+
+                def get(route, actor):
+                    status, payload, _ = request(port, 'GET', route, actor)
+                    self.assertEqual(status, 200, payload)
+                    return json.loads(payload)
+
+                a = get('/api/study/session', first)['url']
+                b = get('/api/study/session', other)['url']
+                panel = a + 'api/workspace/question-panel'
+                headers = {'Origin': origin, 'X-CSRF-Token': csrf(first)}
+
+                def action(name, args, expected=200):
+                    status, payload, _ = request(port, 'POST', panel, first, {'action': name, 'args': args}, headers)
+                    self.assertEqual(status, expected, payload)
+                    return json.loads(payload)
+
+                capabilities = get(a + 'api/workspace/capabilities', first)
+                self.assertIn('question-workflow-v1', capabilities['features'])
+                self.assertNotIn('questionSkills', capabilities)
+                self.assertEqual(request(port, 'POST', a + 'api/workspace/question-skill', first, {}, headers)[0], 403)
+                subject = {'subjectId': 'study-math'}
+                call = {'action': 'paper-defaults', 'args': subject}
+                self.assertEqual(request(port, 'POST', panel, body=call, headers={'Origin': origin})[0], 401)
+                self.assertEqual(request(port, 'POST', panel, first, call, {'Origin': origin})[0], 403)
+                self.assertEqual(request(port, 'POST', panel, other, call,
+                                         {**headers, 'X-CSRF-Token': csrf(other)})[0], 403)
+                action('ocr', {'photo': {}}, expected=400)
+                action('import-preview', {'photoHash': '0' * 64, 'items': []}, expected=400)
+                seed = {'opId': 'fixture-subject', 'kind': 'upsert', 'collection': 'subjects', 'id': subject['subjectId'],
+                        'fields': {'name': 'Synthetic math', 'maximum': 150}, 'unset': [], 'base': {},
+                        'baseExists': False, 'baseRecord': {}}
+                self.assertEqual(request(port, 'POST', a + 'api/sync', first,
+                                         {'clientId': 'fixture-questions', 'operations': [seed]}, headers)[0], 200)
+                self.assertEqual(action('paper-defaults', subject)['count'], 10)
+                draft = {'items': [{**subject, 'content': title, 'targets': ['questionBank']}
+                                   for title in ('Synthetic first', 'Synthetic second')]}
+                preview = action('import-preview', draft)
+                self.assertEqual(preview['changes'], 2)
+                self.assertFalse(get(a + 'api/state', first)['state'].get('questionBank'))
+                confirmation = {'draft': draft, 'digest': preview['digest'], 'requestId': 'fixture-import',
+                                'confirmation': 'CONFIRM_QUESTION_IMPORT'}
+                action('import-confirm', {**confirmation, 'photo': {'data': 'invalid'}}, expected=400)
+                action('import-confirm', confirmation)
+                action('import-confirm', confirmation)
+                self.assertEqual(len(get(a + 'api/state', second)['state']['questionBank']), 2)
+                self.assertFalse(get(b + 'api/state', other)['state'].get('questionBank'))
+
+                paper = {**subject, 'title': 'First paper', 'count': 1}
+                first_plan = action('paper-preview', paper)
+                action('paper-confirm', {'draft': paper, 'digest': first_plan['digest'],
+                                         'requestId': 'fixture-paper', 'confirmation': 'CONFIRM_QUESTION_PAPER'})
+                self.assertEqual(action('paper-defaults', subject)['count'], 1)
+                next_plan = action('paper-preview', {**paper, 'title': 'Second paper'})
+                self.assertNotEqual(first_plan['items'][0]['bankId'], next_plan['items'][0]['bankId'])
+
     def test_devices_authors_files_and_revisions(self):
         workspace = ROOT / 'build-function3'
         workspace.mkdir(exist_ok=True)

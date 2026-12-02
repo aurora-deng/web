@@ -3,6 +3,15 @@ let connection={provider:'server',endpoint:'',model:'',key:''};
 export function modelConnection(){return {...connection};}
 export function resetModelConnection(){connection={provider:'server',endpoint:'',model:'',key:''};}
 const localHosts=['localhost','127.0.0.1','[::1]'];
+export const openRouterFreeModel = Object.freeze({
+  endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+  model: 'openrouter/free',
+});
+const externalPresets = Object.freeze({
+  deepseek: { label: 'DeepSeek', endpoint: 'https://api.deepseek.com/chat/completions', modelHint: '填写 DeepSeek 控制台中的模型 ID' },
+  doubao: { label: '豆包 · 火山方舟', endpoint: 'https://ark.cn-beijing.volces.com/api/v3/chat/completions', modelHint: '填写火山方舟控制台中的模型或接入点 ID' },
+  openrouter: { label: 'OpenRouter 免费模型', ...openRouterFreeModel, modelHint: '使用 openrouter/free' },
+});
 
 export function restoreModelMode(mode, ollama) {
   resetModelConnection();
@@ -89,16 +98,66 @@ async function readOllamaStream(response, signal, onText, onFinish) {
   }
 }
 
+async function readCompatibleStream(response, signal, onText, onFinish) {
+  if (!response.body) throw Error('协作模型没有返回响应流。');
+  const reader = response.body.getReader(), decoder = new TextDecoder();
+  let pending = '', data = [], eventSize = 0, answer = '', bytes = 0, finished = false, finishReason;
+  function consume(line) {
+    line = line.replace(/\r$/, '');
+    if (line.startsWith('data:')) {
+      eventSize += line.length;
+      if (eventSize > 262144) throw Error('协作模型流事件过长。');
+      data.push(line.slice(5).replace(/^ /, ''));
+    } else if (!line && data.length) {
+      const event = data.join('\n');
+      data = []; eventSize = 0;
+      if (event === '[DONE]') { finished = true; return; }
+      const chunk = JSON.parse(event);
+      if (chunk.error) throw Error('协作模型未完成本次回复。');
+      const delta = chunk.choices?.[0];
+      if (delta?.finish_reason === 'error') throw Error('协作模型未完成本次回复。');
+      if (delta?.finish_reason) finishReason = delta.finish_reason;
+      if (typeof delta?.delta?.content === 'string' && delta.delta.content) {
+        answer += delta.delta.content;
+        if (answer.length > 65536) throw Error('协作模型回答超过显示上限。');
+        onText(answer);
+      }
+    }
+  }
+  try {
+    while (!finished) {
+      const {value, done} = await reader.read();
+      signal?.throwIfAborted();
+      if (done) break;
+      bytes += value.length;
+      if (bytes > 4 * 1024 * 1024) throw Error('协作模型响应超过读取上限。');
+      const lines = (pending + decoder.decode(value, {stream:true})).split('\n');
+      pending = lines.pop();
+      if (pending.length > 262144) throw Error('协作模型流事件过长。');
+      for (const line of lines) {
+        consume(line);
+        if (finished) break;
+      }
+    }
+    if (!finished) throw Error('连接提前关闭，已收到的回答仍可查看。');
+    onFinish?.(finishReason);
+    return answer;
+  } finally {
+    reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
 /** 自带 API 由浏览器直接连接，不让服务器成为任意网络代理；服务商须允许本站 Origin 的 CORS。 */
-export async function requestOwnModel(value,messages,{signal,maxTokens=1024,onText,onFinish}={}){
+export async function requestOwnModel(value,messages,{signal,maxTokens=1024,onText,onFinish,streamCompatible=false,ollamaFormat}={}){
   validateConnection(value);
   const native=value.provider==='ollama';
   const target=native?new URL('/api/chat',value.endpoint).href:value.endpoint;
   const headers={'Content-Type':'application/json'};if(!native&&value.key)headers.Authorization='Bearer '+value.key;
-  const stream=native&&typeof onText==='function';
+  const stream=(native||streamCompatible)&&typeof onText==='function';
   const limits=native?{think:false,keep_alive:'30m',options:{num_predict:maxTokens,num_ctx:8192}}:{max_tokens:maxTokens};
   const response=await fetch(target,{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal,headers,
-    body:JSON.stringify({model:value.model,messages,stream,...limits})});
+    body:JSON.stringify({model:value.model,messages,stream,...limits,format:native?ollamaFormat:undefined})});
   if(!response.ok){
     if([400,413].includes(response.status)){
       const data=await responseText(response,4096).then(JSON.parse).catch(()=>null);
@@ -113,7 +172,9 @@ export async function requestOwnModel(value,messages,{signal,maxTokens=1024,onTe
     throw Error(`模型服务返回 HTTP ${response.status}，请检查地址、Key、模型权限与额度。`);
   }
   let reply;
-  if(stream) reply=await readOllamaStream(response,signal,onText,onFinish);
+  if(stream&&native) reply=await readOllamaStream(response,signal,onText,onFinish);
+  else if(stream && response.headers.get('Content-Type')?.toLowerCase().startsWith('text/event-stream'))
+    reply=await readCompatibleStream(response,signal,onText,onFinish);
   else {
     const text=await responseText(response,262144);
     let data;try{data=JSON.parse(text);}catch{throw Error('接口未返回有效 JSON，请确认使用 Chat Completions 兼容协议。');}
@@ -125,7 +186,12 @@ export async function requestOwnModel(value,messages,{signal,maxTokens=1024,onTe
 export function openModelConnection({testServer,onChange=()=>{},serverModels=[],serverModel=''}={}){
   const dialog=document.createElement('dialog');dialog.className='model-connection';
   dialog.innerHTML='<header><h2>小研的模型连接</h2><button type=button data-close aria-label="关闭模型连接">×</button></header><form><label>连接方式<select name=provider><option value=server>本站模型 · Linux</option><option value=ollama>本机 Ollama · 浏览器直连</option><option value=custom>自带 API · OpenAI 兼容</option></select></label><label data-server>选择本站模型<select name=serverModel aria-label="检测的本站模型"></select></label><section data-custom hidden><label>接口地址<input name=endpoint type=url maxlength=2048></label><label>模型 ID<input name=model maxlength=160></label><label data-key>API Key<input name=key type=password autocomplete=new-password maxlength=4096 placeholder="仅保留在当前页面内存"></label></section><p data-route></p><label><input name=consent type=checkbox>我了解当前连接的数据流向。测试会发送固定的简短文本，外部服务商可能计费。</label><p role=status aria-live=polite></p><footer><button type=button data-test>测试连接</button><button type=submit>使用此连接</button></footer></form>';
-  const style=document.querySelector('[data-model-connection-css]');if(!style){const css=document.createElement('link');css.rel='stylesheet';css.href='/phase11/shared/ModelConnection/ModelConnection.css?v=6379cfd433c352a5';css.dataset.modelConnectionCss='';document.head.append(css);}
+  const presetLabel=document.createElement('label'), presetSelect=document.createElement('select');
+  presetLabel.append('接口预设',presetSelect);
+  presetSelect.append(new Option('手动填写',''));
+  for(const [id,preset] of Object.entries(externalPresets))presetSelect.append(new Option(preset.label,id));
+  dialog.querySelector('[data-custom]').prepend(presetLabel);
+  const style=document.querySelector('[data-model-connection-css]');if(!style){const css=document.createElement('link');css.rel='stylesheet';css.href='/phase11/shared/ModelConnection/ModelConnection.css?v=17feb698eaffa78a';css.dataset.modelConnectionCss='';document.head.append(css);}
   document.body.append(dialog);const form=dialog.querySelector('form'),status=dialog.querySelector('[role=status]'),f=name=>form.elements.namedItem(name);let tested='',controller;
   for(const name of ['provider','endpoint','model','key'])f(name).value=connection[name];
   for(const model of serverModels)f('serverModel').append(new Option(`${model.name} · ${model.runtime}`,String(model.accountId)));
@@ -139,10 +205,23 @@ export function openModelConnection({testServer,onChange=()=>{},serverModels=[],
     dialog.querySelector('[data-server]').hidden=mode!=='server';
     dialog.querySelector('[data-custom]').hidden=mode==='server';
     dialog.querySelector('[data-key]').hidden=mode!=='custom';
+    presetLabel.hidden=mode!=='custom';
+    presetSelect.value=Object.keys(externalPresets).find(id=>externalPresets[id].endpoint===f('endpoint').value.trim())||'';
+    const preset=mode==='custom'?externalPresets[presetSelect.value]:null;
     f('endpoint').placeholder=mode==='ollama'?'http://127.0.0.1:11434':'https://provider.example/v1/chat/completions';
-    f('model').placeholder=mode==='ollama'?'填写 ollama list 中的模型 ID':'填写服务商提供的 model ID';
+    f('model').placeholder=mode==='ollama'?'填写 ollama list 中的模型 ID':preset?.modelHint||'填写服务商提供的 model ID';
     dialog.querySelector('[data-route]').textContent={server:'输入和当前上下文发给本站 Linux 模型。',ollama:'浏览器直接连接本机 Ollama。若连接被浏览器拒绝，请检查 Ollama 的来源白名单。',custom:'输入、当前上下文和 Key 直接发给所填服务商。Key 只在当前页面内存保留。'}[mode];
     tested='';status.textContent='';
+  };
+  presetSelect.oninput=event=>{
+    event.stopPropagation();
+    const preset=externalPresets[presetSelect.value];
+    const endpoint=preset?.endpoint||'';
+    if(endpoint!==f('endpoint').value.trim()){
+      controller?.abort();
+      f('endpoint').value=endpoint;f('key').value='';f('model').value=preset?.model||'';f('consent').checked=false;
+    }
+    update();
   };
   form.oninput=update;update();
   dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{controller?.abort();f('key').value='';dialog.remove();},{once:true});

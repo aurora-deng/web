@@ -1,0 +1,10 @@
+{
+  "schema": "reviewed-frontend-asset-evolution-v1",
+  "path": "frontend/phase11/asset-manifest.json",
+  "baseCommit": "e8c5c37136fd37c28b0c483af82cfd9b78eb59a7",
+  "migrationSha256": "9990dc6e3785682320bbe007ec293cc7399bc863ae0759cbc58109171ba81af2",
+  "implementationSha256": "58300891f7387073c011cd8610c5fec2d4cd26b45d02b7bb79c50b4a2db3b2ca",
+  "version": "17feb698eaffa78a",
+  "nativeFiles": 164,
+  "reason": "更新求职、工具箱、本地听书、聊天线程与单聊通话的前端依赖版本，修复求职备份重复导入并约束本机模型生成的读物结构。"
+}

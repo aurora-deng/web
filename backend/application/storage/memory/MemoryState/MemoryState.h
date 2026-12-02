@@ -43,6 +43,7 @@ struct MemoryState {
         std::unordered_map<ConversationId, Conversation> conversations;
         std::map<MemberKey, ConversationMember> members;
         std::map<MemberKey,webserver::chat::ConversationPreference> conversationPreferences;
+        std::map<MemberKey, std::map<MessageId,std::uint64_t>> threadFollows;
         std::unordered_map<MessageId, Message> messages;
         std::unordered_map<ConversationId, std::vector<MessageId>> messageIds;
         std::map<IdempotencyKey, MessageId> idempotency;

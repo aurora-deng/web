@@ -1,19 +1,21 @@
-import { WebAssistantPanel } from '../WebAssistantPanel/WebAssistantPanel.js?v=6379cfd433c352a5';
-import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=6379cfd433c352a5';
-import { openSpeechSettings } from '../SpeechSettings/SpeechSettings.js?v=6379cfd433c352a5';
-import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=6379cfd433c352a5';
-import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=6379cfd433c352a5';
-import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=6379cfd433c352a5';
-import { conversationStore, preferenceSite } from '../PersonalAgent/PreferenceStore.js?v=6379cfd433c352a5';
-import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=6379cfd433c352a5';
-import { utf8Bytes } from '../PersonalAgent/ContextWindow.js?v=6379cfd433c352a5';
+import { WebAssistantPanel } from '../WebAssistantPanel/WebAssistantPanel.js?v=17feb698eaffa78a';
+import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=17feb698eaffa78a';
+import { openSpeechSettings } from '../SpeechSettings/SpeechSettings.js?v=17feb698eaffa78a';
+import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=17feb698eaffa78a';
+import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=17feb698eaffa78a';
+import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=17feb698eaffa78a';
+import { conversationStore, preferenceSite } from '../PersonalAgent/PreferenceStore.js?v=17feb698eaffa78a';
+import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=17feb698eaffa78a';
+import { utf8Bytes } from '../PersonalAgent/ContextWindow.js?v=17feb698eaffa78a';
+import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=17feb698eaffa78a';
+import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=17feb698eaffa78a';
 const node=(tag,text='',className='')=>{const e=document.createElement(tag);e.textContent=text;if(className)e.className=className;return e;};
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');
 /** 小研的两个入口共享本机对话目录，已有的两类会话各自保留。 */
 export class AssistantPanel {
   constructor(host,{surface='sidebar',close}={}){
     this.host=host;this.surface=surface;this.close=close;this.api=new LocalAssistantApi();this.thread='';this.generation='';this.polling=false;this.disposed=false;this.shortcut='Alt+j';
-    if(!document.getElementById('nebula-assistant-style')){const css=document.createElement('link');css.id='nebula-assistant-style';css.rel='stylesheet';css.href='/phase11/shared/AssistantPanel/AssistantPanel.css?v=6379cfd433c352a5';document.head.append(css);}
+    if(!document.getElementById('nebula-assistant-style')){const css=document.createElement('link');css.id='nebula-assistant-style';css.rel='stylesheet';css.href='/phase11/shared/AssistantPanel/AssistantPanel.css?v=17feb698eaffa78a';document.head.append(css);}
     host.classList.add('private-assistant');
     host.innerHTML=`
       <header class="assistant-heading">
@@ -32,6 +34,7 @@ export class AssistantPanel {
           <select aria-label="私人会话"></select>
           <button data-new type="button">新对话</button><button data-delete-thread type="button">删除</button>
           <button data-model-settings type="button">模型连接</button>
+          <button data-browser-ai type="button" title="协作任务和进度留在小研">请其他 AI 协助</button>
           <button data-personalization type="button" hidden>个性化记忆</button>
         </div>
         <div class="assistant-messages" aria-live="polite"></div>
@@ -79,6 +82,7 @@ export class AssistantPanel {
     host.querySelectorAll('[data-tab]').forEach(button=>button.onclick=()=>this.tab(button.dataset.tab));this.tab('chat');
     this.select.onchange=()=>{this.thread=this.select.value;this.rememberThread();this.loadMessages().catch(e=>this.error(e));};
     host.querySelector('[data-model-settings]').onclick=()=>this.tab('settings');
+    host.querySelector('[data-browser-ai]').onclick=()=>this.delegate(this.input.value);
     host.querySelector('[data-new]').onclick=()=>this.newThread().catch(e=>this.error(e));
     host.querySelector('[data-delete-thread]').onclick=async()=>{
       const thread=this.thread;
@@ -165,6 +169,8 @@ export class AssistantPanel {
     if(this.generation||this.sending)throw new Error('请等待当前回答完成，或先停止生成');
     const text=this.input.value.trim();
     if(!text)return;
+    const task=delegationTask(text);
+    if(task!==null){this.delegate(task);return;}
     if(utf8Bytes(text)>8192)throw new Error('单条私人消息上限为 8 KiB，请将这条消息拆分。');
     const aiUserId=this.host.querySelector('[data-ai]').value;
     if(!aiUserId){this.tab('settings');throw new Error('请先选择已绑定 ONNX 的私人模型');}
@@ -241,6 +247,10 @@ export class AssistantPanel {
   async importFile(file){if(!file)return;if(file.size>10*1024*1024)throw new Error('单份资料最多 10 MiB');const extension='.'+file.name.split('.').pop().toLowerCase();this.status.textContent='正在本机解析和建立索引…';await this.api.request('/documents/import',{method:'POST',body:file,headers:{'Content-Type':'application/octet-stream','X-Document-Extension':extension,'X-Document-Authorized':String(this.host.querySelector('[data-consent]').checked)}});this.status.textContent='原文与索引已保存在本机';await this.loadDocuments();}
   async loadDocuments(){if(!this.api.account)return;const items=await this.api.request('/documents'),host=this.host.querySelector('[data-documents]');host.replaceChildren();for(const d of items){const card=node('article','', 'assistant-item');card.append(node('strong',d.title));const label=node('label','允许检索片段发送到自有后端');const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=d.authorized;label.prepend(checkbox);checkbox.onchange=()=>this.api.request('/documents/'+d.id,{method:'PATCH',data:{enabled:true,authorized:checkbox.checked}}).catch(e=>this.error(e));const remove=node('button','删除原文与索引');remove.onclick=async()=>{if(!confirm('删除这份本机资料？'))return;try{await this.api.request('/documents/'+d.id,{method:'DELETE'});await this.loadDocuments();}catch(e){this.error(e);}};card.append(label,remove);host.append(card);}if(!items.length)host.append(node('p','还没有导入资料。'));}
   async loadMemories(){if(!this.api.account)return;const items=await this.api.request('/memories'),host=this.host.querySelector('[data-memories]');host.replaceChildren();for(const memory of items){const card=node('article','','assistant-item'),input=node('textarea');input.value=memory.text;input.maxLength=2000;const enabled=document.createElement('input');enabled.type='checkbox';enabled.checked=memory.enabled;const label=node('label','启用');label.prepend(enabled);const save=node('button','保存修改');save.onclick=()=>this.api.request('/memories/'+memory.id,{method:'PATCH',data:{text:input.value,enabled:enabled.checked}}).then(()=>this.status.textContent='记忆已更新').catch(e=>this.error(e));const remove=node('button','删除');remove.onclick=()=>this.api.request('/memories/'+memory.id,{method:'DELETE'}).then(()=>this.loadMemories()).catch(e=>this.error(e));card.append(input,label,save,remove);host.append(card);}}
-  dispose(){this.disposed=true;this.turnController?.abort();this.agent?.dispose();this.preferenceDialog?.close();this.web?.dispose();}
+  delegate(initialText){
+    if(this.ready&&!this.disposed&&!this.browserAiDialog?.open)
+      this.browserAiDialog=openBrowserAiDelegation({initialText,localApi:this.api});
+  }
+  dispose(){this.disposed=true;this.turnController?.abort();this.agent?.dispose();this.preferenceDialog?.close();this.browserAiDialog?.close();this.web?.dispose();}
 }
-export { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=6379cfd433c352a5';
+export { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=17feb698eaffa78a';

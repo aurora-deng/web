@@ -451,6 +451,7 @@ if(WEBSERVER_ENABLE_PHASE11)
         backend/application/modules/accounts/transport/Phase11AuthHttp/Phase11AuthHttp.cpp
         backend/application/modules/chat/transport/Phase11SocialChatHttp/Phase11SocialChatHttp.cpp
         backend/application/modules/chat/transport/ChatWorkspaceHttp/ChatWorkspaceHttp.cpp
+        backend/application/modules/chat/transport/DirectCallSignals/DirectCallSignals.cpp
         backend/application/modules/files/transport/Phase11FileHttp/Phase11FileHttp.cpp
         backend/application/modules/ai/transport/Phase11KnowledgeHttp/Phase11KnowledgeHttp.cpp
         backend/application/modules/ai/transport/Phase11TrainingHttp/Phase11TrainingHttp.cpp

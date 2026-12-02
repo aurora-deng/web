@@ -30,11 +30,12 @@ namespace webserver::phase11 {
             m.state=r.value(row,10)=="recalled"?MessageState::Recalled:MessageState::Active;
             m.recalledBy=optionalId(r,row,11);
             if(!r.isNull(row,12))m.recalledAt=time(r,row,12);
+            m.threadRootId=optionalId(r,row,13);
             return m;
         }
     }
     std::string PostgresMessageRepository::columns(std::string p){
-        return p+"id,"+p+"conversation_id,"+p+"conversation_seq,"+p+"sender_id,"+p+"client_message_id,"+p+"body,"+p+"model_node_id,"+p+"model_version_id,"+p+"adapter_name,(extract(epoch FROM "+p+"created_at)*1000000)::bigint,"+p+"state,"+p+"recalled_by,(extract(epoch FROM "+p+"recalled_at)*1000000)::bigint";
+        return p+"id,"+p+"conversation_id,"+p+"conversation_seq,"+p+"sender_id,"+p+"client_message_id,"+p+"body,"+p+"model_node_id,"+p+"model_version_id,"+p+"adapter_name,(extract(epoch FROM "+p+"created_at)*1000000)::bigint,"+p+"state,"+p+"recalled_by,(extract(epoch FROM "+p+"recalled_at)*1000000)::bigint,"+p+"thread_root_id";
     }
     std::vector<Message>PostgresMessageRepository::hydrate(PGconn*c,const pg::Result&rows){
         std::vector<Message>result;

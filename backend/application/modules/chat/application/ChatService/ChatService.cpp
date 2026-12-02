@@ -23,6 +23,27 @@ Conversation ChatService::requireConversation(ConversationId conversation) const
     return *found;
 }
 
+UserId ChatService::directCallPeer(UserId actor, ConversationId conversation) const
+{
+    const auto current = requireConversation(conversation);
+    if (current.kind != ConversationKind::Direct || current.state != ConversationState::Active)
+        throw ApplicationError(ErrorCode::Forbidden, "call requires an active direct conversation");
+    bool actorIsAi = false;
+    (void)requireMember(actor, conversation, &actorIsAi);
+    const auto members = conversations_.listMembers(conversation);
+    const auto peer = std::find_if(members.begin(), members.end(), [actor](const auto &member)
+    { return member.userId != actor; });
+    if (members.size() != 2 || peer == members.end() || actorIsAi)
+        throw ApplicationError(ErrorCode::Forbidden, "call requires two human participants");
+
+    const auto user = users_.findUser(peer->userId);
+    if (!user || user->disabled || user->aiAccount ||
+        social_.blockedEitherDirection(actor, peer->userId) ||
+        !social_.areFriends(actor, peer->userId))
+        throw ApplicationError(ErrorCode::Forbidden, "call is restricted by contact permissions");
+    return peer->userId;
+}
+
 ConversationMember ChatService::requireMember(
     UserId user, ConversationId conversation, bool *aiAccount) const
 {
@@ -312,6 +333,14 @@ AppendMessageResult ChatService::sendText(
                        std::move(body), std::nullopt, now, std::move(trace));
 }
 
+AppendMessageResult ChatService::sendThreadReply(
+    UserId sender, ConversationId conversation, MessageId root,
+    std::string clientMessageId, std::string body, TimePoint now)
+{
+    return sendMessage(sender, conversation, std::move(clientMessageId),
+                       std::move(body), std::nullopt, now, {}, root);
+}
+
 AppendMessageResult ChatService::sendFile(
     UserId sender, ConversationId conversation,
     std::string clientMessageId, std::string caption, FileId file,
@@ -327,7 +356,8 @@ AppendMessageResult ChatService::sendFile(
 AppendMessageResult ChatService::sendMessage(
     UserId sender, ConversationId conversation,
     std::string clientMessageId, std::string body,
-    std::optional<FileId> file, TimePoint now, MessageModelTrace trace)
+    std::optional<FileId> file, TimePoint now, MessageModelTrace trace,
+    std::optional<MessageId> threadRootId)
 {
     const telemetry::BusinessOperation observation(telemetry::Series::ChatSend);
     if (clientMessageId.empty() || clientMessageId.size() > 128)
@@ -378,10 +408,17 @@ AppendMessageResult ChatService::sendMessage(
             throw ApplicationError(ErrorCode::Forbidden,
                                    "only the file owner can send this upload");
     }
+    if (threadRootId)
+    {
+        const auto root = messages_.findMessage(*threadRootId);
+        if (!root || root->conversationId != conversation || root->threadRootId)
+            throw ApplicationError(ErrorCode::NotFound, "thread root not found in this conversation");
+    }
     const auto originalBody = body;
-    auto appended = messages_.appendMessage(
-        {0, conversation, 0, sender, std::move(clientMessageId),
-         body, std::move(trace), now});
+    Message message{0, conversation, 0, sender, std::move(clientMessageId),
+                    body, std::move(trace), now};
+    message.threadRootId = threadRootId;
+    auto appended = messages_.appendMessage(std::move(message));
     if (!appended.inserted)
     {
         // 相同幂等键只允许重放完全相同的命令。文件 ID 也属于命令内容，防止
@@ -391,7 +428,7 @@ AppendMessageResult ChatService::sendMessage(
                                   ? existing.attachments.empty()
                                   : existing.attachments.size() == 1 &&
                                         existing.attachments.front().fileId == *file;
-        if (existing.body != originalBody || !sameFile)
+        if (existing.body != originalBody || !sameFile || existing.threadRootId != threadRootId)
             throw ApplicationError(ErrorCode::Conflict,
                                    "client message id was reused with different content");
         transaction->commit();
