@@ -1,4 +1,5 @@
 const entries = new Map();
+const suspended = new Set();
 let popBound = false;
 
 function stack() {
@@ -28,7 +29,7 @@ function syncHistory() {
   if (retained.size !== stack().length) write([...retained], true);
 }
 
-export function registerDialog(dialog, { kind = 'dialog', key = dialog.id, restore = false } = {}) {
+export function registerDialog(dialog, { kind = 'dialog', key = dialog.id, restore = true } = {}) {
   if (!key || entries.has(key) || !['drawer','sheet','dialog'].includes(kind)) return;
   entries.set(key, { dialog, kind, restore });
   dialog.dataset.uiLayer = kind;
@@ -37,8 +38,17 @@ export function registerDialog(dialog, { kind = 'dialog', key = dialog.id, resto
     const open = dialog.open;
     if (open === previous) return;
     previous = open;
+    if (!open && suspended.delete(key)) return;
+    if (open) suspended.delete(key);
     const current = stack();
-    if (open && !current.includes(key)) write([...current, key]);
+    if (open && !current.includes(key)) {
+      write([...current, key]);
+      for (const [otherId, entry] of entries) {
+        if (otherId === key || !entry.dialog.open) continue;
+        suspended.add(otherId);
+        entry.dialog.close();
+      }
+    }
     if (!open && current.at(-1) === key) history.back();
     else if (!open && current.includes(key)) write(current.filter(id => id !== key), true);
   });

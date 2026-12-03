@@ -17,6 +17,7 @@
   <symbol id="settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2 2m8.8 8.8 2 2m-12.8 0 2-2m8.8-8.8 2-2M8 4.5a8.5 8.5 0 1 1 0 15"/></symbol>
   <symbol id="scan" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5m2-3h12"/></symbol>
   <symbol id="menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
   <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></symbol>
   <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
   <symbol id="back" viewBox="0 0 24 24"><path d="m10 6-6 6 6 6M4 12h16"/></symbol>
@@ -37,5 +38,7 @@
   <symbol id="play" viewBox="0 0 24 24"><path d="M8 4v16l12-8z"/></symbol>
   <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14"/></symbol>
   <symbol id="cards" viewBox="0 0 24 24"><rect x="8" y="6" width="12" height="15" rx="2"/><path d="m6 17-3-1V4l12-2v2m-3 9 2-3 2 3-2 3z"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="m4 12 16-8-5 16-3-7-8-1zM12 13l8-9"/></symbol>
+  <symbol id="stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
 </svg>
 

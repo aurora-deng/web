@@ -14,7 +14,7 @@ RankSnapshot RankingPostgresRepository::latest() const {
     auto v=sql_.query("SELECT id,floor(extract(epoch FROM settled_at)*1000)::bigint FROM tree_rank_versions ORDER BY id DESC LIMIT 1");
     if(v.empty()) return result;
     result.version=std::stoull(v[0][0]);result.settledAt=std::stoll(v[0][1]);
-    for(auto &r:sql_.query("SELECT post_id,score FROM tree_rank_entries WHERE version_id=$1 ORDER BY rank",{v[0][0]})) result.entries.push_back({std::stoull(r[0]),std::stod(r[1])});
+    for(auto &r:sql_.query("SELECT e.post_id,e.score FROM tree_rank_entries e JOIN tree_posts p ON p.id=e.post_id WHERE e.version_id=$1 AND p.state='published' AND p.tree_channel AND p.visibility='members' ORDER BY e.rank",{v[0][0]})) result.entries.push_back({std::stoull(r[0]),std::stod(r[1])});
     return result;
 }
 RankSnapshot RankingPostgresRepository::save(Milliseconds slot,Milliseconds now,const std::vector<RankEntry>&entries) {
@@ -33,7 +33,7 @@ RankSnapshot RankingPostgresRepository::latestCategory(Id category) const {
         "FROM (SELECT id,settled_at FROM tree_rank_versions ORDER BY id DESC LIMIT 1) v LEFT JOIN LATERAL ("
         "SELECT e.post_id,e.score,e.rank FROM tree_category_rank_entries e "
         "JOIN tree_categories c ON c.id=e.category_id AND c.active "
-        "JOIN tree_posts p ON p.id=e.post_id AND p.state='published' AND p.tree_channel "
+        "JOIN tree_posts p ON p.id=e.post_id AND p.state='published' AND p.tree_channel AND p.visibility='members' "
         "WHERE e.version_id=v.id AND e.category_id=$1) r ON true ORDER BY r.rank", {std::to_string(category)});
     if (rows.empty()) return {};
     RankSnapshot snapshot{std::stoull(rows.front()[0]), std::stoll(rows.front()[1]), {}};

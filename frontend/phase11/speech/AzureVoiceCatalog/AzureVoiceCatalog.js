@@ -1,4 +1,4 @@
-import { boundedSpeechBody } from '../../shared/SpeechPlayback/SpeechPlayback.js?v=1fc8b9d200d79382';
+import { boundedSpeechBody } from '../../shared/SpeechPlayback/SpeechPlayback.js?v=8d89f246b703d393';
 
 /** Query the user's own resource, never a relay. Only voice metadata leaves this helper. */
 export async function fetchAzureVoices(profile,key,{fetcher=fetch,signal}={}) {

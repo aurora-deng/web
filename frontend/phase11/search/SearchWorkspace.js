@@ -1,10 +1,11 @@
-import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=1fc8b9d200d79382';
-import { accountEntry } from '../shared/AccountSession/AccountSession.js?v=1fc8b9d200d79382';
-import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=1fc8b9d200d79382';
-import { contactsApi } from '../contacts/ContactsApi/ContactsApi.js?v=1fc8b9d200d79382';
-import { treeApi } from '../tree/TreeApi/TreeApi.js?v=1fc8b9d200d79382';
-import { storyText } from '../tree/StoryPreview/StoryPreview.js?v=1fc8b9d200d79382';
-import { newSearchHistory } from './SearchHistory.js?v=1fc8b9d200d79382';
+import { wishesApi } from '../wishes/WishesApi/WishesApi.js?v=8d89f246b703d393';
+import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=8d89f246b703d393';
+import { accountEntry } from '../shared/AccountSession/AccountSession.js?v=8d89f246b703d393';
+import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=8d89f246b703d393';
+import { contactsApi } from '../contacts/ContactsApi/ContactsApi.js?v=8d89f246b703d393';
+import { treeApi } from '../tree/TreeApi/TreeApi.js?v=8d89f246b703d393';
+import { storyText } from '../tree/StoryPreview/StoryPreview.js?v=8d89f246b703d393';
+import { newSearchHistory } from './SearchHistory.js?v=8d89f246b703d393';
 
 const $ = id => document.getElementById(id);
 const api = new BusinessApi();
@@ -87,6 +88,7 @@ function topicLink(item) {
 }
 
 async function showHot(signal) {
+  const wishlist=api.request(wishesApi.getWishes({}),{signal}).catch(()=>null);
   $('community-hot-list').replaceChildren();
   expand.hidden = true;
   hot.hidden = false;
@@ -117,12 +119,20 @@ async function showHot(signal) {
     return row;
   });
   if (!rows.length) rows.push(label('li', '当前没有可展示的主题。'));
+  const wishes=await wishlist;
+  if(signal.aborted) return;
+  if(wishes?.self) {
+    const pinned=label('li',null,'hot-wish-entry');
+    pinned.append(label('span','0','topic-rank'),link('我的许愿树','/community/tree'),
+      label('small',`我的 ${wishes.count} 块牌 · 今日 +${wishes.today}`));
+    rows.unshift(pinned);
+  }
   $('community-hot-list').replaceChildren(...rows);
   expand.hidden = limit === 50 || result.items.length < limit;
 }
 
 async function showResults({ q, kind }, signal, append) {
-  const search = new URLSearchParams({ q, limit:'20' });
+  const search = new URLSearchParams({ q, limit:'20', ...(kind==='post'?{publicOnly:'true'}:{}) });
   let items;
   if (kind === 'user') {
     if (append) search.set('after', cursor);

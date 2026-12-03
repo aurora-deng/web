@@ -18,3 +18,9 @@ body[data-workspace=tools]{background:var(--bg);color:var(--text);font-family:sy
 #reader-paper{white-space:pre-wrap;overflow-wrap:anywhere;max-height:600px;overflow:auto;line-height:1.85;border:1px solid var(--line);border-radius:12px;padding:24px;background:var(--surface-2);min-height:160px}
 @media(max-width:760px){.tools-workspace{padding:18px 12px 86px}.tools-workspace header,.tool-card{padding:19px}}
 @media(max-width:600px){.reader-layout{grid-template-columns:1fr}.reader-layout nav{max-height:150px}.reader-layout #reader-paper{padding:15px}}
+
+.tools-directory,.tool-action-buttons{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.tools-directory p{margin:0}.tool-receipt{padding:12px 0;border-top:1px solid var(--line)}
+.tool-card textarea{min-height:6rem;width:100%;box-sizing:border-box;background:var(--surface-2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px}
+
+#matlab-import-plot{max-width:100%;height:auto}#matlab-import-result{max-height:24rem;overflow:auto}

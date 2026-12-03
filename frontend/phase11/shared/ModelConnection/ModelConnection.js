@@ -1,9 +1,13 @@
-import { enhanceSelect } from '../DesignSystem/Dropdown.js?v=1fc8b9d200d79382';
+import { enhanceSelect } from '../DesignSystem/Dropdown.js?v=8d89f246b703d393';
 
 // Key 仅保存在当前页面模块内存；不进入 Cookie、Web Storage、URL 或本站服务器。
 let connection={provider:'server',endpoint:'',model:'',key:''};
 export function modelConnection(){return {...connection};}
 export function resetModelConnection(){connection={provider:'server',endpoint:'',model:'',key:''};}
+export function setModelConnection(value) {
+  validateConnection(value);
+  connection={...value};
+}
 const localHosts=['localhost','127.0.0.1','[::1]'];
 export const openRouterFreeModel = Object.freeze({
   endpoint: 'https://openrouter.ai/api/v1/chat/completions',
@@ -185,6 +189,20 @@ export async function requestOwnModel(value,messages,{signal,maxTokens=1024,onTe
   }
   if(typeof reply!=='string'||!reply.trim())throw Error('连接到了接口，但未收到有效模型回答，不能判定连接成功。');return reply;
 }
+export const defaultOllamaEndpoint = 'http://127.0.0.1:11434';
+
+export async function discoverOllamaModels({signal} = {}) {
+  const response = await fetch(defaultOllamaEndpoint + '/api/tags', {
+    credentials:'omit', referrerPolicy:'no-referrer', redirect:'error', cache:'no-store', signal,
+  });
+  if (!response.ok) throw new Error('Ollama 没有返回可用的模型清单。');
+  const data = JSON.parse(await responseText(response, 256 * 1024));
+  if (!Array.isArray(data?.models)) throw new Error('Ollama 模型清单格式无效。');
+  return [...new Set(data.models.map(row => row?.name).filter(name =>
+    typeof name === 'string' && name.trim() && name.length <= 160 && !/[\r\n]/.test(name)
+  ))].slice(0,64);
+}
+
 export function openModelConnection({testServer,onChange=()=>{},serverModels=[],serverModel=''}={}){
   const dialog=document.createElement('dialog');dialog.className='model-connection';
   dialog.innerHTML='<header><h2>小研的模型连接</h2><button type=button data-close aria-label="关闭模型连接">×</button></header><form><label>连接方式<select name=provider><option value=server>本站模型 · Linux</option><option value=ollama>本机 Ollama · 浏览器直连</option><option value=custom>自带 API · OpenAI 兼容</option></select></label><label data-server>选择本站模型<select name=serverModel aria-label="检测的本站模型"></select></label><section data-custom hidden><label>接口地址<input name=endpoint type=url maxlength=2048></label><label>模型 ID<input name=model maxlength=160></label><label data-key>API Key<input name=key type=password autocomplete=new-password maxlength=4096 placeholder="仅保留在当前页面内存"></label></section><p data-route></p><label><input name=consent type=checkbox>我了解当前连接的数据流向。测试会发送固定的简短文本，外部服务商可能计费。</label><p role=status aria-live=polite></p><footer><button type=button data-test>测试连接</button><button type=submit>使用此连接</button></footer></form>';
@@ -193,10 +211,10 @@ export function openModelConnection({testServer,onChange=()=>{},serverModels=[],
   presetSelect.append(new Option('手动填写',''));
   for(const [id,preset] of Object.entries(externalPresets))presetSelect.append(new Option(preset.label,id));
   dialog.querySelector('[data-custom]').prepend(presetLabel);
-  const style=document.querySelector('[data-model-connection-css]');if(!style){const css=document.createElement('link');css.rel='stylesheet';css.href='/phase11/shared/ModelConnection/ModelConnection.css?v=1fc8b9d200d79382';css.dataset.modelConnectionCss='';document.head.append(css);}
+  const style=document.querySelector('[data-model-connection-css]');if(!style){const css=document.createElement('link');css.rel='stylesheet';css.href='/phase11/shared/ModelConnection/ModelConnection.css?v=8d89f246b703d393';css.dataset.modelConnectionCss='';document.head.append(css);}
   document.body.append(dialog);const form=dialog.querySelector('form'),status=dialog.querySelector('[role=status]'),f=name=>form.elements.namedItem(name);let tested='',controller;
   for(const name of ['provider','endpoint','model','key'])f(name).value=connection[name];
-  for(const model of serverModels)f('serverModel').append(new Option(`${model.name} · ${model.runtime}`,String(model.accountId)));
+  for(const model of serverModels)f('serverModel').append(new Option(`${model.display_name || model.name} · ${model.runtime}`,String(model.accountId)));
   if(!serverModels.length)f('serverModel').append(new Option('未发现可用的本站模型',''));
   if(serverModels.some(model=>String(model.accountId)===serverModel))f('serverModel').value=serverModel;
   enhanceSelect(f('provider'), '连接方式');

@@ -29,6 +29,7 @@ public:
 
     TreeService& tree() noexcept;
     ModerationService& moderation() noexcept;
+    void settleWishRank();
     void setCache(IQueryCache*) noexcept;
     void registerRoutes(Router&);
     void stop() noexcept;

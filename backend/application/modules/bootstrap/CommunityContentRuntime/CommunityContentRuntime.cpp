@@ -11,6 +11,8 @@
 #include "backend/application/modules/tree/infrastructure/TreeTrainingPostgres/TreeTrainingPostgres.h"
 #include "backend/application/modules/tree/transport/TreeTrainingHttp/TreeTrainingHttp.h"
 
+#include "backend/application/modules/wishes/transport/PersonalWishHttp/PersonalWishHttp.h"
+
 #include <cstdlib>
 
 namespace webserver::function3 {
@@ -33,6 +35,8 @@ struct CommunityContentRuntime::Impl {
     ActivityPostgresViews activityViews;
     ActivityService activities;
     ActivityHttp activityHttp;
+    PersonalWishPostgres wishes;
+    PersonalWishHttp wishHttp;
     FfmpegMediaProcessor mediaProcessor;
     TreeMediaPostgresRepository mediaRepository;
     TreeMediaService mediaService;
@@ -50,6 +54,7 @@ struct CommunityContentRuntime::Impl {
           trainingRepository(sql), training(sql, bridge, trainingRepository, events), trainingHttp(auth, executor, training),
           activityViews(sql), activities(sql, bridge, tree, activityViews, activityViews),
           activityHttp(auth, executor, activities, social),
+          wishes(sql, tree), wishHttp(auth, executor, wishes),
           mediaProcessor(configured("WEB_FUNCTION3_FFMPEG_ROOT",
                                     "/home/pikachu/phase11-deps/ffmpeg/8.1.3/install"),
                          configured("WEB_FUNCTION3_MEDIA_ROOT",
@@ -67,9 +72,11 @@ CommunityContentRuntime::CommunityContentRuntime(
 CommunityContentRuntime::~CommunityContentRuntime() { stop(); }
 TreeService& CommunityContentRuntime::tree() noexcept { return impl_->tree; }
 ModerationService& CommunityContentRuntime::moderation() noexcept { return impl_->moderation; }
-void CommunityContentRuntime::setCache(IQueryCache* cache) noexcept { impl_->treeHttp.setCache(cache); }
+void CommunityContentRuntime::settleWishRank() { impl_->wishes.settleRank(); }
+void CommunityContentRuntime::setCache(IQueryCache* cache) noexcept { impl_->treeHttp.setCache(cache); impl_->wishHttp.setCache(cache); }
 void CommunityContentRuntime::registerRoutes(Router& router) {
     impl_->activityHttp.registerRoutes(router);
+    impl_->wishHttp.registerRoutes(router);
     impl_->treeHttp.registerRoutes(router);
     impl_->trainingHttp.registerRoutes(router);
     impl_->mediaHttp.registerRoutes(router);

@@ -156,9 +156,9 @@ StoredFileSummary LocalFileStorage::inspect(const std::filesystem::path &path)
             throw ioError("read stored file");
         }
         if (count == 0) break;
-        if (prefix.size() < 32)
+        if (prefix.size() < 64)
             prefix.append(buffer.data(), std::min<std::size_t>(
-                static_cast<std::size_t>(count), 32 - prefix.size()));
+                static_cast<std::size_t>(count), 64 - prefix.size()));
         if (EVP_DigestUpdate(digest.get(), buffer.data(),
                              static_cast<std::size_t>(count)) != 1)
             throw std::runtime_error("SHA-256 update failed");

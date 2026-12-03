@@ -1,27 +1,64 @@
-import { sharedApi } from '../SharedApi/SharedApi.js?v=1fc8b9d200d79382';
-import { readAdminRole } from '../../admin/AdminAccess/AdminAccess.js?v=1fc8b9d200d79382';
-import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=1fc8b9d200d79382';
-import { accountEntry, protectRestoredWorkspace } from '../AccountSession/AccountSession.js?v=1fc8b9d200d79382';
-import { mountTheme } from '../Theme/Theme.js?v=1fc8b9d200d79382';
-import { companionSession } from '../ClientBootstrap/ClientBootstrap.js?v=1fc8b9d200d79382';
-import { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=1fc8b9d200d79382';
-import { mountChatBackdrop } from '../../chat/ChatBackdrop/ChatBackdrop.js?v=1fc8b9d200d79382';
-import { icon } from '../DesignSystem/Icon.js?v=1fc8b9d200d79382';
-import { registerDialog } from '../DesignSystem/DialogHistory.js?v=1fc8b9d200d79382';
-import { mountMessagePrivacy } from '../../contacts/MessagePrivacy/MessagePrivacy.js?v=1fc8b9d200d79382';
-import { mountQuickSearchTopics } from '../../search/QuickSearchTopics.js?v=1fc8b9d200d79382';
+import { sharedApi } from '../SharedApi/SharedApi.js?v=8d89f246b703d393';
+import { readAdminRole } from '../../admin/AdminAccess/AdminAccess.js?v=8d89f246b703d393';
+import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=8d89f246b703d393';
+import { accountEntry, protectRestoredWorkspace } from '../AccountSession/AccountSession.js?v=8d89f246b703d393';
+import { mountTheme } from '../Theme/Theme.js?v=8d89f246b703d393';
+import { companionSession } from '../ClientBootstrap/ClientBootstrap.js?v=8d89f246b703d393';
+import { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=8d89f246b703d393';
+import { mountChatBackdrop } from '../../chat/ChatBackdrop/ChatBackdrop.js?v=8d89f246b703d393';
+import { icon } from '../DesignSystem/Icon.js?v=8d89f246b703d393';
+import { mountSharedDropdowns } from '../DesignSystem/Dropdown.js?v=8d89f246b703d393';
+import { registerDialog } from '../DesignSystem/DialogHistory.js?v=8d89f246b703d393';
+import { mountMessagePrivacy } from '../../contacts/MessagePrivacy/MessagePrivacy.js?v=8d89f246b703d393';
+import { mountQuickSearchTopics } from '../../search/QuickSearchTopics.js?v=8d89f246b703d393';
 
 const sections = [
-  { page:'study', title:'升学', icon:'study', href:'/phase11/study/' },
-  { page:'jobs', title:'求职', icon:'briefcase', href:'/phase11/jobs/' },
-  { page:'interest', title:'兴趣', icon:'compass', href:'/phase11/tree/#tree' },
-  { page:'tools', title:'工具', icon:'tools', href:'/phase11/tools/' },
+  { page:'study', title:'升学', icon:'study', href:'/study' },
+  { page:'jobs', title:'求职', icon:'briefcase', href:'/career' },
+  { page:'interest', title:'兴趣', icon:'compass', href:'/interest' },
+  { page:'tools', title:'工具', icon:'tools', href:'/tools' },
 ];
-const community = { page:'tree', title:'广场', icon:'grid', href:'/phase11/tree/#feed' };
-const contacts = { page:'contacts', title:'好友关注', icon:'users', href:'/phase11/?panel=friends' };
-const profile = { page:'profile', title:'我的', icon:'user', href:'/phase11/profile/' };
-const messages = { page:'chat', title:'消息', icon:'chat', href:'/phase11/' };
+const mobileSections = [sections[3], sections[2], sections[0], sections[1]];
+const community = { page:'tree', title:'广场', icon:'grid', href:'/community' };
+const contacts = { page:'contacts', title:'好友关注', icon:'users', href:'/social/friends?panel=friends' };
+const profile = { page:'profile', title:'我的', icon:'user', href:'/me' };
+const messages = { page:'chat', title:'消息', icon:'chat', href:'/chat' };
 const home = { page:'study', title:'主页', icon:'home', href:sections[0].href };
+
+const secondaryBranches = {
+  study: [
+    ['概览', 'overview'], ['时间线', 'timeline'], ['院校', 'schools'],
+    ['分数线', 'scores'], ['试卷', 'papers'], ['资料', 'resources'],
+    ['错题', 'mistakes'],
+  ],
+  jobs: [['推荐', 'recommend'], ['已投', 'submitted'], ['收藏', 'saved'], ['公司', 'companies'], ['简历', 'resume']],
+  interest: [['编程', 'programming'], ['机器人', 'robotics'], ['考研', 'graduate-exam'], ['阅读', 'reading'], ['摄影', 'photography']],
+  tree: [['全部', 'all'], ['学习', 'study'], ['求职', 'career'], ['兴趣', 'interest'], ['树洞', 'tree-hole'], ['同校', 'campus']],
+  tools: [['最近使用', 'recent'], ['学习', 'study'], ['求职', 'career'], ['数据', 'data'], ['系统', 'system']],
+  search: [['热搜', 'hot'], ['帖子', 'posts'], ['话题', 'topics'], ['同学', 'users']],
+  read: [['在读', 'reading'], ['想读', 'want'], ['读完', 'finished']],
+  settings: [['模型管理', 'models'], ['技能管理', 'skills'], ['MCP 管理', 'mcp']],
+};
+const studyMore = [['复习','review'],['导图','mindmaps'],['心情','mood'],['考试','exams'],['通知','notifications'],['助手','assistant'],['连接','connection']];
+
+function secondaryLinks(active) {
+  const section = activePage(active);
+  const entries = secondaryBranches[section] || [];
+  const params = new URLSearchParams(location.search);
+  const current = section === 'settings' ? location.pathname.split('/').at(-1)
+    : params.get(section === 'study' ? 'view' : 'tab') || entries[0]?.[1];
+  return entries.map(([title, value]) => {
+    const url = new URL(location.href);
+    if (section === 'settings') url.pathname = '/settings/' + value;
+    else url.searchParams.set(section === 'study' ? 'view' : 'tab', value);
+    if (section === 'tree') {
+      if (value === 'all') url.searchParams.delete('topic');
+      else url.searchParams.set('topic', title);
+      url.hash = 'feed';
+    }
+    return `<a class="workspace-secondary-chip${current === value ? ' is-active' : ''}" href="${url.pathname}${url.search}${url.hash}" data-secondary-tab="${value}" aria-current="${current === value ? 'page' : 'false'}">${title}</a>`;
+  }).join('');
+}
 
 function link(entry) {
   return `<a href="${entry.href}" data-nav-page="${entry.page}" title="${entry.title}">${icon(entry.icon)}<span>${entry.title}</span></a>`;
@@ -32,9 +69,20 @@ function button(semanticIcon, label, name) {
 }
 
 function activePage(active) {
-  if (active === 'tree') return location.hash === '#feed' ? 'tree' : 'interest';
-  if (active === 'chat' && new URLSearchParams(location.search).get('panel') === 'friends') return 'contacts';
+  if (active === 'tree') return location.pathname === '/interest' || location.hash === '#tree' ? 'interest' : 'tree';
+  if (active === 'chat' && (location.pathname.startsWith('/social/') || new URLSearchParams(location.search).get('panel') === 'friends')) return 'contacts';
   return active;
+}
+
+function updateSecondaryChips(header, active) {
+  const secondary = header.querySelector('.workspace-secondary');
+  if (!secondary) return;
+  secondary.querySelector('.workspace-secondary-scroll').innerHTML = secondaryLinks(active);
+  if (activePage(active) === 'study') {
+    const current = new URLSearchParams(location.search).get('view');
+    const more = studyMore.map(([title, value]) => `<a href="/study?view=${value}" data-secondary-tab="${value}"${current === value ? ' aria-current="page"' : ''}>${title}</a>`).join('');
+    secondary.querySelector('.workspace-secondary-scroll').insertAdjacentHTML('afterend', `<div class="workspace-secondary-more"><button type="button" data-study-more aria-expanded="false">更多 ${icon('chevron')}</button><div class="workspace-secondary-more-menu" hidden>${more}</div></div>`);
+  }
 }
 
 function bindShell(header, active) {
@@ -72,9 +120,19 @@ function bindShell(header, active) {
 
   const search = header.querySelector('.workspace-search input');
   const shortcuts = new Map([['s', sections[0].href], ['c', community.href], ['i', sections[2].href], ['t', sections[3].href]]);
+  const showCommandPalette = async () => {
+    if (document.querySelector('.command-palette[open]')) return;
+    const {openCommandPalette} = await import('../CommandPalette/CommandPalette.js?v=8d89f246b703d393');
+    if (!document.querySelector('.command-palette[open]')) openCommandPalette();
+  };
   let jumpUntil = 0;
   document.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
+    if ((event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      showCommandPalette().catch(() => location.assign('/tools?tab=study'));
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
       event.preventDefault();
       search.focus();
@@ -97,12 +155,13 @@ function bindShell(header, active) {
 }
 
 // Wait for the scoped Companion session before sending account and realtime requests.
-await companionSession();
+const companion = await companionSession();
 
 export function mountNavigation(active, { api = new BusinessApi() } = {}) {
+  mountSharedDropdowns();
   if (document.getElementById('nebula-navigation')) return;
   protectRestoredWorkspace();
-  for (const href of ['/phase11/shared/DesignSystem/components.css?v=1fc8b9d200d79382', '/phase11/shared/AppNavigation/AppNavigation.css?v=1fc8b9d200d79382']) {
+  for (const href of ['/phase11/shared/DesignSystem/components.css?v=8d89f246b703d393', '/phase11/shared/AppNavigation/AppNavigation.css?v=8d89f246b703d393']) {
     const sheet = document.createElement('link');
     sheet.rel = 'stylesheet';
     sheet.href = href;
@@ -115,39 +174,50 @@ export function mountNavigation(active, { api = new BusinessApi() } = {}) {
   header.id = 'nebula-navigation';
   header.innerHTML = `
     <aside class="workspace-sidebar" id="workspace-sidebar" aria-label="工作区">
-      <a class="workspace-brand" href="/phase11/study/" title="NEBULA 主页">
+      <a class="workspace-brand" href="/study" title="NEBULA 主页">
         <span class="workspace-mark">N</span><span class="workspace-brand-name">NEBULA</span>
       </a>
       <nav class="workspace-desktop" aria-label="桌面工作区">
         <div class="workspace-nav-group">${sections.map(link).join('')}</div>
         <div class="workspace-nav-group">${[community, contacts].map(link).join('')}</div>
         <div class="workspace-privileged workspace-nav-group" aria-label="管理入口" hidden></div>
+        <a class="workspace-download-card" href="/download">
+          <span class="workspace-download-thumb">${icon('download')}</span>
+          <span class="workspace-download-copy"><strong>下载桌面客户端</strong><small>消息免打扰 · 开机自启</small></span>
+          <span class="workspace-download-cta">立即下载</span>
+        </a>
         <div class="workspace-nav-footer">${link(profile)}</div>
       </nav>
     </aside>
     <div class="workspace-topbar">
       ${button('menu', '收起侧栏', 'sidebar')}
-      <form class="workspace-search" action="/phase11/search/" role="search">
+      <form class="workspace-search" action="/search" role="search">
         ${icon('search')}
         <input type="search" name="q" maxlength="64" placeholder="搜索故事、话题或同学" aria-label="搜索故事、话题或同学">
         <kbd aria-hidden="true">Ctrl K</kbd>
       </form>
       <div class="workspace-tools">
-        <a class="ds-button ds-icon-button workspace-top-messages" href="/phase11/" title="消息" aria-label="消息">${icon('chat')}</a>
+        <a class="ds-button ds-icon-button workspace-top-messages" href="/chat" title="消息" aria-label="消息">${icon('chat')}</a>
         <a class="workspace-account" aria-busy="true" title="正在恢复账号">
           <span class="account-dot"></span><span data-nav-user>登录</span>
         </a>
-        <a class="ds-button ds-icon-button workspace-reader" href="/phase11/read/" title="书架" aria-label="书架">${icon('book')}</a>
-        <a class="ds-button workspace-publish" data-variant="primary" href="/phase11/tree/?compose=1#feed" title="发布话题" hidden>${icon('plus')}<span>发布</span></a>
+        <a class="ds-button ds-icon-button workspace-reader" href="/read/shelf" title="书架" aria-label="书架">${icon('book')}</a>
+        <a class="ds-button ds-icon-button workspace-mobile-bell" href="/chat?panel=notifications" title="通知" aria-label="通知">${icon('bell')}</a>
+        <a class="ds-button workspace-publish" data-variant="primary" href="/community?compose=1" title="发布话题" hidden>${icon('plus')}<span>发布</span></a>
+        <a class="ds-button workspace-download" href="/download" title="下载客户端">${icon('download')}<span>下载</span></a>
         ${button('settings', '设置', 'settings')}
       </div>
     </div>
+    <nav class="workspace-secondary" aria-label="当前页面分支"${secondaryBranches[activePage(active)]?.length ? '' : ' hidden'}>
+      <div class="workspace-secondary-scroll">${secondaryLinks(active)}</div>
+      <button class="ds-button workspace-secondary-filter" type="button" data-action="secondary-filter" aria-label="筛选">${icon('filter')}<span>筛选</span></button>
+    </nav>
     <div class="continue-reading" hidden>
       <a class="continue-reading-link"></a>
       <a class="ds-button ds-icon-button continue-reading-listen" title="继续听书" aria-label="继续听书">${icon('play')}</a>
       ${button('close', '隐藏继续阅读', 'close-reader-banner')}
     </div>
-    <nav class="workspace-mobile-sections" aria-label="功能分区">${sections.map(link).join('')}</nav>
+    <nav class="workspace-mobile-sections" aria-label="功能分区">${mobileSections.map(link).join('')}</nav>
     <nav class="workspace-mobile-tabs" aria-label="页面导航">${[home, community, messages, profile].map(link).join('')}</nav>
     <dialog class="workspace-drawer" aria-labelledby="workspace-settings-title">
       <div class="workspace-drawer-content">
@@ -155,15 +225,19 @@ export function mountNavigation(active, { api = new BusinessApi() } = {}) {
           <h2 id="workspace-settings-title">设置</h2>
           ${button('close', '关闭设置', 'close-settings')}
         </div>
-        <div class="workspace-settings-group">
-          <div class="workspace-setting-row"><span>主题</span><button class="ds-button ds-icon-button workspace-theme" type="button"></button></div>
-          <a data-personal-settings href="/phase11/profile/#settings" hidden>${icon('user')}<span>个人设置</span>${icon('chevron')}</a>
+        <div class="workspace-drawer-pills" aria-label="快捷入口">
+          <button class="ds-button workspace-drawer-pill" type="button" data-action="settings-shortcut">${icon('settings')}<span>设置</span></button>
+          <button class="ds-button workspace-drawer-pill" type="button" data-action="scan-shortcut" disabled title="扫一扫尚未接入二维码识别">${icon('scan')}<span>扫一扫</span></button>
         </div>
-        <div class="workspace-settings-group">
-          <div class="workspace-setting-row">${icon('bell')}<span>声音与通知</span></div>
+        <div class="workspace-settings-group workspace-drawer-card">
+          <a data-personal-settings href="/me/settings" hidden>${icon('user')}<span>个人设置</span>${icon('chevron')}</a>
+          <div class="workspace-setting-row"><span>主题</span><button class="ds-button ds-icon-button workspace-theme" type="button"></button></div>
+        </div>
+        <div class="workspace-settings-group workspace-drawer-card">
+          <div class="workspace-setting-row">${icon('bell')}<span>声音与通知</span>${icon('chevron')}</div>
           <div id="global-audio-panel"><p class="audio-placeholder">登录后可设置公告声音</p></div>
         </div>
-        <details class="workspace-settings-group" data-message-privacy hidden>
+        <details class="workspace-settings-group workspace-drawer-card" data-message-privacy hidden>
           <summary>私信权限</summary>
           <form class="stack-form compact">
             <label>允许谁给我发私信
@@ -177,15 +251,67 @@ export function mountNavigation(active, { api = new BusinessApi() } = {}) {
           </form>
           <p role="status"></p>
         </details>
-        <div class="workspace-settings-group workspace-drawer-privileged" aria-label="管理入口" hidden></div>
+        <div class="workspace-settings-group workspace-drawer-card workspace-drawer-privileged" aria-label="管理入口" hidden></div>
+        <button class="ds-button workspace-more-functions" type="button">${icon('grid')}<span>更多功能</span>${icon('chevron')}</button>
       </div>
     </dialog>`;
   document.body.prepend(header);
   const tools = header.querySelector('.workspace-tools');
   mountGlobalAssistant(tools, { fullPage:active === 'assistant' });
-  tools.insertBefore(tools.querySelector('.workspace-assistant'), tools.querySelector('[data-action=settings]'));
+  tools.insertBefore(tools.querySelector('.workspace-assistant'), tools.querySelector('.workspace-publish'));
+  tools.insertBefore(header.querySelector('.continue-reading'), tools.firstChild);
   mountTheme(header.querySelector('.workspace-theme'));
   bindShell(header, active);
+  header.querySelector('[data-action=settings-shortcut]').onclick = () => { location.href = '/me/settings'; };
+  header.querySelector('.workspace-more-functions').onclick = () => { location.href = '/tools'; };
+
+  const secondary = header.querySelector('.workspace-secondary');
+  updateSecondaryChips(header, active);
+  if (active === 'study') {
+    const moreButton = secondary.querySelector('[data-study-more]');
+    const moreMenu = secondary.querySelector('.workspace-secondary-more-menu');
+    moreButton.onclick = () => { moreMenu.hidden = !moreMenu.hidden; moreButton.setAttribute('aria-expanded', String(!moreMenu.hidden)); };
+    moreMenu.onkeydown = event => {
+      if (event.key === 'Escape') { event.preventDefault(); moreMenu.hidden = true; moreButton.setAttribute('aria-expanded', 'false'); moreButton.focus(); }
+    };
+    document.addEventListener('click', event => {
+      if (!secondary.querySelector('.workspace-secondary-more')?.contains(event.target)) {
+        moreMenu.hidden = true; moreButton.setAttribute('aria-expanded', 'false');
+      }
+    });
+    secondary.addEventListener('click', event => {
+      const chip = event.target.closest('[data-secondary-tab]');
+      if (!chip || chip.origin !== location.origin) return;
+      event.preventDefault();
+      if (chip.href !== location.href) history.pushState(history.state, '', chip.href);
+      moreMenu.hidden = true; moreButton.setAttribute('aria-expanded', 'false');
+      window.dispatchEvent(new Event('nebula:study-view'));
+      window.dispatchEvent(new Event('nebula:secondary-state'));
+    });
+  }
+  const filterButton = header.querySelector('[data-action=secondary-filter]');
+  const filterTarget = active === 'jobs' ? '#jobs-filter' : active === 'tree' ? '#open-filter' : null;
+  filterButton.disabled = !filterTarget;
+  if (!filterTarget) filterButton.title = '当前分支没有可用筛选条件';
+  filterButton.onclick = () => {
+    const target = document.querySelector(filterTarget);
+    if (!target) return;
+    if (target.tagName === 'BUTTON') target.click();
+    else { target.scrollIntoView({ block:'center', behavior:'smooth' }); target.focus(); }
+  };
+  const syncSecondary = () => {
+    const current = active === 'settings' ? location.pathname.split('/').at(-1)
+      : new URLSearchParams(location.search).get(active === 'study' ? 'view' : 'tab') || secondary.querySelector('[data-secondary-tab]')?.dataset.secondaryTab;
+    for (const chip of secondary.querySelectorAll('[data-secondary-tab]')) {
+      const selected = chip.dataset.secondaryTab === current;
+      chip.classList.toggle('is-active', selected);
+      chip.setAttribute('aria-current', selected ? 'page' : 'false');
+    }
+    const moreButton = secondary.querySelector('[data-study-more]');
+    if (moreButton) moreButton.classList.toggle('is-active', studyMore.some(([, value]) => value === current));
+  };
+  window.addEventListener('popstate', syncSecondary);
+  window.addEventListener('nebula:secondary-state', syncSecondary);
 
   const nav = header.querySelector('.workspace-privileged');
   const drawerNav = header.querySelector('.workspace-drawer-privileged');
@@ -218,11 +344,12 @@ export function mountNavigation(active, { api = new BusinessApi() } = {}) {
     drawerNav.hidden = true;
     drawerNav.replaceChildren();
     userId = user?.id;
+    header.querySelector('.workspace-download-card').hidden = Boolean(user?.id && companion.available);
     updateQuickSearch();
     account.removeAttribute('aria-busy');
     accountName.textContent = user?.displayName || '登录';
     account.title = user?.id ? '个人主页' : '登录 NEBULA';
-    account.href = user?.id ? '/phase11/profile/' : active === 'chat' ? '/phase11/' : accountEntry(currentWorkspace);
+    account.href = user?.id ? '/me' : accountEntry(currentWorkspace);
     settings.hidden = !user?.id;
     updatePrivacyAccount(user?.id);
     publish.hidden = !user?.id;
@@ -231,14 +358,14 @@ export function mountNavigation(active, { api = new BusinessApi() } = {}) {
     if (!user?.id) return { user: null, role: null };
 
     if (active !== 'read' && 'indexedDB' in window) {
-      import('../Reading/ContinueReading.js?v=1fc8b9d200d79382').then(module => module.continueReading(user.id)).then(book => {
+      import('../Reading/ContinueReading.js?v=8d89f246b703d393').then(module => module.continueReading(user.id)).then(book => {
         if (!book || current !== generation) return;
-        const url = '/phase11/read/?doc=' + book.id;
+        const url = '/read/' + encodeURIComponent(book.id);
         continueLink.href = url;
         const point = book.progress[book.lastMode];
         continueLink.textContent = `继续《${book.title}》第 ${point.chapter + 1} 章`;
         continueLink.title = continueLink.textContent;
-        continueAudio.href = url + '&mode=listen';
+        continueAudio.href = url + '?mode=listen';
         dismissReading = book.dismiss;
         continuation.hidden = false;
       }).catch(() => {});

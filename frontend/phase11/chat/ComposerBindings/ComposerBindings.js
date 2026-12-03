@@ -1,6 +1,7 @@
-import { filesApi } from "../../files/FilesApi/FilesApi.js?v=1fc8b9d200d79382";
-import { createChatScope } from '../ChatScope/ChatScope.js?v=1fc8b9d200d79382';
-import { clearSubmittedDraft, writeConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=1fc8b9d200d79382';
+import { VoiceRecorder } from '../../shared/VoiceRecorder/VoiceRecorder.js?v=8d89f246b703d393';
+import { filesApi } from "../../files/FilesApi/FilesApi.js?v=8d89f246b703d393";
+import { createChatScope } from '../ChatScope/ChatScope.js?v=8d89f246b703d393';
+import { clearSubmittedDraft, writeConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=8d89f246b703d393';
 export const dependencies={"resources":["$","elements","state","sender"],"commands":["setStatus","toast","createClientId","setButtonBusy","api","declaredMediaType","uploadFile","formatBytes","appendMessage","failPendingMessage","sendSocket","readAiTarget","refreshCancelButton","showSelectedFile"],"types":[],"events":true};
 /** Composer UI subscriptions. All listeners belong to the page lifecycle. */
 export function bindComposer(context) {
@@ -11,6 +12,15 @@ const fileInput = $('#message-file');
 const tools = $('#composer-tools');
 const input = elements.messageForm.elements.message;
 const acceptAll = fileInput.accept;
+const pendingFiles=new WeakMap();
+const record=$('#message-record-voice');
+if(record) new VoiceRecorder(record,$('#message-record-state'),file=>{
+  fileInput.value='';
+  showSelectedFile(file);
+},{
+  context:()=>state.me?.id && state.conversation?.id ? String(state.me.id)+':'+String(state.viewVersion) : '',
+  hint:'语音已就绪，可以预览或发送。',
+});
 for (const button of tools.querySelectorAll('[data-attachment]')) {
   listen(button, 'click', () => {
     fileInput.accept = button.dataset.attachment === 'image' ? '.png,.jpg,.jpeg,.gif,.webp' : acceptAll;
@@ -66,7 +76,8 @@ listen(elements.messageForm, 'submit', async event => {
   if (!content && !selectedFile) return;
   let aiMode = $('#toggle-ai').getAttribute('aria-pressed') === 'true';
   let aiUserId = readAiTarget();
-  const mentioned=state.members.find(member=>member.aiAccount&&[member.username,member.displayName].filter(Boolean).some(name=>content.includes('@'+name)));
+  const mentionText=content.split('\n').filter(line=>!line.trimStart().startsWith('>')).join('\n');
+  const mentioned=state.members.find(member=>member.aiAccount&&[member.username,member.displayName].filter(Boolean).some(name=>mentionText.includes('@'+name)));
   if(mentioned){aiMode=true;aiUserId=String(mentioned.userId);}
   if (selectedFile && aiMode) {
     setStatus(elements.chatStatus, 'AI 模式暂只接收文字提示词；请先关闭 AI 模式再发送文件。', 'error');
@@ -82,9 +93,14 @@ listen(elements.messageForm, 'submit', async event => {
     (manual || form.elements.aiUserId).focus();
     return;
   }
-  const messageId = createClientId();
   const conversationId = Number(state.conversation.id);
   const accountId = state.me.id;
+  let operation=selectedFile ? pendingFiles.get(selectedFile) : null;
+  if (selectedFile && (operation?.conversationId!==conversationId || operation?.accountId!==accountId || operation?.content!==content)) {
+    operation={conversationId,accountId,content,id:createClientId(),fileId:null};
+    pendingFiles.set(selectedFile,operation);
+  }
+  const messageId=operation?.id || createClientId();
   const sameComposer = () => state.me?.id === accountId && Number(state.conversation?.id) === conversationId;
   const finishDraft = () => {
     clearSubmittedDraft(accountId, conversationId, draft);
@@ -109,18 +125,22 @@ listen(elements.messageForm, 'submit', async event => {
       deliveryState: 'sending',
     });
     try {
-      const uploaded = await uploadFile(selectedFile, progress => {
-        if (sameComposer()) showSelectedFile(selectedFile, progress);
-        sendButton.textContent = `上传 ${Math.round(progress * 100)}%`;
-      });
+      if(!operation.fileId) {
+        const uploaded=await uploadFile(selectedFile, progress => {
+          if (sameComposer() && state.selectedFile===selectedFile) showSelectedFile(selectedFile, progress);
+          if (sameComposer()) sendButton.textContent = `上传 ${Math.round(progress * 100)}%`;
+        });
+        operation.fileId=String(uploaded.id);
+      }
       const result = await api(filesApi.postConversationsConversationFileMessages({"conversation":(conversationId)}), {
         method: 'POST',
-        body: JSON.stringify({ fileId: String(uploaded.id),
+        body: JSON.stringify({ fileId: operation.fileId,
           clientMessageId: messageId, caption: content }),
       });
       appendMessage(result.message);
+      pendingFiles.delete(selectedFile);
       finishDraft();
-      if (sameComposer()) {
+      if (sameComposer() && state.selectedFile===selectedFile) {
         setStatus(elements.chatStatus, '文件已发送。', 'success');
         fileInput.value = '';
         showSelectedFile(null);

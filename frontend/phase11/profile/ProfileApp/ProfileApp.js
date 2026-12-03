@@ -1,15 +1,17 @@
-import { contactsApi } from '../../contacts/ContactsApi/ContactsApi.js?v=1fc8b9d200d79382';
-import { chatApi } from '../../chat/ChatApi/ChatApi.js?v=1fc8b9d200d79382';
-import { treeApi } from "../../tree/TreeApi/TreeApi.js?v=1fc8b9d200d79382";
-import { profilesApi } from "../ProfilesApi/ProfilesApi.js?v=1fc8b9d200d79382";
-import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=1fc8b9d200d79382";
-import { mountProfileSettings } from '../ProfileSettings/ProfileSettings.js?v=1fc8b9d200d79382';
-import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=1fc8b9d200d79382';
-import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=1fc8b9d200d79382';
-import { ActivityPublisher } from '../../shared/ActivityPublisher/ActivityPublisher.js?v=1fc8b9d200d79382';
-import { ActivityDetail } from '../../shared/ActivityDetail/ActivityDetail.js?v=1fc8b9d200d79382';
-import { AnnouncementPlayer } from '../../shared/AnnouncementPlayer/AnnouncementPlayer.js?v=1fc8b9d200d79382';
-import { formatShortDateTime } from '../../shared/TimeFormat/TimeFormat.js?v=1fc8b9d200d79382';
+import { wishesApi } from '../../wishes/WishesApi/WishesApi.js?v=8d89f246b703d393';
+import { enhanceSelect } from '../../shared/DesignSystem/Dropdown.js?v=8d89f246b703d393';
+import { contactsApi } from '../../contacts/ContactsApi/ContactsApi.js?v=8d89f246b703d393';
+import { chatApi } from '../../chat/ChatApi/ChatApi.js?v=8d89f246b703d393';
+import { treeApi } from "../../tree/TreeApi/TreeApi.js?v=8d89f246b703d393";
+import { profilesApi } from "../ProfilesApi/ProfilesApi.js?v=8d89f246b703d393";
+import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=8d89f246b703d393";
+import { mountProfileSettings } from '../ProfileSettings/ProfileSettings.js?v=8d89f246b703d393';
+import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=8d89f246b703d393';
+import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=8d89f246b703d393';
+import { ActivityPublisher } from '../../shared/ActivityPublisher/ActivityPublisher.js?v=8d89f246b703d393';
+import { ActivityDetail } from '../../shared/ActivityDetail/ActivityDetail.js?v=8d89f246b703d393';
+import { AnnouncementPlayer } from '../../shared/AnnouncementPlayer/AnnouncementPlayer.js?v=8d89f246b703d393';
+import { formatShortDateTime } from '../../shared/TimeFormat/TimeFormat.js?v=8d89f246b703d393';
 mountNavigation('profile');
 const $=s=>document.querySelector(s),api=new BusinessApi();
 const state={owner:'',self:false,channel:'all',section:'timeline',before:'0',rows:[],audience:''};
@@ -72,7 +74,7 @@ document.querySelectorAll('[data-section]').forEach(button => button.onclick = (
   load().catch(error);
 });
 window.addEventListener('hashchange', () => {
-  if (location.hash === '#settings') showSection('settings');
+  if (settingsHash()) showSection('settings');
   else if (state.section === 'settings') { showSection('timeline'); load().catch(error); }
 });
 $('#older-activities').onclick=()=>load(true).catch(error);
@@ -127,6 +129,52 @@ async function loadRelationship(profile) {
   }
 }
 
+const settingsHash = () => ['#settings','#wish-privacy'].includes(location.hash);
+const wishPolicy = $('#wish-privacy-form');
+const refreshWishAudience = enhanceSelect(wishPolicy.elements.audience,'许愿树可见范围');
+function displayWishPolicy(policy) {
+  wishPolicy.elements.audience.value=policy.audience;
+  wishPolicy.elements.minorMode.checked=policy.minorMode;
+  for (const control of wishPolicy.elements) control.disabled=false;
+  refreshWishAudience();
+}
+
+async function setupWishTree(profile) {
+  const button = $('#profile-wish-tree');
+  if (profile.self) {
+    button.hidden=false;
+    try {
+      displayWishPolicy(await api.request(wishesApi.getWishes({})));
+    } catch (error) {
+      $('[data-wish-policy-status]').textContent=error.message;
+    }
+  } else {
+    try {
+      await api.request(wishesApi.getWishes({},new URLSearchParams({owner:profile.id})));
+      button.href='/community/tree?owner='+encodeURIComponent(profile.id);
+      button.hidden=false;
+    } catch { button.hidden=true; }
+  }
+}
+
+wishPolicy.onsubmit=async event=>{
+  event.preventDefault();
+  const status=$('[data-wish-policy-status]');
+  const button=wishPolicy.querySelector('[type=submit]');
+  if(button.disabled || !state.self) return;
+  button.disabled=true;
+  status.textContent='正在保存…';
+  try {
+    const policy=await api.request(wishesApi.patchWishesSettings({}),{data:{
+      audience:wishPolicy.elements.audience.value,
+      minorMode:String(wishPolicy.elements.minorMode.checked),
+    }});
+    displayWishPolicy(policy);
+    status.textContent='已保存。';
+  } catch(error) { status.textContent=error.message; }
+  finally {button.disabled=false;}
+};
+
 async function profile() {
   const p=await api.request(profilesApi.getProfilesUser({"user":(state.owner)}));$('#public-name').textContent=p.displayName;$('#public-handle').textContent='@'+p.username;const biography = $('#public-biography');
   biography.textContent = p.biography || '';
@@ -142,6 +190,7 @@ async function profile() {
   if (!state.self) void loadRelationship(p);
   $('#settings-tab').hidden = !state.self;
   settings.setProfile(state.self ? p : null);
+  void setupWishTree({...p,self:state.self});
   const list=$('#public-information');list.replaceChildren();for(const [label,value] of [['显示名称',p.displayName],['用户名','@'+p.username],['简介',p.biography||'未公开']])list.append(element('dt',label),element('dd',value));
 }
 async function start() {
@@ -153,7 +202,8 @@ async function start() {
     state.owner = owner;
     await profile();
     player = new AnnouncementPlayer(api,$('#profile-announcements'));
-    showSection(state.self && location.hash === '#settings' ? 'settings' : 'timeline');
+    showSection(state.self && settingsHash() ? 'settings' : 'timeline');
+    if(state.self && location.hash==='#wish-privacy') $('#wish-privacy').scrollIntoView();
     player.start();
     if (state.self) {
       const categories = await api.request(treeApi.getTreeCategories({}));

@@ -1,4 +1,4 @@
-import { contactsApi } from "../../contacts/ContactsApi/ContactsApi.js?v=1fc8b9d200d79382";
+import { contactsApi } from "../../contacts/ContactsApi/ContactsApi.js?v=8d89f246b703d393";
 /** Bounded public-directory picker. Selection writes the existing DTO field; server still authorizes it. */
 export class UserPicker {
   constructor(input, request, { multiple = false } = {}) {

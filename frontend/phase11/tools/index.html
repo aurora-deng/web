@@ -3,17 +3,19 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>工具箱 · NEBULA</title>
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=1fc8b9d200d79382">
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=1fc8b9d200d79382">
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/workspaces.css?v=1fc8b9d200d79382">
-  <link rel="stylesheet" href="/phase11/tools/ToolsWorkspace.css?v=1fc8b9d200d79382">
-  <script type="module" src="/phase11/tools/ToolsWorkspace.js?v=1fc8b9d200d79382"></script>
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=8d89f246b703d393">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=8d89f246b703d393">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/workspaces.css?v=8d89f246b703d393">
+  <link rel="stylesheet" href="/phase11/tools/ToolsWorkspace.css?v=8d89f246b703d393">
+  <script type="module" src="/phase11/tools/ToolsWorkspace.js?v=8d89f246b703d393"></script>
 </head>
 <body data-workspace="tools">
   <main class="tools-workspace">
-    <header><p class="eyebrow">NEBULA / TOOLBOX</p><h1>工具箱</h1><p>独立小工具入口。采集工具在本机运行，不开放任意网址的服务器代理。</p></header>
-    <section class="tool-card"><h2>求职工作台</h2><p>BOSS 执行脚本、岗位备份整理和 JD 学习对照。</p><a href="/phase11/jobs/">进入求职板块 ↗</a></section>
-    <section class="tool-card" aria-labelledby="crawl-title">
+    <header><h1>工具箱</h1><a href="/tasks">任务与回执</a></header>
+    <nav id="tools-directory" class="tool-card tools-directory" aria-label="工具目录"></nav>
+    <section id="tools-local" class="tool-card" hidden></section>
+    <section class="tool-card" data-tool-id="jobs" hidden><h2>求职工作台</h2><p>BOSS 执行脚本、岗位备份整理和 JD 学习对照。</p><a href="/career">进入求职板块 ↗</a></section>
+    <section class="tool-card" data-tool-id="crawler" hidden aria-labelledby="crawl-title">
       <h2 id="crawl-title">合规单页采集</h2>
       <p>填写公开网址，本页只生成本机命令；不会从浏览器抓取或向本站发送网址。运行前请自己核对目标站点的条款、许可和数据使用范围。</p>
       <form id="crawl-form">
@@ -24,9 +26,10 @@
       </form>
       <p id="crawl-status" role="status">只支持单个页面；必须显式批准精确域名，robots 不可确认时停止。</p>
       <pre id="crawl-command" hidden></pre>
+      <p><a href="/settings/mcp?server=public-page">通过本机 MCP 执行单页采集</a></p>
       <p class="hint">在项目根目录运行生成的命令。采集结果只输出到终端，需人工审核并决定是否保存；不自动进入 RAG 或训练。脚本位置：<code>tools/crawler/safe_fetch.py</code>。</p>
     </section>
-    <section class="tool-card" aria-labelledby="matlab-title">
+    <section class="tool-card" data-tool-id="matlab" hidden aria-labelledby="matlab-title">
       <h2 id="matlab-title">MATLAB 多项式演示</h2>
       <p>输入从最高次到常数项的系数，例如 <code>1,-3,2</code> 表示 x²−3x+2。本页只生成本机 JSON 题目文件与运行命令；计算必须在已安装 MATLAB 和 MATLAB Engine for Python 的电脑上进行，不执行任意 MATLAB 代码。</p>
       <form id="matlab-form">
@@ -38,22 +41,21 @@
       </form>
       <p id="matlab-status" role="status">生成后在项目根目录运行；本页不上传题目，也不连接 MATLAB 服务。</p>
       <pre id="matlab-command" hidden></pre>
+      <p><a href="/settings/mcp?server=matlab">通过本机 MCP 执行 MATLAB</a></p>
+      <details>
+        <summary>查看本机计算结果</summary>
+        <label>选择结果 JSON<input id="matlab-result-file" type="file" accept=".json,application/json"></label>
+        <label>选择曲线 PNG<input id="matlab-plot-file" type="file" accept="image/png"></label>
+        <p id="matlab-import-status" role="status"></p>
+        <pre id="matlab-import-result" hidden></pre>
+        <img id="matlab-import-plot" alt="MATLAB 多项式曲线" hidden>
+      </details>
       <p class="hint">本机命令会输出根与取样点；加 <code>--png plot.png</code> 可生成曲线图片（不覆盖现有文件）。结果仍需按题意人工复核。详见 <code>docs/function3/matlab-worksheet.md</code>。</p>
     </section>
-    <section class="tool-card" aria-labelledby="reader-title">
+    <section class="tool-card" data-tool-id="reader" hidden aria-labelledby="reader-title">
       <h2 id="reader-title">本地阅读与听书</h2>
       <p>导入自己的 TXT 或 Markdown，按章节阅读，使用浏览器提供的本地语音朗读。</p>
-      <details><summary>生成专题读物草稿</summary>
-        <form id="book-form">
-          <label>主题<input name="topic" type="text" maxlength="120" required></label>
-          <label>面向读者<select name="audience"><option value="teen">青少年</option><option value="student" selected>高校学生</option><option value="adult">成年学习者</option></select></label>
-          <label>专业方向<input name="major" type="text" maxlength="120" required></label>
-          <label>本机 Ollama 模型 ID<input name="model" type="text" maxlength="160" required></label>
-          <p>生成时只把主题、读者和专业发送到本机 Ollama，已有阅读文件留在当前页面。</p>
-          <div class="reader-controls"><button id="book-generate" type="submit" disabled>用本机模型生成</button><button id="book-cancel" type="button" disabled>取消生成</button><button id="book-export" type="button" disabled>下载 Markdown</button></div>
-          <p id="book-status" role="status"></p>
-        </form>
-      </details>
+      <p><a href="/read#generate">去书架生成专题读物</a></p>
       <label for="reader-file">选择本地文档（最多 1 MB）</label><input id="reader-file" type="file" accept=".txt,.md,text/plain,text/markdown">
       <div class="reader-controls"><label for="reader-rate">语速</label><select id="reader-rate"><option value="0.8">0.8×</option><option value="1" selected>1×</option><option value="1.2">1.2×</option><option value="1.5">1.5×</option></select><button id="reader-play" type="button" disabled>朗读本章</button><button id="reader-stop" type="button" disabled>停止</button></div>
       <p id="reader-status" role="status">尚未导入文档。</p>

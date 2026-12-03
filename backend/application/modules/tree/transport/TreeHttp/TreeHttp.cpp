@@ -50,6 +50,7 @@ void TreeHttp::registerRoutes(Router &router){
         if(q.since&&q.until&&*q.since>=*q.until)throw BusinessError(Failure::Invalid,"time range must be increasing");
         q.tag=input("tag");q.mood=input("mood");q.keyword=input("q");
         q.followedAuthorsOnly=http::boolean(input("following","false"));
+        q.publicOnly=http::boolean(input("publicOnly","false"));
         auto kind=input("media");if(!kind.empty()){if(kind!="image"&&kind!="audio")throw BusinessError(Failure::Invalid,"unsupported media filter");q.mediaKind=kind=="image"?MediaKind::Image:MediaKind::Audio;}
         auto posts=tree_.list(user,q);
         http::reply(ctx,"{\"total\":"+http::id(tree_.count(user))+",\"posts\":"+http::array(posts,activityJson)+",\"next\":"+(posts.empty()?"null":http::id(posts.back().id))+"}");});});
@@ -63,7 +64,9 @@ void TreeHttp::registerRoutes(Router &router){
     router.GET("/api/tree/posts/:post/replies",[this](RequestContext&ctx){return http::guarded(ctx,[&]{
         const auto user=auth_.authorizeRequest(ctx).user.id;
         const auto authorOnly=http::boolean(http::query(ctx,"authorOnly","false"));
-        const auto page=tree_.replies(user,http::path(ctx,"post"),http::number(http::query(ctx,"before","0"),true),30,authorOnly);
+        const auto sort=http::query(ctx,"sort","latest");
+        if (sort!="latest" && sort!="hot") throw BusinessError(Failure::Invalid,"unsupported discussion sort");
+        const auto page=tree_.replies(user,http::path(ctx,"post"),http::number(http::query(ctx,"before","0"),true),30,authorOnly,sort=="hot");
         http::reply(ctx,http::array(page,replyJson));
     });});
     router.POST("/api/tree/posts/:post/replies",[this](RequestContext&ctx){return http::guarded(ctx,[&]{auto user=auth_.authorizeRequest(ctx,true).user.id;auto f=http::body(ctx);http::reply(ctx,replyJson(tree_.reply(user,http::path(ctx,"post"),http::field(f,"requestId"),http::field(f,"body"),http::now(),http::number(http::field(f,"parentReplyId","0"),true))),201);});});

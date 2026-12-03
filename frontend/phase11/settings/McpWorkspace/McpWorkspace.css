@@ -1,0 +1,56 @@
+.mcp-server, .mcp-tool {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  margin: 12px 0;
+}
+
+.mcp-server header, .mcp-tasks li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.mcp-server small { overflow-wrap: anywhere; }
+.mcp-tasks { padding: 0; list-style: none; }
+.mcp-tasks li + li { margin-top: 6px; }
+.mcp-workspace img { display: block; max-width: 100%; max-height: 320px; }
+
+.mcp-preview {
+  max-width: min(36rem, calc(100vw - 32px));
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.mcp-workspace pre, .mcp-preview pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 20rem;
+  overflow: auto;
+}
+
+.mcp-parameters {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+  max-width: 38rem;
+}
+
+.mcp-parameters label { display: block; color: var(--text); }
+.mcp-parameters :is(textarea, input:not([type="checkbox"])) {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  padding: 6px 8px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+}
+
+.mcp-parameters input[type="checkbox"] { margin-inline-start: 10px; }

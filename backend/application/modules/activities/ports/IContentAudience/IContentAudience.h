@@ -6,5 +6,6 @@ class IContentAudience {
 public:
     virtual ~IContentAudience() = default;
     virtual bool friendsCanView(Id author, Id viewer) const = 0;
+    virtual bool followersCanView(Id, Id) const { return false; }
 };
 }

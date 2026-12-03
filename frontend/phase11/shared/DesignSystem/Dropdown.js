@@ -1,10 +1,13 @@
-import { icon } from './Icon.js?v=1fc8b9d200d79382';
+import { icon } from './Icon.js?v=8d89f246b703d393';
 
 let sequence = 0;
+const enhanced = new WeakMap();
+const observed = new WeakSet();
 
 // The original input remains the source of form values and change events.
 export function enhanceSelect(select, label) {
-  if (typeof HTMLElement.prototype.showPopover !== 'function' || select.required) return () => {};
+  if (!select || typeof HTMLElement.prototype.showPopover !== 'function') return () => {};
+  if (enhanced.has(select)) return enhanced.get(select);
   const root = document.createElement('span');
   root.className = 'ds-select';
   const trigger = document.createElement('button');
@@ -28,8 +31,13 @@ export function enhanceSelect(select, label) {
   list.setAttribute('aria-label', label);
   if (select.multiple) list.setAttribute('aria-multiselectable', 'true');
   popover.append(search, list);
-  root.append(trigger, popover);
+  const validation = document.createElement('small');
+  validation.id = popover.id + '-validation';
+  validation.className = 'ds-select-validation';
+  validation.hidden = true;
+  root.append(trigger, popover, validation);
   select.after(root);
+  select.dataset.dsSelectSource = '';
   select.hidden = true;
 
   const isOpen = () => popover.matches(':popover-open');
@@ -72,6 +80,11 @@ export function enhanceSelect(select, label) {
     trigger.replaceChildren(text);
     trigger.insertAdjacentHTML('beforeend', icon('chevron'));
     trigger.setAttribute('aria-label', `${label}：${text.textContent}`);
+    if (select.validity.valid) {
+      trigger.removeAttribute('aria-invalid');
+      trigger.removeAttribute('aria-describedby');
+      validation.hidden = true;
+    }
     if (trigger.disabled) close();
     if (isOpen()) render();
   }
@@ -124,11 +137,41 @@ export function enhanceSelect(select, label) {
   });
   select.addEventListener('input', refresh);
   select.addEventListener('change', refresh);
+  select.addEventListener('invalid', event => {
+    event.preventDefault();
+    validation.textContent=select.validationMessage;
+    validation.hidden=false;
+    trigger.setAttribute('aria-invalid','true');
+    trigger.setAttribute('aria-describedby',validation.id);
+    if (!document.activeElement?.matches('.ds-select-trigger[aria-invalid=true]')) trigger.focus();
+  });
   select.form?.addEventListener('reset', () => queueMicrotask(refresh));
-  select.closest('dialog')?.addEventListener('close', () => close(), { once:true });
+  select.closest('dialog')?.addEventListener('close', () => close());
   new MutationObserver(refresh).observe(select, { attributes:true, attributeFilter:['disabled','selected','label','hidden'],
     childList:true, characterData:true, subtree:true });
   refresh();
+  enhanced.set(select, refresh);
   return refresh;
+}
+
+function enhanceVisibleSelect(select) {
+  if (select.hidden || select.dataset.nativeOnly !== undefined || select.closest('[data-select-internal]')) return;
+  const label = select.getAttribute('aria-label') || select.labels?.[0]?.firstChild?.textContent?.trim() || '选择';
+  enhanceSelect(select, label);
+}
+
+export function mountSharedDropdowns(root=document.body) {
+  if (!root || observed.has(root)) return;
+  observed.add(root);
+  root.querySelectorAll('select').forEach(enhanceVisibleSelect);
+  new MutationObserver(records=>{
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (!(node instanceof Element)) continue;
+        if (node.matches('select')) enhanceVisibleSelect(node);
+        else node.querySelectorAll('select').forEach(enhanceVisibleSelect);
+      }
+    }
+  }).observe(root,{childList:true,subtree:true});
 }
 

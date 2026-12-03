@@ -4,22 +4,35 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>书架 · NEBULA</title>
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=1fc8b9d200d79382">
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=1fc8b9d200d79382">
-  <link rel="stylesheet" href="/phase11/read/ReaderWorkspace.css?v=1fc8b9d200d79382">
-  <script type="module" src="/phase11/read/ReaderWorkspace.js?v=1fc8b9d200d79382"></script>
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=8d89f246b703d393">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=8d89f246b703d393">
+  <link rel="stylesheet" href="/phase11/read/ReaderWorkspace.css?v=8d89f246b703d393">
+  <script type="module" src="/phase11/read/ReaderWorkspace.js?v=8d89f246b703d393"></script>
 </head>
 <body data-workspace="read">
   <main class="reader-workspace">
     <header class="reader-heading">
       <div>
         <h1>书架</h1>
-        <p>电子书和进度保存在当前浏览器的账号空间。</p>
+        <p>电子书保存在当前设备。可在另一台设备导入同一文档后继续。</p>
       </div>
       <label class="reader-import-label" hidden>导入电子书
         <input id="reader-import" type="file" accept=".md,.txt,text/plain,text/markdown">
       </label>
     </header>
+    <label hidden><input id="reader-sync" type="checkbox"> 跨设备同步阅读和听书位置（只同步文档编号和进度）</label>
+    <p id="reader-sync-status" role="status"></p>
+      <details id="reader-generate" hidden><summary>生成专题读物草稿</summary>
+        <form id="book-form">
+          <label>主题<input name="topic" type="text" maxlength="120" required></label>
+          <label>面向读者<select name="audience"><option value="teen">青少年</option><option value="student" selected>高校学生</option><option value="adult">成年学习者</option></select></label>
+          <label>专业方向<input name="major" type="text" maxlength="120" required></label>
+          <label>本机 Ollama 模型 ID<input name="model" type="text" maxlength="160" required></label>
+          <p>生成时只把主题、读者和专业发送到本机 Ollama，已有阅读文件留在当前页面。</p>
+          <div class="reader-controls"><button id="book-generate" type="submit" disabled>用本机模型生成</button><button id="book-cancel" type="button" disabled>取消生成</button><button id="book-export" type="button" disabled>下载 Markdown</button></div>
+          <p id="book-status" role="status"></p>
+        </form>
+      </details>
     <p id="reader-state" class="reader-state" role="status">正在核对账号…</p>
     <a id="reader-login" class="ds-button" href="/phase11/" hidden>登录后打开书架</a>
     <div id="reader-content" class="reader-grid" hidden>

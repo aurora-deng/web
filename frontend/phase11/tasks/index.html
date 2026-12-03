@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>任务与回执 · NEBULA</title>
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=8d89f246b703d393">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=8d89f246b703d393">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/workspaces.css?v=8d89f246b703d393">
+  <link rel="stylesheet" href="/phase11/tasks/TasksWorkspace.css?v=8d89f246b703d393">
+  <script type="module" src="/phase11/tasks/TasksWorkspace.js?v=8d89f246b703d393"></script>
+</head>
+<body data-workspace="tools">
+  <main class="tasks-workspace">
+    <header><h1>任务与回执</h1><a href="/tools?tab=system">工具箱</a></header>
+    <a id="task-login" hidden>登录后查看</a>
+    <section><h2>发布记录</h2><p id="task-publish-status" role="status">正在读取…</p>
+      <ol id="task-publish-receipts"></ol><button id="task-more" class="ds-button" type="button" hidden>更多发布记录</button>
+    </section>
+    <section><h2>投递记录</h2><p id="task-application-status" role="status">正在读取…</p>
+      <ol id="task-application-receipts"></ol><a href="/career?tab=submitted">打开求职投递记录</a>
+    </section>
+    <section><h2>本机工具确认与回执</h2><p id="task-local-status" role="status">正在检查本机入口…</p>
+      <ol id="task-local-receipts"></ol><button id="task-local-refresh" class="ds-button" type="button" hidden>刷新工具回执</button>
+    </section>
+  </main>
+</body>
+</html>

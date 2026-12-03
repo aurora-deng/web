@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>个人许愿树 · NEBULA</title>
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=8d89f246b703d393">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=8d89f246b703d393">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/workspaces.css?v=8d89f246b703d393">
+  <link rel="stylesheet" href="/phase11/wishes/TreeCard/TreeCard.css?v=8d89f246b703d393">
+  <link rel="stylesheet" href="/phase11/wishes/WishWorkspace.css?v=8d89f246b703d393">
+</head>
+<body data-workspace="profile">
+  <main class="wish-workspace">
+    <header class="wish-heading">
+      <div><h1 id="wish-title">个人许愿树</h1><p id="wish-visibility" hidden></p></div>
+      <a href="/community/tree/all">去公开神树</a>
+    </header>
+    <p id="wish-status" role="status" aria-live="polite"></p>
+    <div id="wish-actions" hidden>
+      <button id="new-wish" type="button" class="ds-button ds-primary">添加愿望</button>
+      <button id="open-draw" type="button" class="ds-button">抽一张卡</button>
+      <a href="/me/settings#wish-privacy">许愿树隐私</a>
+    </div>
+    <section id="wish-list" aria-label="愿望与目标"></section>
+    <button id="more-wishes" type="button" hidden>加载更多</button>
+    <dialog id="wish-editor" class="wish-dialog">
+      <form id="wish-form">
+        <h2 id="wish-editor-title">愿望</h2>
+        <label>愿望或目标<textarea name="body" maxlength="120" required rows="4"></textarea></label>
+        <label>进度<select name="status"><option value="active">进行中</option><option value="fulfilled">已实现</option><option value="archived">归档</option></select></label>
+        <p data-editor-status role="status"></p>
+        <footer><button type="button" data-close-editor>取消</button><button type="submit">保存</button></footer>
+      </form>
+    </dialog>
+    <dialog id="wish-share" class="wish-dialog">
+      <form id="wish-share-form">
+        <h2>分享到广场</h2>
+        <p>下面的文字会成为一条公开故事，并挂在公开神树上。</p>
+        <label>公开内容<textarea name="body" maxlength="120" required rows="4"></textarea></label>
+        <label>话题<select name="category" required></select></label>
+        <label class="wish-check"><input name="confirmPublic" type="checkbox" required>我确认公开上面的文字</label>
+        <p data-share-status role="status"></p>
+        <footer><button type="button" data-close-share>取消</button><button type="submit">确认发布</button></footer>
+      </form>
+    </dialog>
+    <dialog id="wish-draw" class="wish-dialog">
+      <form id="wish-draw-form">
+        <h2>抽一张卡</h2>
+        <label>主题<select name="category"><option value="study">学习</option><option value="career">求职</option><option value="life">生活</option><option value="mood">情绪</option><option value="fun">趣味</option></select></label>
+        <section aria-labelledby="wish-draw-policy-title">
+          <h3 id="wish-draw-policy-title">卡池概率与免费次数</h3>
+          <p data-draw-policy role="status">正在读取抽卡规则…</p>
+        </section>
+        <div data-draw-card></div>
+        <p data-draw-status role="status"></p>
+        <footer><button type="button" data-close-draw>关闭</button><button id="save-draw" type="button" hidden>用作愿望</button><button type="submit" class="ds-button ds-primary" disabled>抽卡</button></footer>
+      </form>
+    </dialog>
+    <dialog id="wish-delete" class="wish-dialog">
+      <form method="dialog">
+        <h2>删除这条愿望？</h2>
+        <p>关联的公开故事也会下架。</p>
+        <footer><button value="cancel">取消</button><button value="delete">确认删除</button></footer>
+      </form>
+    </dialog>
+  </main>
+  <script type="module" src="/phase11/wishes/WishWorkspace.js?v=8d89f246b703d393"></script>
+</body>
+</html>

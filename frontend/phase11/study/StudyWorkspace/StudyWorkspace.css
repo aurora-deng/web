@@ -80,3 +80,5 @@
   #study-surface iframe { height: max(460px, calc(100dvh - 190px)); }
 }
 @media (max-width: 767px) { .study-sections { top: var(--nav-h-mobile); } }
+
+.study-progress{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;padding:12px 18px;margin-bottom:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.study-progress[hidden]{display:none}.study-progress a{color:var(--accent-text)}

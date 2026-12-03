@@ -1,4 +1,5 @@
-import { playSpeech, requireWave, fetchWave } from '../SpeechPlayback/SpeechPlayback.js?v=1fc8b9d200d79382';
+import { playSpeech, requireWave, fetchWave } from '../SpeechPlayback/SpeechPlayback.js?v=8d89f246b703d393';
+import { enhanceSelect } from '../DesignSystem/Dropdown.js?v=8d89f246b703d393';
 const element=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};
 // 云音色目录：浏览器直连时由 cloudVoice 直接决定实际音色，所以这里列出的都能真正生效。
 // 站点公告仍受后端 SiteSpeechRenderer 的两档预置限制，界面上不把这份目录混进去。
@@ -36,7 +37,7 @@ const CLOUD_VOICES={azure:AZURE_VOICES,gemini:[
 /** Same dialog, three explicit boundaries: browser memory, Windows DPAPI, site settings. */
 export async function openSpeechSettings(api,{site=false}={}){
   if(document.querySelector('.speech-settings[open]'))return;
-  if(!document.querySelector('[data-speech-css]')){const css=element('link');css.rel='stylesheet';css.href='/phase11/shared/SpeechSettings/SpeechSettings.css?v=1fc8b9d200d79382';css.dataset.speechCss='';document.head.append(css);}
+  if(!document.querySelector('[data-speech-css]')){const css=element('link');css.rel='stylesheet';css.href='/phase11/shared/SpeechSettings/SpeechSettings.css?v=8d89f246b703d393';css.dataset.speechCss='';document.head.append(css);}
   const web=api.mode==='web',dialog=element('dialog');dialog.className='speech-settings';
   dialog.setAttribute('aria-label',site?'站点公告语音设置':'语音 API 与音色设置');
   dialog.innerHTML=`<header><div><small>VOICE STUDIO</small><h2>${site?'站点公告音色':'语音 API 与音色设置'}</h2></div><button type="button" data-close aria-label="关闭语音设置">×</button></header>
@@ -77,11 +78,14 @@ export async function openSpeechSettings(api,{site=false}={}){
   // C++ site/native profiles deliberately retain their narrower validated pitch range.
   if(site||!web)for(const option of [...form.elements.namedItem('pitch').options])if(Number(option.value)<-6||Number(option.value)>3)option.remove();
   const f=name=>form.elements.namedItem(name),base=site?'/api/admin/speech':'/speech';
+  const dropdowns=Object.entries({provider:'语音服务',voice:'预置音色',style:'表达方式',pitch:'音调',
+    cloudVoice:'云音色',browserVoice:'设备中文音色',model:'Gemini 模型'}).map(([name,label])=>enhanceSelect(f(name),label));
+  const syncDropdowns=()=>dropdowns.forEach(refresh=>refresh());
   f('apiKey').closest('label').after(dialog.querySelector('[data-key-state]'));
   const controller=new AbortController();let blobUrl='',disposed=false,profiles=[],busy=true,renderedProvider='',knownVoices=new Map(),previewController,previewEpoch=0;
   const signal=controller.signal;
   const setStatus=text=>{if(!disposed)status.textContent=text;};
-  const setBusy=value=>{busy=value;if(!disposed){fields.disabled=value;for(const b of actions.querySelectorAll('button'))b.disabled=value;const stop=actions.querySelector('[data-cancel-preview]');stop.hidden=!value||!previewController;stop.disabled=false;}};
+  const setBusy=value=>{busy=value;if(!disposed){fields.disabled=value;for(const b of actions.querySelectorAll('button'))b.disabled=value;const stop=actions.querySelector('[data-cancel-preview]');stop.hidden=!value||!previewController;stop.disabled=false;syncDropdowns();}};
   const selection=()=>{const provider=f('provider').selectedOptions[0]?.textContent||'',voice=f('provider').value==='browser'?f('browserVoice').selectedOptions[0]?.textContent:web&&f('cloudVoice').value?f('cloudVoice').selectedOptions[0]?.textContent:f('voice').selectedOptions[0]?.textContent;return `${provider} · ${voice||'预置音色'}`;};
   const resetPreview=()=>{previewEpoch++;previewController?.abort();previewController=null;api.cancelPreview?.();audio.pause();audio.removeAttribute('src');audio.load();dialog.querySelector('.speech-player').hidden=true;if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl='';}};
   const styles=()=>{const current=f('style').value,male=f('voice').value==='zm_009';f('style').replaceChildren(...(male?[['narration-relaxed','轻松叙述'],['chat','自然聊天'],['serious','沉稳']]:[['calm','沉静成熟'],['gentle','柔和'],['serious','沉稳']]).map(([v,t])=>new Option(t,v)));if([...f('style').options].some(o=>o.value===current))f('style').value=current;};
@@ -107,6 +111,7 @@ export async function openSpeechSettings(api,{site=false}={}){
     for(const name of ['style','region'])f(name).disabled=provider!=='azure';f('pitch').disabled=!['azure','browser'].includes(provider);
     dialog.querySelector('[data-endpoint]').textContent=provider==='local'?'当前服务：已有服务器 Kokoro · 无云接口费用':provider==='browser'?'当前服务：浏览器/操作系统语音 · 无需应用 API Key':provider==='azure'?`接口：https://${f('region').value||'区域'}.tts.speech.microsoft.com/cognitiveservices/v1`:'接口：https://generativelanguage.googleapis.com · '+f('model').value;
     dialog.querySelector('[data-selection]').textContent='当前试听目标：'+selection();
+    syncDropdowns();
   };
   let filling=false;
   const fill=p=>{filling=true;try{

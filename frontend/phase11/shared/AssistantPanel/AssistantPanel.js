@@ -1,47 +1,75 @@
-import { WebAssistantPanel } from '../WebAssistantPanel/WebAssistantPanel.js?v=1fc8b9d200d79382';
-import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=1fc8b9d200d79382';
-import { openSpeechSettings } from '../SpeechSettings/SpeechSettings.js?v=1fc8b9d200d79382';
-import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=1fc8b9d200d79382';
-import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=1fc8b9d200d79382';
-import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=1fc8b9d200d79382';
-import { conversationStore, preferenceSite } from '../PersonalAgent/PreferenceStore.js?v=1fc8b9d200d79382';
-import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=1fc8b9d200d79382';
-import { utf8Bytes } from '../PersonalAgent/ContextWindow.js?v=1fc8b9d200d79382';
-import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=1fc8b9d200d79382';
-import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=1fc8b9d200d79382';
+import { WebAssistantPanel } from '../WebAssistantPanel/WebAssistantPanel.js?v=8d89f246b703d393';
+import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=8d89f246b703d393';
+import { openSpeechSettings } from '../SpeechSettings/SpeechSettings.js?v=8d89f246b703d393';
+import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=8d89f246b703d393';
+import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=8d89f246b703d393';
+import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=8d89f246b703d393';
+import { conversationStore, preferenceSite } from '../PersonalAgent/PreferenceStore.js?v=8d89f246b703d393';
+import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=8d89f246b703d393';
+import { utf8Bytes } from '../PersonalAgent/ContextWindow.js?v=8d89f246b703d393';
+import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=8d89f246b703d393';
+import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=8d89f246b703d393';
+import { icon } from '../DesignSystem/Icon.js?v=8d89f246b703d393';
 const node=(tag,text='',className='')=>{const e=document.createElement(tag);e.textContent=text;if(className)e.className=className;return e;};
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');
 /** 小研的两个入口共享本机对话目录，已有的两类会话各自保留。 */
 export class AssistantPanel {
   constructor(host,{surface='sidebar',close}={}){
     this.host=host;this.surface=surface;this.close=close;this.api=new LocalAssistantApi();this.thread='';this.generation='';this.polling=false;this.disposed=false;this.shortcut='Alt+j';
-    if(!document.getElementById('nebula-assistant-style')){const css=document.createElement('link');css.id='nebula-assistant-style';css.rel='stylesheet';css.href='/phase11/shared/AssistantPanel/AssistantPanel.css?v=1fc8b9d200d79382';document.head.append(css);}
+    if(!document.getElementById('nebula-assistant-style')){const css=document.createElement('link');css.id='nebula-assistant-style';css.rel='stylesheet';css.href='/phase11/shared/AssistantPanel/AssistantPanel.css?v=8d89f246b703d393';document.head.append(css);}
     host.classList.add('private-assistant');
     host.innerHTML=`
       <header class="assistant-heading">
-        <div><strong>小研</strong><small>Windows 私人空间</small></div>
-        <a class="assistant-mode" href="/phase11/assistant/?mode=web">网页对话</a>
-        <a data-full-view href="/phase11/assistant/">展开对话</a>
-        <button type="button" data-close aria-label="关闭小研">×</button>
+        <div><strong>小研</strong><small>AI · 网页对话</small></div>
+        <a class="assistant-mode" href="/agent?mode=web">网页对话</a>
+        <a data-full-view href="/agent">展开对话</a>
+        <button type="button" data-close aria-label="关闭小研">${icon('close')}</button>
       </header>
-      <p class="assistant-status" role="status">正在连接本机私人空间…</p>
+      <p class="assistant-status assistant-notice" role="status">正在连接本机私人空间…</p>
       <nav class="assistant-tabs" aria-label="小研私人空间">
         <button data-tab="chat">对话</button><button data-tab="documents">资料</button>
         <button data-tab="memories">记忆</button><button data-tab="settings">设置</button>
       </nav>
       <section data-area="chat">
         <div class="assistant-threadbar">
-          <select aria-label="私人会话"></select>
-          <button data-new type="button">新对话</button><button data-delete-thread type="button">删除</button>
-          <button data-model-settings type="button">模型连接</button>
-          <button data-browser-ai type="button" title="协作任务和进度留在小研">请其他 AI 协助</button>
+          <button class="assistant-thread-title" data-thread-title type="button" aria-haspopup="menu">新对话 ${icon('chevron')}</button>
+          <select data-thread-select aria-label="私人会话" hidden></select>
+          <button data-new type="button" hidden>新对话</button><button data-delete-thread type="button" hidden>删除</button>
+          <button data-model-settings type="button" hidden>模型连接</button>
+          <button data-browser-ai type="button" hidden title="协作任务和进度留在小研">请其他 AI 协助</button>
           <button data-personalization type="button" hidden>个性化记忆</button>
+          <div class="assistant-thread-menu" data-thread-menu hidden>
+            <div data-thread-list></div>
+            <button type="button" data-thread-new>新建对话</button>
+            <button type="button" data-thread-settings>模型连接</button>
+            <button type="button" data-thread-documents>我的资料</button>
+            <button type="button" data-thread-memories>个性化记忆</button>
+            <button type="button" data-thread-tools>行动与回执</button>
+            <button type="button" data-thread-delete>删除当前对话</button>
+          </div>
         </div>
         <div class="assistant-messages" aria-live="polite"></div>
         <div class="assistant-citations"></div>
         <form class="assistant-composer">
+          <div class="assistant-mounted-skills" data-mounted-skills aria-label="已挂载技能"></div>
           <textarea required maxlength="8000" rows="3" placeholder="想聊点什么？引用资料会先在本机检索" aria-label="给小研的私人消息"></textarea>
-          <footer><small>Enter 发送 · Shift+Enter 换行</small><button type="button" data-stop disabled>停止</button><button type="submit">发送</button></footer>
+          <div class="assistant-composer-toolbar" role="toolbar" aria-label="对话工具条">
+            <div class="assistant-toolbar-left">
+              <button type="button" class="assistant-toolbar-icon" data-add aria-label="添加" aria-haspopup="menu">${icon('plus')}</button>
+              <button type="button" class="assistant-toolbar-icon assistant-toolbar-more" data-more aria-label="更多设置" aria-haspopup="menu">${icon('more')}</button>
+              <button type="button" class="assistant-toolbar-pill" data-permission aria-haspopup="menu">${icon('check')} 默认权限 ${icon('chevron')}</button>
+              <button type="button" class="assistant-toolbar-pill" data-persona aria-haspopup="menu">小研 ${icon('chevron')}</button>
+            </div>
+            <div class="assistant-toolbar-right">
+              <span class="assistant-state-dot" data-state-dot hidden aria-label="状态"></span>
+              <button type="button" class="assistant-toolbar-icon" data-skills aria-label="技能" aria-haspopup="menu">${icon('sparkles')}</button>
+              <button type="button" class="assistant-toolbar-model" data-model-picker aria-label="选择模型" aria-haspopup="menu">模型 ${icon('chevron')}</button>
+              <button type="button" class="assistant-toolbar-icon" data-mic aria-label="语音输入">${icon('mic')}</button>
+              <button type="submit" class="assistant-send-button" data-stop data-send aria-label="发送">${icon('send')}</button>
+            </div>
+          </div>
+          <div class="assistant-toolbar-popover" data-toolbar-popover hidden></div>
+          <small class="assistant-ai-disclaimer">Enter 发送 · Shift+Enter 换行 · 内容由 AI 生成，请核实</small>
         </form>
       </section>
       <section data-area="documents" hidden>
@@ -59,9 +87,18 @@ export class AssistantPanel {
         <p>私人推理发往自己的 Linux ONNX 后端，对话保存在 Windows。本站模型、本机 Ollama 和自带 API 可在「网页对话」中切换。</p>
         <label>侧栏快捷键<input data-shortcut value="Alt+j" maxlength="32"></label><button data-save-settings type="button">保存设置</button>
       </section>`;
-    host.querySelector('.assistant-heading').prepend(xiaoYanAvatar());
+    const heading=host.querySelector('.assistant-heading');
+    const threadbar=host.querySelector('.assistant-threadbar');
+    heading.querySelector('strong').replaceWith(threadbar.querySelector('[data-thread-title]'));
+    heading.append(...threadbar.childNodes);
+    threadbar.remove();
+    heading.prepend(xiaoYanAvatar());
     host.querySelector('[data-full-view]').hidden = !close;
-    this.status=host.querySelector('.assistant-status');this.list=host.querySelector('.assistant-messages');this.select=host.querySelector('.assistant-threadbar select');this.input=host.querySelector('.assistant-composer textarea');
+    this.status=host.querySelector('.assistant-status');this.list=host.querySelector('.assistant-messages');this.select=host.querySelector('[data-thread-select]');this.input=host.querySelector('.assistant-composer textarea');
+    this.sendButton=host.querySelector('[data-send]');
+    this.stateDot=host.querySelector('[data-state-dot]');
+    this.toolbarPopover=host.querySelector('[data-toolbar-popover]');
+    this.mountComposerControls();
     const migration=node('details','','assistant-migration');migration.innerHTML='<summary>迁移旧服务器的私人资料与AI历史</summary><p>先复制并校验。原文件/训练数据/备份不在这项文字迁移的清除范围内，含附件的分页会保留原副本。</p><button data-migration-list type="button">读取本人可迁移项目</button><select data-migration-resource aria-label="迁移来源"></select><button data-migration-copy type="button" disabled>复制并核验下一页</button><p data-migration-progress></p><div data-migration-pages></div>';
     host.querySelector('[data-area=settings]').append(migration);this.migrationCursor=new Map();
     const speechButton=node('button','音色、云语音与试听');speechButton.type='button';speechButton.onclick=()=>openSpeechSettings(this.api).catch(e=>this.error(e));host.querySelector('[data-area=settings]').prepend(speechButton);
@@ -72,6 +109,12 @@ export class AssistantPanel {
     const tools=node('section');tools.dataset.area='tools';tools.hidden=true;
     tools.innerHTML='<h3>先起草，再由你确认</h3><p>模型只能建议行动。确认卡固定目标与内容，重复确认沿用同一操作编号。</p><div class="assistant-query-tools"><button data-query="query_my_profile">查看本人资料</button><button data-query="query_visible_conversations">查看可访问会话</button><button data-open-page>打开个人主页</button></div><pre data-query-result></pre><form data-action-draft><label>行动类型<select name="tool"><option value="send_message">发送消息</option><option value="publish_activity">发布个人动态</option><option value="update_profile">更新本人资料</option></select></label><label data-target-label>会话 ID<input name="target" inputmode="numeric"></label><label data-name-label hidden>显示名称<input name="displayName" maxlength="64"></label><label>内容<textarea name="body" rows="4" maxlength="2000" required></textarea></label><p>动态草稿默认仅好友可见，不自动发布到神树。要公开发布，可打开统一发布器选择范围。</p><button type="submit">创建确认卡</button></form><div data-action-cards></div>';
     host.append(tools);
+    for(const area of host.querySelectorAll('[data-area]:not([data-area=chat])')){
+      const back=node('button','返回对话','assistant-back-to-chat');
+      back.type='button';
+      back.onclick=()=>this.tab('chat');
+      area.prepend(back);
+    }
     tools.querySelectorAll('[data-query]').forEach(button=>button.onclick=async()=>{try{const result=await this.api.request('/tools/query',{method:'POST',data:{tool:button.dataset.query}});tools.querySelector('[data-query-result]').textContent=JSON.stringify(result,null,2);}catch(e){this.error(e);}});
     tools.querySelector('[data-open-page]').onclick=()=>this.api.request('/tools/query',{method:'POST',data:{tool:'open_page',page:'/phase11/profile/'}}).then(result=>location.assign(result.path)).catch(e=>this.error(e));
     const actionForm=tools.querySelector('[data-action-draft]');actionForm.elements.tool.onchange=()=>{tools.querySelector('[data-target-label]').hidden=actionForm.elements.tool.value!=='send_message';tools.querySelector('[data-name-label]').hidden=actionForm.elements.tool.value!=='update_profile';};
@@ -80,7 +123,21 @@ export class AssistantPanel {
       await this.api.request('/tools/proposals',{method:'POST',data:{tool,arguments:args}});await this.loadActions();}catch(e){this.error(e);}};
     host.querySelector('[data-close]').onclick=()=>close?.();if(!close)host.querySelector('[data-close]').hidden=true;
     host.querySelectorAll('[data-tab]').forEach(button=>button.onclick=()=>this.tab(button.dataset.tab));this.tab('chat');
-    this.select.onchange=()=>{this.thread=this.select.value;this.rememberThread();this.loadMessages().catch(e=>this.error(e));};
+    const threadTitle=host.querySelector('[data-thread-title]');
+    const threadMenu=host.querySelector('[data-thread-menu]');
+    threadTitle.onclick=()=>{threadMenu.hidden=!threadMenu.hidden;};
+    host.querySelector('[data-thread-new]').onclick=()=>{threadMenu.hidden=true;this.newThread().catch(e=>this.error(e));};
+    host.querySelector('[data-thread-settings]').onclick=()=>{threadMenu.hidden=true;this.tab('settings');};
+    host.querySelector('[data-thread-documents]').onclick=()=>{threadMenu.hidden=true;this.tab('documents');};
+    host.querySelector('[data-thread-memories]').onclick=()=>{threadMenu.hidden=true;this.tab('memories');};
+    host.querySelector('[data-thread-tools]').onclick=()=>{threadMenu.hidden=true;this.tab('tools');};
+    const mcpButton=node('button','MCP 工具','ds-button');
+    mcpButton.type='button';
+    mcpButton.onclick=()=>this.openMcp();
+    host.querySelector('[data-area=tools]').prepend(mcpButton);
+
+    host.querySelector('[data-thread-delete]').onclick=()=>{threadMenu.hidden=true;host.querySelector('[data-delete-thread]').click();};
+    this.select.onchange=()=>{this.thread=this.select.value;this.rememberThread();const option=this.select.selectedOptions?.[0];const title=this.host.querySelector('[data-thread-title]');if(title)title.textContent=(option?.textContent||'新对话')+'⌄';this.loadMessages().catch(e=>this.error(e));};
     host.querySelector('[data-model-settings]').onclick=()=>this.tab('settings');
     host.querySelector('[data-browser-ai]').onclick=()=>this.delegate(this.input.value);
     host.querySelector('[data-new]').onclick=()=>this.newThread().catch(e=>this.error(e));
@@ -94,13 +151,144 @@ export class AssistantPanel {
       }catch(e){this.error(e);}
     };
     host.querySelector('.assistant-composer').onsubmit=event=>{event.preventDefault();this.send().catch(e=>this.error(e));};
-    this.input.onkeydown=event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();host.querySelector('.assistant-composer').requestSubmit();}};
-    host.querySelector('[data-stop]').onclick=()=>this.stop().catch(e=>this.error(e));
+    this.input.addEventListener('input',()=>this.updateComposerState());
+    this.input.onkeydown=event=>{
+      if(event.key==='/'&&!this.input.value){setTimeout(()=>this.openSkillPopover(),0);return;}
+      if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();host.querySelector('.assistant-composer').requestSubmit();}
+    };
+    host.querySelector('[data-stop]').onclick=event=>{
+      if(this.generation||this.preparing){event.preventDefault();this.stop().catch(e=>this.error(e));}
+    };
     host.querySelector('[data-import]').onchange=event=>this.importFile(event.target.files[0]).catch(e=>this.error(e));
     host.querySelector('[data-memory-form]').onsubmit=async event=>{event.preventDefault();const input=event.currentTarget.querySelector('textarea');try{await this.api.request('/memories',{method:'POST',data:{text:input.value,confirmed:true}});input.value='';await this.loadMemories();}catch(e){this.error(e);}};
     host.querySelector('[data-save-settings]').onclick=async()=>{try{const shortcut=host.querySelector('[data-shortcut]').value;if(!/^(Alt|Ctrl)\+[a-z0-9]$/i.test(shortcut))throw new Error('快捷键格式为 Alt+j 或 Ctrl+字母');await this.api.request('/settings',{method:'PATCH',data:{aiUserId:host.querySelector('[data-ai]').value,shortcut}});this.shortcut=shortcut;this.status.textContent='设置已保存到本机';window.dispatchEvent(new CustomEvent('nebula:assistant-shortcut',{detail:shortcut}));}catch(e){this.error(e);}};
   }
-  error(error){this.status.textContent=error.message;this.status.classList.add('error');if(error.status===409||error.status===401){this.polling=false;this.generation='';}}
+  openToolbarPopover(html, setup) {
+    this.toolbarPopover.innerHTML = html;
+    this.toolbarPopover.hidden = false;
+    setup?.(this.toolbarPopover);
+  }
+  closeToolbarPopover() { if (this.toolbarPopover) this.toolbarPopover.hidden = true; }
+  mountComposerControls() {
+    const host=this.host;
+    const add=host.querySelector('[data-add]');
+    const more=host.querySelector('[data-more]');
+    const permission=host.querySelector('[data-permission]');
+    const persona=host.querySelector('[data-persona]');
+    const skills=host.querySelector('[data-skills]');
+    const model=host.querySelector('[data-model-picker]');
+    const mic=host.querySelector('[data-mic]');
+    this.selectedSkills=new Map();
+    add.onclick=()=>this.openToolbarPopover('<button type="button" data-pop-action="file">上传文件</button><button type="button" data-pop-action="reference">引用当前资料</button><button type="button" data-pop-action="skill">技能</button><button type="button" data-pop-action="new">新建会话</button><button type="button" data-pop-action="mcp">MCP 工具</button>', pop=>{
+      pop.querySelector('[data-pop-action=file]').onclick=()=>{this.closeToolbarPopover();this.host.querySelector('[data-import]')?.click();};
+      pop.querySelector('[data-pop-action=reference]').onclick=()=>{this.closeToolbarPopover();this.input.focus();this.status.textContent='请在问题中说明要引用的资料';};
+      pop.querySelector('[data-pop-action=skill]').onclick=()=>this.openSkillPopover();
+      pop.querySelector('[data-pop-action=mcp]').onclick=()=>{this.closeToolbarPopover();this.openMcp();};
+      pop.querySelector('[data-pop-action=new]').onclick=()=>{this.closeToolbarPopover();this.newThread().catch(e=>this.error(e));};
+    });
+    more.onclick=()=>this.openToolbarPopover('<button type="button" data-more-action="models">配置模型</button><button type="button" data-more-action="memory">个性化记忆</button><button type="button" data-more-action="scope">发送范围全文</button><button type="button" data-more-action="about">关于</button>',pop=>{
+      pop.querySelector('[data-more-action=models]').onclick=()=>{this.closeToolbarPopover();this.tab('settings');};
+      pop.querySelector('[data-more-action=memory]').onclick=()=>{this.closeToolbarPopover();this.tab('memories');};
+      pop.querySelector('[data-more-action=scope]').onclick=()=>{this.closeToolbarPopover();this.tab('documents');this.host.querySelector('[data-consent]')?.focus();};
+      pop.querySelector('[data-more-action=about]').onclick=()=>{this.closeToolbarPopover();this.status.textContent='小研的回答由 AI 生成，请核实。';};
+    });
+    permission.onclick=()=>this.openToolbarPopover('<button type="button" data-permission-value="readonly">✓ 只读</button><button type="button" data-permission-value="default">默认权限</button><button type="button" data-permission-value="full">完全授权</button>', pop=>pop.querySelectorAll('[data-permission-value]').forEach(button=>button.onclick=()=>{permission.textContent=(button.dataset.permissionValue==='readonly'?'✓ 只读':button.dataset.permissionValue==='full'?'✓ 完全授权':'✓ 默认权限')+'⌄';this.closeToolbarPopover();}));
+    persona.onclick=()=>this.openToolbarPopover('<button type="button" data-persona-value="study">小研 · 升学</button><button type="button" data-persona-value="career">小研 · 求职</button><button type="button" data-persona-value="general">小研 · 通用</button>', pop=>pop.querySelectorAll('[data-persona-value]').forEach(button=>button.onclick=()=>{persona.textContent=button.textContent+'⌄';this.closeToolbarPopover();}));
+    skills.onclick=()=>this.openSkillPopover();
+    model.onclick=()=>this.openModelPopover();
+    if(!navigator.mediaDevices?.getUserMedia) mic.hidden=true;
+    mic.onclick=()=>{this.status.textContent='语音输入需要你允许麦克风权限';navigator.mediaDevices?.getUserMedia({audio:true}).then(stream=>{stream.getTracks().forEach(track=>track.stop());this.status.textContent='麦克风已就绪，请按住按钮录音';}).catch(()=>{this.status.textContent='未获得麦克风权限';});};
+    document.addEventListener('click',event=>{if(!this.toolbarPopover.contains(event.target)&&!event.target.closest('[data-add],[data-more],[data-permission],[data-persona],[data-skills],[data-model-picker]'))this.closeToolbarPopover();});
+    this.toolbarPopover.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();this.closeToolbarPopover();document.activeElement?.blur();add.focus();}});
+    this.updateComposerState();
+  }
+  async openMcp() {
+    if(this.disposed || this.mcpDialog?.open) return;
+    const dialog=this.mcpDialog=node('dialog',undefined,'ds-dialog mcp-assistant-dialog');
+    const header=node('header');
+    const close=node('button','关闭','ds-button');
+    const reload=node('button','刷新','ds-button');
+    close.type=reload.type='button';
+    close.onclick=()=>dialog.close();
+    const host=node('div','正在读取 MCP 工具…');
+    header.append(node('h2','MCP 工具'),reload,close);
+    dialog.append(header,host);
+    const life=new AbortController();
+    dialog.addEventListener('close',()=>{life.abort();dialog.remove();},{once:true});
+    document.body.append(dialog);
+    dialog.showModal();
+    try {
+      const {mountMcpWorkspace}=await import('../../settings/McpWorkspace/McpWorkspace.js?v=8d89f246b703d393');
+      await mountMcpWorkspace(host,reload,{signal:life.signal,onResult:(task,text)=>{
+        const attachment='以下是 MCP 工具 '+task.server+'/'+task.tool+' 返回的参考资料。请根据我的问题解读其中的数据。\n'+text;
+        const draft=this.input.value;
+        const value=(draft?draft+'\n\n':'')+attachment;
+        if(utf8Bytes(value)>8192) {
+          this.status.textContent='草稿较长，请精简输入后再引用 MCP 结果。';
+          return;
+        }
+        this.input.value=value;
+        this.input.dispatchEvent(new Event('input',{bubbles:true}));
+        dialog.close();
+        this.input.focus();
+      }});
+    } catch(error) {
+      if(!life.signal.aborted)host.textContent=error.message;
+    }
+  }
+
+  async openSkillPopover() {
+    this.openToolbarPopover('<p class="assistant-popover-loading">正在读取技能目录…</p>');
+    try {
+      const result=await this.api.request('/skills');
+      const items=(Array.isArray(result)?result:(result?.items||result?.skills||[])).filter(skill=>skill.installed&&skill.authorized&&skill.enabled);
+      if(!items.length){this.openToolbarPopover('<p class="assistant-popover-empty">暂无可用技能，稍后可在技能设置中添加。</p>');return;}
+      this.toolbarPopover.replaceChildren(...items.map(item=>{
+        const button=node('button',item.name||item.displayName||item.id);
+        button.type='button';
+        button.onclick=()=>{this.selectedSkills.set(String(item.id||item.skillId),button.textContent);this.renderMountedSkills();this.updateComposerState();this.closeToolbarPopover();};
+        return button;
+      }));
+      this.toolbarPopover.hidden=false;
+    } catch(error) { this.openToolbarPopover('<p class="assistant-popover-error">技能目录暂不可用，请稍后重试。</p>'); }
+  }
+  renderMountedSkills() {
+    const target=this.host.querySelector('[data-mounted-skills]');
+    target.replaceChildren(...[...this.selectedSkills.entries()].map(([id,label])=>{const chip=document.createElement('button');chip.type='button';chip.className='assistant-skill-chip';chip.textContent=label+' ×';chip.onclick=()=>{this.selectedSkills.delete(id);this.renderMountedSkills();this.updateComposerState();};return chip;}));
+  }
+  openModelPopover() {
+    const choice=this.host.querySelector('[data-model-choice]');
+    const options=choice?[...choice.options].filter(option=>option.value):[];
+    if(!options.length){this.openToolbarPopover('<p class="assistant-popover-empty">当前没有可用模型，请先在“模型连接”中配置。</p>');return;}
+    this.toolbarPopover.replaceChildren(...options.map(option=>{
+      const button=node('button',option.textContent);
+      button.type='button';
+      button.className='assistant-model-row';
+      button.setAttribute('aria-selected',String(option.value===choice.value));
+      button.append(node('small',option.value===choice.value?'✓':''));
+      button.onclick=()=>{choice.value=option.value;choice.dispatchEvent(new Event('change'));this.updateModelButton();this.closeToolbarPopover();};
+      return button;
+    }));
+    this.toolbarPopover.hidden=false;
+  }
+  updateModelButton() {
+    const choice=this.host.querySelector('[data-model-choice]');
+    const model=this.host.querySelector('[data-model-picker]');
+    if(!choice||!model)return;
+    const selected=choice.selectedOptions?.[0];
+    model.replaceChildren(document.createTextNode(selected?.textContent?.split(' · ')[0]||'模型'));
+    model.insertAdjacentHTML('beforeend',icon('chevron'));
+  }
+  updateComposerState() {
+    if(!this.sendButton)return;
+    const running=Boolean(this.generation||this.preparing||this.sending);
+    this.sendButton.innerHTML=icon(running?'stop':'send');
+    this.sendButton.setAttribute('aria-label',running?'停止':this.selectedSkills?.size?'运行已挂载技能':'发送');
+    this.sendButton.dataset.running=String(running);
+    this.sendButton.disabled=!running&&!this.input.value.trim();
+    this.stateDot.hidden=!running;
+  }
+  error(error){this.status.textContent=error.message;this.status.classList.add('error');if(error.status===409||error.status===401){this.polling=false;this.generation='';}this.updateComposerState();}
   start(){
     if(this.web)return this.web.start();
     if(this.ready||this.disposed)return Promise.resolve();
@@ -127,7 +315,7 @@ export class AssistantPanel {
       const settings=await this.api.request('/settings');
       if(this.disposed)return;
       this.status.classList.remove('error');this.status.textContent='已连接 Windows 私人空间';this.host.querySelector('[data-ai]').value=settings.aiUserId||'';this.shortcut=settings.shortcut||'Alt+j';this.host.querySelector('[data-shortcut]').value=this.shortcut;
-      try{const models=await this.api.request('/models');if(this.disposed)return;let choice=this.host.querySelector('[data-model-choice]');if(!choice){choice=document.createElement('select');choice.dataset.modelChoice='';choice.setAttribute('aria-label','选择已配置的私人AI');this.host.querySelector('[data-ai]').after(choice);}choice.replaceChildren(node('option','选择已配置的私人 AI'));choice.firstChild.value='';for(const model of models){const option=node('option',`${model.name} · ${model.runtime}（已配置）`);option.value=model.accountId;choice.append(option);}choice.onchange=()=>{if(choice.value)this.host.querySelector('[data-ai]').value=choice.value;};if(!settings.aiUserId&&models.length)this.host.querySelector('[data-ai]').value=models[0].accountId;choice.value=this.host.querySelector('[data-ai]').value;}catch{/* 旧服务器无模型目录时可填写账号。 */}
+      try{const models=await this.api.request('/models');if(this.disposed)return;let choice=this.host.querySelector('[data-model-choice]');if(!choice){choice=document.createElement('select');choice.dataset.modelChoice='';choice.setAttribute('aria-label','选择已配置的私人AI');this.host.querySelector('[data-ai]').after(choice);}choice.replaceChildren(node('option','选择已配置的私人 AI'));choice.firstChild.value='';for(const model of models){const option=node('option',`${model.name} · ${model.runtime}（已配置）`);option.value=model.accountId;choice.append(option);}choice.onchange=()=>{if(choice.value)this.host.querySelector('[data-ai]').value=choice.value;this.updateModelButton();};if(!settings.aiUserId&&models.length)this.host.querySelector('[data-ai]').value=models[0].accountId;choice.value=this.host.querySelector('[data-ai]').value;choice.hidden=true;this.updateModelButton();}catch{/* 旧服务器无模型目录时可填写账号。 */}
       await this.loadThreads();
       this.ready=!this.disposed;
     }catch(e){if(!this.disposed)this.error(e);}}
@@ -147,15 +335,31 @@ export class AssistantPanel {
       group.append(...items.map(thread=>new Option(thread.title,thread.id)));groups.push(group);
     }
     this.select.replaceChildren(...groups);
+    this.host.querySelector('[data-thread-list]').replaceChildren(...threads.slice(0,16).map(thread=>{
+      const button=node('button',thread.title);
+      button.type='button';
+      button.onclick=()=>{this.thread=thread.id;this.select.value=thread.id;this.rememberThread();this.host.querySelector('[data-thread-menu]').hidden=true;this.loadMessages().catch(error=>this.error(error));};
+      return button;
+    }));
     let remembered='';try{remembered=sessionStorage.getItem('nebula:xiaoyan:windows:'+this.api.account)||'';}catch{}
     this.thread=[this.thread,remembered].find(id=>id&&threads.some(thread=>thread.id===id))||threads[0]?.id||'';
     this.select.value=this.thread;
-    if(!this.thread){this.list.replaceChildren(node('div','和小研开始第一段对话。','assistant-empty'));return;}
+    const selectedThread=threads.find(item=>String(item.id)===String(this.thread));
+    const title=this.host.querySelector('[data-thread-title]');
+    if(title) title.textContent=(selectedThread?.title||'新对话')+'⌄';
+    if(!this.thread){this.list.replaceChildren(this.emptyActions());return;}
     await this.loadMessages();
   }
   async newThread(){const created=await this.api.request('/threads',{method:'POST',data:{surface:'friend',title:'新对话 '+new Date().toLocaleDateString()}});this.thread=created.id;this.rememberThread();await this.loadThreads();}
+  emptyActions(){
+    const empty=node('div','','assistant-empty');
+    empty.append(node('button','查岗位 · 找匹配机会'),node('button','复习今天 · 生成计划'),node('button','跑工具 · 处理一个任务'));
+    const prompts=['帮我根据经历筛选今天适合投递的岗位','根据我的错题安排今天的复习计划','帮我查看当前可用的工具'];
+    [...empty.children].forEach((button,index)=>button.onclick=()=>{this.input.value=prompts[index];this.updateComposerState();this.host.querySelector('.assistant-composer').requestSubmit();});
+    return empty;
+  }
   bubble(message){const article=node('article','',`assistant-bubble ${message.role}`);article.dataset.request=message.requestId;article.append(node('small',message.role==='user'?'我':'小研'),node('p',message.body||'正在思考…'),node('small',({completed:'',streaming:'生成中',failed:'生成未完成',cancelled:'已停止'})[message.state]||message.state));return article;}
-  async loadMessages(){const thread=this.thread;const messages=await this.api.request('/threads/'+thread+'/messages');if(this.thread!==thread||this.disposed)return;this.list.replaceChildren(...messages.map(m=>this.bubble(m)));if(!messages.length)this.list.append(node('div','没有历史消息。写下第一个问题吧。','assistant-empty'));this.list.scrollTop=this.list.scrollHeight;const pending=messages.find(m=>m.role==='assistant'&&m.state==='streaming');if(pending&&!this.polling&&!this.sending){this.generation=pending.requestId;this.poll();}}
+  async loadMessages(){const thread=this.thread;const messages=await this.api.request('/threads/'+thread+'/messages');if(this.thread!==thread||this.disposed)return;this.list.replaceChildren(...messages.map(m=>this.bubble(m)));if(!messages.length)this.list.append(this.emptyActions());this.list.scrollTop=this.list.scrollHeight;const pending=messages.find(m=>m.role==='assistant'&&m.state==='streaming');if(pending&&!this.polling&&!this.sending){this.generation=pending.requestId;this.updateComposerState();this.poll();}}
   inferPreferences(model, messages, { signal, maxTokens }) {
     const path='/preference-inference';
     return assistantInference({
@@ -165,6 +369,36 @@ export class AssistantPanel {
     },messages,{model,signal,maxTokens});
   }
 
+  async runMountedSkills(query) {
+    this.sending=true;
+    const controller=new AbortController();
+    this.turnController=this.preparing=controller;
+    this.host.querySelector('[data-stop]').disabled=false;
+    this.updateComposerState();
+    const results=node('details','','assistant-item');
+    results.open=true;
+    results.append(node('summary','本机技能结果'));
+    this.list.append(results);
+    try {
+      for (const [id,label] of this.selectedSkills) {
+        controller.signal.throwIfAborted();
+        this.status.textContent='正在运行' + label + '…';
+        const data=await this.api.request('/skills/run',{method:'POST',data:{id,query},signal:controller.signal});
+        results.append(node('h3',label),node('pre',JSON.stringify(data.result,null,2)));
+      }
+      this.status.textContent='已运行所挂载的技能。';
+      this.input.value='';
+    } catch(error) {
+      this.status.textContent=error.name==='AbortError'?'已停止等待技能结果。':error.message;
+    } finally {
+      this.preparing=null;
+      this.turnController=null;
+      this.sending=false;
+      this.host.querySelector('[data-stop]').disabled=true;
+      this.updateComposerState();
+    }
+  }
+
   async send(){
     if(this.generation||this.sending)throw new Error('请等待当前回答完成，或先停止生成');
     const text=this.input.value.trim();
@@ -172,6 +406,7 @@ export class AssistantPanel {
     const task=delegationTask(text);
     if(task!==null){this.delegate(task);return;}
     if(utf8Bytes(text)>8192)throw new Error('单条私人消息上限为 8 KiB，请将这条消息拆分。');
+    if(this.selectedSkills.size) return this.runMountedSkills(text);
     const aiUserId=this.host.querySelector('[data-ai]').value;
     if(!aiUserId){this.tab('settings');throw new Error('请先选择已绑定 ONNX 的私人模型');}
     this.sending=true;
@@ -182,6 +417,7 @@ export class AssistantPanel {
     const controller=new AbortController();
     this.turnController=this.preparing=controller;
     stop.disabled=false;
+    this.updateComposerState();
     try{
       if(!this.thread)await this.newThread();
       if(this.disposed)return;
@@ -204,6 +440,7 @@ export class AssistantPanel {
         generate:async(plan,signal)=>{
           this.preparing=null;
           stop.disabled=true;
+          this.updateComposerState();
           const data={threadId,requestId,text,aiUserId};
           if(plan.guidance)data.personalization=plan.guidance;
           if(plan.maxTokens!==512)data.maxOutputTokens=String(plan.maxTokens);
@@ -214,6 +451,7 @@ export class AssistantPanel {
           const started=await this.api.request('/generations',{method:'POST',data});
           signal.throwIfAborted();
           this.generation=started.id;
+          this.updateComposerState();
           this.input.value='';
           await this.loadMessages();
           return this.poll(signal);
@@ -231,9 +469,10 @@ export class AssistantPanel {
       this.sending=false;
       actions.forEach(button=>{button.disabled=false;});
       if(!this.generation){this.select.disabled=false;stop.disabled=true;}
+      this.updateComposerState();
     }
   }
-  async poll(signal){if(this.polling||!this.generation||this.disposed)return;this.polling=true;const id=this.generation;this.select.disabled=true;this.host.querySelector('[data-stop]').disabled=false;
+  async poll(signal){if(this.polling||!this.generation||this.disposed)return;this.polling=true;const id=this.generation;this.select.disabled=true;this.host.querySelector('[data-stop]').disabled=false;this.updateComposerState();
     try{while(this.generation===id&&!this.disposed){const result=await this.api.request('/generations/'+id,{signal});const bubble=[...this.list.querySelectorAll('.assistant-bubble.assistant')].find(e=>e.dataset.request===id);if(bubble){bubble.querySelector('p').textContent=result.body||'正在思考…';bubble.lastChild.textContent=result.state==='streaming'?'生成中':result.state==='cancelled'?'已停止':result.state==='failed'?'生成失败':'';}
         const citations=this.host.querySelector('.assistant-citations');citations.replaceChildren(...(result.citations||[]).map(c=>{const details=node('details');details.append(node('summary','引用 · '+c.title),node('p',c.excerpt));return details;}));
         if(result.state!=='streaming'){
@@ -242,7 +481,7 @@ export class AssistantPanel {
           return result;
         }
         await new Promise(resolve=>setTimeout(resolve,400));}
-    }catch(e){if(signal)throw e;this.error(e);}finally{this.polling=false;this.select.disabled=Boolean(this.generation);const stop=this.host.querySelector('[data-stop]');if(stop)stop.disabled=!this.generation;}}
+    }catch(e){if(signal)throw e;this.error(e);}finally{this.polling=false;this.select.disabled=Boolean(this.generation);const stop=this.host.querySelector('[data-stop]');if(stop)stop.disabled=!this.generation;this.updateComposerState();}}
   async stop(){if(this.preparing){this.preparing.abort();return;}if(!this.generation)return;await this.api.request('/generations/'+this.generation,{method:'DELETE'});this.status.textContent='正在停止生成并回收任务…';}
   async importFile(file){if(!file)return;if(file.size>10*1024*1024)throw new Error('单份资料最多 10 MiB');const extension='.'+file.name.split('.').pop().toLowerCase();this.status.textContent='正在本机解析和建立索引…';await this.api.request('/documents/import',{method:'POST',body:file,headers:{'Content-Type':'application/octet-stream','X-Document-Extension':extension,'X-Document-Authorized':String(this.host.querySelector('[data-consent]').checked)}});this.status.textContent='原文与索引已保存在本机';await this.loadDocuments();}
   async loadDocuments(){if(!this.api.account)return;const items=await this.api.request('/documents'),host=this.host.querySelector('[data-documents]');host.replaceChildren();for(const d of items){const card=node('article','', 'assistant-item');card.append(node('strong',d.title));const label=node('label','允许检索片段发送到自有后端');const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=d.authorized;label.prepend(checkbox);checkbox.onchange=()=>this.api.request('/documents/'+d.id,{method:'PATCH',data:{enabled:true,authorized:checkbox.checked}}).catch(e=>this.error(e));const remove=node('button','删除原文与索引');remove.onclick=async()=>{if(!confirm('删除这份本机资料？'))return;try{await this.api.request('/documents/'+d.id,{method:'DELETE'});await this.loadDocuments();}catch(e){this.error(e);}};card.append(label,remove);host.append(card);}if(!items.length)host.append(node('p','还没有导入资料。'));}
@@ -251,6 +490,6 @@ export class AssistantPanel {
     if(this.ready&&!this.disposed&&!this.browserAiDialog?.open)
       this.browserAiDialog=openBrowserAiDelegation({initialText,localApi:this.api});
   }
-  dispose(){this.disposed=true;this.turnController?.abort();this.agent?.dispose();this.preferenceDialog?.close();this.browserAiDialog?.close();this.web?.dispose();}
+  dispose(){this.disposed=true;this.turnController?.abort();this.agent?.dispose();this.preferenceDialog?.close();this.browserAiDialog?.close();this.mcpDialog?.close();this.web?.dispose();}
 }
-export { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=1fc8b9d200d79382';
+export { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=8d89f246b703d393';

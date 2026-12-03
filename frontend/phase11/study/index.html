@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>研途 · NEBULA</title>
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=1fc8b9d200d79382">
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=1fc8b9d200d79382">
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/workspaces.css?v=1fc8b9d200d79382">
-  <link rel="stylesheet" href="/phase11/study/StudyWorkspace/StudyWorkspace.css?v=1fc8b9d200d79382">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=8d89f246b703d393">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=8d89f246b703d393">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/workspaces.css?v=8d89f246b703d393">
+  <link rel="stylesheet" href="/phase11/study/StudyWorkspace/StudyWorkspace.css?v=8d89f246b703d393">
 </head>
 <body data-workspace="study">
   <main class="study-workspace">
@@ -21,6 +21,12 @@
         <a href="/phase11/tree/?topic=考研#feed">考研故事广场</a>
       </div>
     </header>
+    <nav id="study-progress" class="study-progress" aria-label="学习进度与快捷入口" hidden>
+      <span id="study-today"></span><span id="study-streak"></span>
+      <a href="/study?view=papers" data-study-shortcut="papers">试卷和组卷</a>
+      <a href="/study?view=mistakes" data-study-shortcut="mistakes">错题本</a>
+      <a href="/study?view=notifications" data-study-shortcut="notifications">提醒通知<span id="study-notification-status"></span></a>
+    </nav>
     <section id="study-surface" aria-label="研途工作区"></section>
     <section id="study-entry" class="study-entry" hidden>
       <h2 id="study-entry-title"></h2>
@@ -29,6 +35,6 @@
       <button id="study-retry" type="button" hidden>重试</button>
     </section>
   </main>
-  <script type="module" src="/phase11/study/StudyWorkspace/StudyWorkspace.js?v=1fc8b9d200d79382"></script>
+  <script type="module" src="/phase11/study/StudyWorkspace/StudyWorkspace.js?v=8d89f246b703d393"></script>
 </body>
 </html>

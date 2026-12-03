@@ -48,7 +48,7 @@ class ApplicationLayout(unittest.TestCase):
                 if name == 'frontend/phase11/asset-manifest.json':
                     for record in ('frontend-lazy-assistant-evolution.json', 'frontend-dag-deadline-evolution.json',
                                    'frontend-xiaoyan-output-evolution.json', 'frontend-function3-7-expansion-evolution.json',
-                                   'frontend-ux-v2-evolution.json'):
+                                   'frontend-ux-v2-evolution.json', 'frontend-ux-v26-evolution.json'):
                         evolution = json.loads((ROOT / 'docs/function3' / record).read_text(encoding='utf-8'))
                         original = subprocess.check_output(['git', 'show', evolution['baseCommit'] + ':' + name], cwd=ROOT)
                         self.assertTrue(matches_text_digest(original, expected), 'reviewed manifest baseline changed')
@@ -78,17 +78,52 @@ class ApplicationLayout(unittest.TestCase):
                         ('POST', '/api/search/topic-click'): 'postSearchTopicClick',
                         ('POST', '/api/search/negative'): 'postSearchNegative',
                     }
+                    ux_v26_additions = {
+                        ('PATCH', '/api/conversations/:id/view-preferences'): ('patchConversationsIdViewPreferences', 'chat', 'ConversationViewHttp'),
+                        ('GET', '/api/conversations/view-preferences'): ('getConversationsViewPreferences', 'chat', 'ConversationViewHttp'),
+                        ('DELETE', '/api/reading/progress/:docId'): ('deleteReadingProgressDocId', 'reading', 'ReadingProgressHttp'),
+                        ('GET', '/api/reading/progress/:docId'): ('getReadingProgressDocId', 'reading', 'ReadingProgressHttp'),
+                        ('PUT', '/api/reading/progress/:docId'): ('putReadingProgressDocId', 'reading', 'ReadingProgressHttp'),
+                        ('GET', '/api/tasks/receipts'): ('getTasksReceipts', 'tasks', 'TaskReceiptsHttp'),
+                        ('GET', '/api/wishes'): ('getWishes', 'wishes', 'PersonalWishHttp'),
+                        ('POST', '/api/wishes'): ('postWishes', 'wishes', 'PersonalWishHttp'),
+                        ('DELETE', '/api/wishes/:wish'): ('deleteWishesWish', 'wishes', 'PersonalWishHttp'),
+                        ('GET', '/api/wishes/:wish'): ('getWishesWish', 'wishes', 'PersonalWishHttp'),
+                        ('PATCH', '/api/wishes/:wish'): ('patchWishesWish', 'wishes', 'PersonalWishHttp'),
+                        ('POST', '/api/wishes/:wish/bless'): ('postWishesWishBless', 'wishes', 'PersonalWishHttp'),
+                        ('DELETE', '/api/wishes/:wish/share'): ('deleteWishesWishShare', 'wishes', 'PersonalWishHttp'),
+                        ('POST', '/api/wishes/:wish/share'): ('postWishesWishShare', 'wishes', 'PersonalWishHttp'),
+                        ('POST', '/api/wishes/cards/:post/view'): ('postWishesCardsPostView', 'wishes', 'PersonalWishHttp'),
+                        ('POST', '/api/wishes/draw'): ('postWishesDraw', 'wishes', 'PersonalWishHttp'),
+                        ('GET', '/api/wishes/draw-policy'): ('getWishesDrawPolicy', 'wishes', 'PersonalWishHttp'),
+                        ('GET', '/api/wishes/rank'): ('getWishesRank', 'wishes', 'PersonalWishHttp'),
+                        ('PATCH', '/api/wishes/settings'): ('patchWishesSettings', 'wishes', 'PersonalWishHttp'),
+                        ('GET', '/api/wishes/shared-posts/:post'): ('getWishesSharedPostsPost', 'wishes', 'PersonalWishHttp'),
+                    }
+                    model_registry_additions = {
+                        ('GET','/api/me/model-registry'): 'getMeModelRegistry',
+                        ('POST','/api/me/model-registry/connections'): 'postMeModelRegistryConnections',
+                        ('PATCH','/api/me/model-registry/default'): 'patchMeModelRegistryDefault',
+                    }
+                    additions.update({key: value[0] for key, value in ux_v26_additions.items()})
                     additions.update(contact_additions)
                     additions.update(hot_topic_additions)
+                    additions.update(model_registry_additions)
                     new_routes = {(route['method'], route['path']): route for route in payload['routes']
                                   if (route['method'], route['path']) in additions}
                     self.assertEqual(set(new_routes), set(additions))
                     for key, route in new_routes.items():
                         domain, adapter = ('contacts', 'ContactsHttp') if key in contact_additions else ('chat', 'ChatWorkspaceHttp')
                         source = f'backend/application/modules/{domain}/transport/{adapter}/{adapter}.cpp'
+                        if key in ux_v26_additions:
+                            _, domain, adapter = ux_v26_additions[key]
+                            source = f'backend/application/modules/{domain}/transport/{adapter}/{adapter}.cpp'
                         if key in hot_topic_additions:
                             domain = 'tree'
                             source = 'backend/application/modules/ranking/transport/HotTopicHttp/HotTopicHttp.cpp'
+                        if key in model_registry_additions:
+                            domain = 'accounts'
+                            source = 'backend/application/modules/assistant/transport/AssistantModelsHttp/AssistantModelsHttp.cpp'
                         self.assertEqual((route['domain'], route['operation']), (domain, additions[key]))
                         self.assertEqual(route['sources'], [source])
                     payload['routes'] = [route for route in payload['routes'] if (route['method'], route['path']) not in additions]

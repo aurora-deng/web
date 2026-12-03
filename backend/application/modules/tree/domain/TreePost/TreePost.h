@@ -55,6 +55,7 @@ struct PostQuery {
     std::vector<Id> ids; // 可选有界批量读取，仍先执行频道/可见范围过滤再分页。
     std::string keyword;
     bool followedAuthorsOnly{};
+    bool publicOnly{};
 };
 struct TreeCategory { Id id{}; std::string name; bool active{true}; };
 }

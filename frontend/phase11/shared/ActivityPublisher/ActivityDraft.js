@@ -1,7 +1,7 @@
 const fields = { body: 4000, destination: 10, visibility: 10, categoryId: 20, mood: 32, tags: 256 };
 const allowed = {
   destination: new Set(['profile', 'tree', 'both']),
-  visibility: new Set(['friends', 'members', 'private']),
+  visibility: new Set(['friends', 'members', 'followers', 'private']),
 };
 
 function draftKey(account, scope) {

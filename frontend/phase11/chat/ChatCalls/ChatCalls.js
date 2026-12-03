@@ -1,4 +1,5 @@
-import { mountCallConsent } from './CallConsentControls.js?v=1fc8b9d200d79382';
+import {mountRelaySettings} from './RelaySettings.js?v=8d89f246b703d393';
+import { mountCallConsent } from './CallConsentControls.js?v=8d89f246b703d393';
 
 const failureLabels = {
   busy: '通话双方至少有一方正忙。',
@@ -46,7 +47,10 @@ export function mountChatCalls(context) {
   const title = $('#chat-call-title'), accept = $('#chat-call-accept'), hangup = $('#chat-call-hangup');
   const mute = $('#chat-call-mute'), camera = $('#chat-call-camera'), play = $('#chat-call-play');
   const remote = $('#chat-call-remote'), local = $('#chat-call-local');
+  const devices = $('#chat-call-devices'), microphones = $('#chat-call-microphone-device');
+  const cameras = $('#chat-call-camera-device'), cameraLabel = $('#chat-call-camera-device-label');
   let call;
+  const relay=mountRelaySettings($,()=>state.me?.id);
   const permissions = mountCallConsent(context, refresh);
 
   function refresh() {
@@ -62,6 +66,10 @@ export function mountChatCalls(context) {
     const connected = call?.connection?.connectionState === 'connected';
     mute.hidden = !connected;
     camera.hidden = !connected || call.kind !== 'video';
+    if (devices) {
+      devices.hidden = !connected || !navigator.mediaDevices?.enumerateDevices;
+      cameraLabel.hidden = call?.kind !== 'video';
+    }
     accept.hidden = call?.phase !== 'incoming';
     hangup.hidden = !call;
     hangup.textContent = ['incoming', 'permission'].includes(call?.phase) ? '拒绝' : '挂断';
@@ -91,6 +99,7 @@ export function mountChatCalls(context) {
     local.srcObject = remote.srcObject = null;
     local.hidden = remote.hidden = play.hidden = true;
     panel.hidden = true;
+    if (devices) devices.open = false;
     if (text) actions.toast(text);
     refresh();
   }
@@ -123,9 +132,7 @@ export function mountChatCalls(context) {
       if (call !== item) { source.getTracks().forEach(track => track.stop()); return false; }
       item.mic = source.getAudioTracks()[0];
       if (!item.mic) throw new Error('missing microphone');
-      item.mic.addEventListener('ended', () => {
-        if (call === item) end('麦克风已断开，通话已结束。');
-      });
+      watchMicrophone(item,item.mic);
       return true;
     } catch (error) {
       if (call === item) end(mediaFailure(error, '麦克风'));
@@ -133,13 +140,96 @@ export function mountChatCalls(context) {
     }
   }
 
+  function watchMicrophone(item, track) {
+    track.addEventListener('ended', () => {
+      if (call === item && item.mic === track) end('麦克风已断开，通话已结束。');
+    });
+  }
+
+  function watchCamera(item, track) {
+    track.addEventListener('ended', () => {
+      if (call !== item || item.video !== track) return;
+      item.video = undefined;
+      local.srcObject = null;
+      local.hidden = true;
+      refresh();
+    });
+  }
+
+  if (devices) devices.addEventListener('toggle', async () => {
+    const item = call;
+    if (!devices.open || item?.phase !== 'connected') return;
+    try {
+      const inventory = await navigator.mediaDevices.enumerateDevices();
+      if (call !== item || !devices.open) return;
+      for (const [select,kind,selected] of [[microphones,'audioinput',item.mic?.getSettings().deviceId],
+          [cameras,'videoinput',item.cameraDevice || item.video?.getSettings().deviceId]]) {
+        const entries=inventory.filter(entry=>entry.kind===kind && entry.deviceId && entry.deviceId!=='default');
+        select.replaceChildren(new Option('系统默认',''),...entries.map((entry,index) =>
+          new Option(entry.label || (kind==='audioinput'?'麦克风 ':'摄像头 ') + (index + 1),entry.deviceId)));
+        select.value=entries.some(entry=>entry.deviceId===selected)?selected:'';
+        select.disabled=!entries.length;
+      }
+    } catch { status.textContent='暂时无法读取本次通话设备。'; }
+  });
+
+  async function switchDevice(select, kind, event) {
+    const item=call;
+    if (item?.phase!=='connected' || item.cameraPending || item.devicePending) return;
+    const value=event.currentTarget.value;
+    const video=kind==='video';
+    const oldTrack=video?item.video:item.mic;
+    const sender=video?item.videoSender:item.micSender;
+    const previous=video?(item.cameraDevice || oldTrack?.getSettings().deviceId || ''):oldTrack?.getSettings().deviceId || '';
+    if (video && !oldTrack) { item.cameraDevice=value; return; }
+    if (!sender || !oldTrack) return;
+    item.devicePending=select.disabled=true;
+    camera.disabled=true;
+    let track;
+    try {
+      const constraints=value?{deviceId:{exact:value}}:true;
+      const source=await navigator.mediaDevices.getUserMedia({video:video?constraints:false,audio:video?false:constraints});
+      track=video?source.getVideoTracks()[0]:source.getAudioTracks()[0];
+      if (!track) throw new Error('device missing');
+      if (call!==item) { track.stop(); return; }
+      track.enabled=oldTrack.enabled;
+      await sender.replaceTrack(track);
+      if (call!==item) { track.stop(); return; }
+      if (video) {
+        item.video=track;
+        item.cameraDevice=value;
+        local.srcObject=source;
+        watchCamera(item,track);
+      } else {
+        item.mic=track;
+        watchMicrophone(item,track);
+      }
+      oldTrack.stop();
+      status.textContent='通话中 · 已切换' + (video?'摄像头':'麦克风');
+    } catch (error) {
+      track?.stop();
+      if (call===item) {
+        select.value=previous;
+        status.textContent=mediaFailure(error,video?'摄像头':'麦克风');
+      }
+    } finally {
+      item.devicePending=false;
+      select.disabled=false;
+      camera.disabled=false;
+      if (call===item) refresh();
+    }
+  }
+
+  microphones?.addEventListener('change', event=>switchDevice(microphones,'audio',event));
+  cameras?.addEventListener('change', event=>switchDevice(cameras,'video',event));
+
   function playRemote(item) {
     remote.play().then(() => { if (call === item) play.hidden = true; })
       .catch(() => { if (call === item) play.hidden = false; });
   }
 
   function createPeer(item) {
-    const peer = item.connection = new RTCPeerConnection({iceServers:[]});
+    const peer = item.connection = new RTCPeerConnection(relay.configuration());
     const stream = new MediaStream();
     remote.srcObject = stream;
     peer.ontrack = ({track}) => {
@@ -190,7 +280,7 @@ export function mountChatCalls(context) {
         beginNegotiation(item);
         if (!await microphone(item)) return;
         const peer = createPeer(item);
-        peer.addTransceiver(item.mic, {direction:'sendrecv'});
+        item.micSender = peer.addTransceiver(item.mic, {direction:'sendrecv'}).sender;
         if (item.kind === 'video')
           item.videoSender = peer.addTransceiver('video', {direction:'sendrecv'}).sender;
         await sendDescription(item, await peer.createOffer());
@@ -199,7 +289,10 @@ export function mountChatCalls(context) {
         await peer.setRemoteDescription({type:'offer', sdp:event.content});
         for (const media of peer.getTransceivers()) {
           media.direction = 'sendrecv';
-          if (media.receiver.track.kind === 'audio') await media.sender.replaceTrack(item.mic);
+          if (media.receiver.track.kind === 'audio') {
+            item.micSender=media.sender;
+            await media.sender.replaceTrack(item.mic);
+          }
           if (media.receiver.track.kind === 'video') item.videoSender = media.sender;
         }
         await sendDescription(item, await peer.createAnswer());
@@ -249,7 +342,7 @@ export function mountChatCalls(context) {
   play.addEventListener('click', () => { if (call) playRemote(call); });
   camera.addEventListener('click', async () => {
     const item = call;
-    if (!item?.videoSender || item.cameraPending) return;
+    if (!item?.videoSender || item.cameraPending || item.devicePending) return;
     item.cameraPending = camera.disabled = true;
     let track;
     try {
@@ -261,7 +354,7 @@ export function mountChatCalls(context) {
         await item.videoSender.replaceTrack(null);
         return;
       }
-      const source = await navigator.mediaDevices.getUserMedia({video:true, audio:false});
+      const source = await navigator.mediaDevices.getUserMedia({video:item.cameraDevice?{deviceId:{exact:item.cameraDevice}}:true, audio:false});
       track = source.getVideoTracks()[0];
       if (!track) throw new Error('missing camera');
       if (call !== item) { track.stop(); return; }
@@ -271,13 +364,7 @@ export function mountChatCalls(context) {
       local.srcObject = source;
       local.hidden = false;
       status.textContent = '通话中';
-      track.addEventListener('ended', () => {
-        if (call !== item || item.video !== track) return;
-        item.video = undefined;
-        local.srcObject = null;
-        local.hidden = true;
-        refresh();
-      });
+      watchCamera(item,track);
     } catch (error) {
       track?.stop();
       if (item.video === track) item.video = undefined;
@@ -292,7 +379,7 @@ export function mountChatCalls(context) {
   return {
     refresh,
     disconnect: () => { end('实时连接中断，通话已结束。', false); refresh(); },
-    close: () => end(),
+    close: () => { end(); relay.clear(); },
     receive(event) {
       if (!supported || !state.me) return;
       if (event.status === 'invite' && event.type === 'chat.call.event' && !call) {

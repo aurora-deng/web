@@ -1,0 +1,59 @@
+@keyframes tree-card-sway {
+  0%,100% {rotate:-4deg}
+  50% {rotate:4deg}
+}
+.tree-card {
+  position:relative;display:grid;place-items:center;min-height:84px;min-width:60px;
+  padding:12px 7px;border:1px solid var(--wish-edge);border-radius:8px;
+  color:var(--wish-text);background:linear-gradient(170deg,var(--wish-face),var(--wish-shadow));
+  transform-origin:50% -18px;isolation:isolate;text-align:center;
+}
+.tree-card::before {
+  content:"";position:absolute;left:calc(50% - 5px);top:-17px;width:9px;height:20px;
+  border:2px solid var(--wish-rope);border-radius:45%;background:none;
+}
+.tree-card::after {
+  content:"";position:absolute;left:calc(50% - 8px);bottom:-12px;width:16px;height:13px;
+  background:repeating-linear-gradient(90deg,var(--wish-rope) 0 2px,transparent 2px 4px);
+  border-top:3px solid var(--highlight);border-radius:2px 2px 6px 6px;
+}
+.tree-card-face {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;}
+.tree-card-rank {
+  position:absolute;top:-7px;right:-5px;padding:2px 5px;border-radius:4px;
+  background:var(--highlight);color:var(--wish-rank-text);font-size:10px;font-weight:700;
+}
+.tree-cg {
+  position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;
+  margin:0;padding:0;border:0;background:transparent;color:var(--wish-text);
+}
+.tree-cg::backdrop {background:var(--wish-cg-backdrop);}
+.tree-cg[open] {display:grid;place-items:center;}
+.tree-cg [data-cg-face] {
+  position:relative;min-width:160px;padding:28px;perspective:720px;
+  animation:tree-cg-card 1800ms both cubic-bezier(.22,.9,.28,1);
+}
+.tree-cg .tree-card {
+  min-height:180px;min-width:130px;box-shadow:0 0 36px var(--wish-cg-glow);font-size:18px;
+}
+.tree-cg [data-cg-face]::before {
+  content:"";position:absolute;inset:-40%;pointer-events:none;z-index:-1;
+  background:radial-gradient(ellipse,var(--wish-cg-glow),transparent 64%);
+  animation:tree-cg-lights 1800ms both;
+}
+.tree-cg .tree-cg-instruction {position:absolute;bottom:8%;color:var(--wish-text);}
+@keyframes tree-cg-card {
+  0% {transform:translateY(22vh) scale(.5);opacity:0}
+  18% {transform:translateY(0) scale(.77);opacity:1}
+  33% {transform:scale(.88)}
+  50% {transform:scale(1) rotateY(0)}
+  83% {transform:scale(1.05) rotateY(360deg)}
+  100% {transform:scale(1)}
+}
+@keyframes tree-cg-lights {
+  0%,18% {opacity:0;transform:translateY(35%) scale(.6)}
+  50% {opacity:.85}
+  100% {opacity:.35;transform:translateY(-8%) scale(1.2)}
+}
+@media (prefers-reduced-motion:reduce) {
+  .tree-card, .tree-cg [data-cg-face], .tree-cg [data-cg-face]::before {animation:none!important;}
+}

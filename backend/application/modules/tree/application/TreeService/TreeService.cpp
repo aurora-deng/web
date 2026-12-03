@@ -27,31 +27,42 @@ std::string canonical(const PublishPost &request) {
     return result;
 }
 }
+bool TreeService::canView(const TreePost& post, Id viewer) const {
+    const auto& visibility=post.content.visibility;
+    if (post.author==viewer || (post.content.treeChannel && visibility=="members")) return true;
+    if (!audience_ || visibility=="private") return false;
+    return visibility=="followers" ? audience_->followersCanView(post.author,viewer)
+                                   : audience_->friendsCanView(post.author,viewer);
+}
 TreePost TreeService::requirePublished(Id id, Id viewer) const {
-    auto post = repository_.post(id, viewer);
-    if (!post || post->state != PostState::Published) throw BusinessError(Failure::NotFound, "fruit not found");
-    if (post->author != viewer && !(post->content.treeChannel && post->content.visibility == "members") &&
-        !(post->content.visibility != "private" && audience_ && audience_->friendsCanView(post->author,viewer)))
+    auto post=repository_.post(id,viewer);
+    if (!post || post->state!=PostState::Published || !canView(*post,viewer))
         throw BusinessError(Failure::NotFound,"activity not found");
     return *post;
 }
 void TreeService::changed(const TreePost &post, std::string type, Milliseconds now) {
     // 非树频道不广播给全站；正文也不进入公共事件载荷。
-    if (!post.content.treeChannel) type = "activity.private.changed";
+    if (!post.content.treeChannel || post.content.visibility!="members") type="activity.private.changed";
     events_.appendEvent({0, std::move(type), "tree.post", post.id, post.version,
         {{"postId", std::to_string(post.id)}, {"authorId", std::to_string(post.author)}}, now});
 }
 TreePost TreeService::publish(Id user, PublishPost request, Milliseconds now) {
+    if (request.requestId.starts_with("wish:"))
+        throw BusinessError(Failure::Invalid,"request key prefix is reserved");
+    TreePost result;
+    work_.transact([&] { result = publishInTransaction(user, std::move(request), now); });
+    return result;
+}
+TreePost TreeService::publishInTransaction(Id user, PublishPost request, Milliseconds now) {
     const webserver::telemetry::BusinessOperation observation(webserver::telemetry::Series::TreePublish);
     requestKey(request.requestId);
     request.body = trimText(std::move(request.body));
     request.mood = trimText(std::move(request.mood));
     textLength(request.body, 2000); textLength(request.mood, 16);
     if ((!request.treeChannel && !request.profileChannel) ||
-        (request.visibility != "members" && request.visibility != "friends" && request.visibility != "private") ||
-        (request.treeChannel && request.visibility != "members"))
+        (request.visibility!="members" && request.visibility!="friends" && request.visibility!="followers" && request.visibility!="private"))
         throw BusinessError(Failure::Invalid,"invalid channels or audience");
-    if (request.tags.size() > 5 || request.files.size() > 7)
+    if (request.tags.size() > 5 || request.files.size() > static_cast<std::size_t>(TreeContentPolicy::images+TreeContentPolicy::voices))
         throw BusinessError(Failure::Invalid, "too many tags or files");
     for (auto &tag : request.tags) {
         tag = trimText(std::move(tag));
@@ -60,35 +71,32 @@ TreePost TreeService::publish(Id user, PublishPost request, Milliseconds now) {
     std::sort(request.tags.begin(), request.tags.end());
     request.tags.erase(std::unique(request.tags.begin(), request.tags.end()), request.tags.end());
     const auto signature = canonical(request);
-    TreePost result;
-    work_.transact([&] {
-        const auto actor = activeActor(actors_, user);
-        if (const auto previous = repository_.postByKey(user, request.requestId)) {
-            if (previous->canonicalRequest != signature) throw BusinessError(Failure::Conflict, "idempotency key payload differs");
-            result = *previous; return;
-        }
-        if ((request.treeChannel || request.category) && !repository_.categoryActive(request.category)) throw BusinessError(Failure::Invalid, "category unavailable");
-        std::vector<TreeMedia> attachments;
-        std::set<Id> uniqueFiles;
-        std::size_t images = 0, audio = 0;
-        for (Id file : request.files) {
-            if (!uniqueFiles.insert(file).second) throw BusinessError(Failure::Invalid, "duplicate attachment");
-            auto value = media_.requireOwnedReadyMedia(user, file);
-            if (!value.bytes) throw BusinessError(Failure::Invalid, "empty attachment");
-            if (value.kind == MediaKind::Image) {
-                if (++images > TreeContentPolicy::images || value.bytes > TreeContentPolicy::imageBytes) throw BusinessError(Failure::Invalid, "image limit exceeded");
-            } else if (++audio > TreeContentPolicy::voices || value.bytes > TreeContentPolicy::voiceBytes || value.duration <= 0 || value.duration > TreeContentPolicy::voiceMilliseconds)
-                throw BusinessError(Failure::Invalid, "audio limit exceeded");
-            attachments.push_back(value);
-        }
-        if (request.body.empty() && attachments.empty()) throw BusinessError(Failure::Invalid, "fruit content required");
-        TreePost post;
-        post.author = user; post.authorName = actor.name; post.content = request;
-        post.media = std::move(attachments); post.canonicalRequest = signature; post.createdAt = now;
-        result = repository_.insertPost(std::move(post));
-        changed(result, "tree.post.created", now);
-    });
-    return capabilities(std::move(result),activeActor(actors_,user));
+    const auto actor = activeActor(actors_, user);
+    if (const auto previous = repository_.postByKey(user, request.requestId)) {
+        if (previous->canonicalRequest != signature) throw BusinessError(Failure::Conflict, "idempotency key payload differs");
+        return capabilities(*previous, actor);
+    }
+    if ((request.treeChannel || request.category) && !repository_.categoryActive(request.category)) throw BusinessError(Failure::Invalid, "category unavailable");
+    std::vector<TreeMedia> attachments;
+    std::set<Id> uniqueFiles;
+    std::size_t images = 0, audio = 0;
+    for (Id file : request.files) {
+        if (!uniqueFiles.insert(file).second) throw BusinessError(Failure::Invalid, "duplicate attachment");
+        auto value = media_.requireOwnedReadyMedia(user, file);
+        if (!value.bytes) throw BusinessError(Failure::Invalid, "empty attachment");
+        if (value.kind == MediaKind::Image) {
+            if (++images > TreeContentPolicy::images || value.bytes > TreeContentPolicy::imageBytes) throw BusinessError(Failure::Invalid, "image limit exceeded");
+        } else if (++audio > TreeContentPolicy::voices || value.bytes > TreeContentPolicy::voiceBytes || value.duration <= 0 || value.duration > TreeContentPolicy::voiceMilliseconds)
+            throw BusinessError(Failure::Invalid, "audio limit exceeded");
+        attachments.push_back(value);
+    }
+    if (request.body.empty() && attachments.empty()) throw BusinessError(Failure::Invalid, "fruit content required");
+    TreePost post;
+    post.author = user; post.authorName = actor.name; post.content = request;
+    post.media = std::move(attachments); post.canonicalRequest = signature; post.createdAt = now;
+    auto result = repository_.insertPost(std::move(post));
+    changed(result, "tree.post.created", now);
+    return capabilities(std::move(result), actor);
 }
 TreePost TreeService::get(Id actor, Id post) const {
     const webserver::telemetry::BusinessOperation observation(webserver::telemetry::Series::TreeGet);
@@ -111,8 +119,10 @@ std::vector<TreePost> TreeService::list(Id actor, PostQuery query) const {
     if ((query.profileOnly || query.allChannels) && !query.author) throw BusinessError(Failure::Invalid,"profile author required");
     if((query.since&&*query.since<0)||(query.until&&*query.until<=0)||(query.since&&query.until&&*query.since>=*query.until))throw BusinessError(Failure::Invalid,"invalid time range");
     auto posts = repository_.posts(query, actor);
-    std::erase_if(posts,[&](const auto &p){return p.author!=actor && !(p.content.treeChannel && p.content.visibility=="members") &&
-        !(p.content.visibility!="private" && audience_ && audience_->friendsCanView(p.author,actor));});
+    std::erase_if(posts,[&](const auto& post) {
+        return !canView(post,actor) ||
+            (query.publicOnly && (!post.content.treeChannel || post.content.visibility!="members"));
+    });
     for (auto &post : posts) post = capabilities(std::move(post), viewer);
     return posts;
 }
@@ -161,12 +171,12 @@ TreeReply TreeService::reply(Id user, Id id, std::string key, std::string body, 
     });
     return result;
 }
-std::vector<TreeReply> TreeService::replies(Id user, Id id, Id before, std::size_t limit, bool authorOnly) const {
+std::vector<TreeReply> TreeService::replies(Id user, Id id, Id before, std::size_t limit, bool authorOnly, bool hot) const {
     const webserver::telemetry::BusinessOperation observation(webserver::telemetry::Series::TreeReplies);
     activeActor(actors_, user);
     const auto post = requirePublished(id, user);
     pageSize(limit);
-    return repository_.replies(id, before, limit, authorOnly ? std::optional<Id>(post.author) : std::nullopt);
+    return repository_.replies(id, before, limit, authorOnly ? std::optional<Id>(post.author) : std::nullopt, hot);
 }
 void TreeService::removeReply(Id user, Id id, Milliseconds now) {
     work_.transact([&] {
@@ -180,22 +190,23 @@ void TreeService::removeReply(Id user, Id id, Milliseconds now) {
     });
 }
 void TreeService::remove(Id user, Id id, Milliseconds now, std::string reason) {
+    work_.transact([&] { removeInTransaction(user, id, now, std::move(reason)); });
+}
+void TreeService::removeInTransaction(Id user, Id id, Milliseconds now, std::string reason) {
     const webserver::telemetry::BusinessOperation observation(webserver::telemetry::Series::TreeRemove);
     reason = trimText(std::move(reason));
-    work_.transact([&] {
-        const auto actor = activeActor(actors_, user); const auto value = repository_.post(id, user);
-        if (!value) throw BusinessError(Failure::NotFound, "fruit not found");
-        const bool administration = value->author != user;
-        if (administration && actor.role != Role::Administrator)
-            throw BusinessError(Failure::Forbidden, "author or site administrator required");
-        if (administration && !textLength(reason, 200))
-            throw BusinessError(Failure::Invalid, "administrator deletion reason required");
-        if (value->state == PostState::Deleted) return;
-        auto post = *value; post.state = PostState::Deleted; ++post.version;
-        repository_.savePost(post); changed(post, "tree.post.removed", now);
-        if (administration) events_.appendEvent({0,"admin.audit","tree.post",id,post.version,
-            {{"actorId",std::to_string(user)},{"reason",reason},{"action","delete"}},now});
-    });
+    const auto actor = activeActor(actors_, user); const auto value = repository_.post(id, user);
+    if (!value) throw BusinessError(Failure::NotFound, "fruit not found");
+    const bool administration = value->author != user;
+    if (administration && actor.role != Role::Administrator)
+        throw BusinessError(Failure::Forbidden, "author or site administrator required");
+    if (administration && !textLength(reason, 200))
+        throw BusinessError(Failure::Invalid, "administrator deletion reason required");
+    if (value->state == PostState::Deleted) return;
+    auto post = *value; post.state = PostState::Deleted; ++post.version;
+    repository_.savePost(post); changed(post, "tree.post.removed", now);
+    if (administration) events_.appendEvent({0,"admin.audit","tree.post",id,post.version,
+        {{"actorId",std::to_string(user)},{"reason",reason},{"action","delete"}},now});
 }
 void TreeService::hide(Id user, Id id, std::string reason, Milliseconds now) {
     reason = trimText(std::move(reason));

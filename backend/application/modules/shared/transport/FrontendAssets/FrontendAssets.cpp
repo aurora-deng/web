@@ -41,8 +41,37 @@ void registerFrontendAssets(Router &router) {
             return true;
         };
         router.GET("/phase11/"+relative,handler);
-        if(relative=="index.html"){router.GET("/phase11",handler);router.GET("/phase11/",handler);}
-        else if(extension==".html" && entry.path().filename()=="index.html")router.GET("/phase11/"+relative.substr(0,relative.size()-10),handler);
+        if(relative=="index.html"){router.GET("/phase11",handler);router.GET("/phase11/",handler);router.GET("/chat",handler);router.GET("/login",handler);router.GET("/social/friends",handler);}
+        else if(extension==".html" && entry.path().filename()=="index.html") {
+            const auto legacy = "/phase11/" + relative.substr(0,relative.size()-10);
+            router.GET(legacy, handler);
+            // Canonical v2 routes keep the old /phase11 tree as a compatibility
+            // entry point while allowing shared links to work on every client.
+            if(relative=="study/index.html") { router.GET("/study", handler); router.GET("/", handler); }
+            else if(relative=="jobs/index.html") router.GET("/career", handler);
+            else if(relative=="tree/index.html") {
+                router.GET("/community", handler);
+                router.GET("/community/feed", handler);
+                router.GET("/community/follow", handler);
+                router.GET("/community/rank", handler);
+                router.GET("/community/tree/all", handler);
+                router.GET("/community/post/:post", handler);
+                router.GET("/interest", handler);
+            }
+            else if(relative=="wishes/index.html") {
+                router.GET("/community/tree", handler);
+                router.GET("/me/wishes", handler);
+                router.GET("/tree/wish/:wish", handler);
+            }
+            else if(relative=="tools/index.html") { router.GET("/tools", handler); router.GET("/tools/:id", handler); }
+            else if(relative=="tasks/index.html") router.GET("/tasks", handler);
+            else if(relative=="search/index.html") router.GET("/search", handler);
+            else if(relative=="read/index.html") { router.GET("/read", handler); router.GET("/read/shelf", handler); router.GET("/read/:docId", handler); }
+            else if(relative=="profile/index.html") { router.GET("/me", handler); router.GET("/me/settings", handler); }
+            else if(relative=="download/index.html") router.GET("/download", handler);
+            else if(relative=="assistant/index.html") router.GET("/agent", handler);
+            else if(relative=="settings/index.html") { router.GET("/settings/models", handler); router.GET("/settings/skills", handler); router.GET("/settings/mcp", handler); }
+        }
     }
 }
 }

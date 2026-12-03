@@ -64,6 +64,33 @@
     },
     {
       "method": "GET",
+      "path": "/api/me/model-registry",
+      "domain": "accounts",
+      "operation": "getMeModelRegistry",
+      "sources": [
+        "backend/application/modules/assistant/transport/AssistantModelsHttp/AssistantModelsHttp.cpp"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/me/model-registry/connections",
+      "domain": "accounts",
+      "operation": "postMeModelRegistryConnections",
+      "sources": [
+        "backend/application/modules/assistant/transport/AssistantModelsHttp/AssistantModelsHttp.cpp"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/me/model-registry/default",
+      "domain": "accounts",
+      "operation": "patchMeModelRegistryDefault",
+      "sources": [
+        "backend/application/modules/assistant/transport/AssistantModelsHttp/AssistantModelsHttp.cpp"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/activities",
       "domain": "activities",
       "operation": "getActivities",
@@ -603,6 +630,24 @@
       ]
     },
     {
+      "method": "PATCH",
+      "path": "/api/conversations/:id/view-preferences",
+      "domain": "chat",
+      "operation": "patchConversationsIdViewPreferences",
+      "sources": [
+        "backend/application/modules/chat/transport/ConversationViewHttp/ConversationViewHttp.cpp"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/conversations/view-preferences",
+      "domain": "chat",
+      "operation": "getConversationsViewPreferences",
+      "sources": [
+        "backend/application/modules/chat/transport/ConversationViewHttp/ConversationViewHttp.cpp"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/search/messages",
       "domain": "chat",
@@ -972,6 +1017,33 @@
       ]
     },
     {
+      "method": "DELETE",
+      "path": "/api/reading/progress/:docId",
+      "domain": "reading",
+      "operation": "deleteReadingProgressDocId",
+      "sources": [
+        "backend/application/modules/reading/transport/ReadingProgressHttp/ReadingProgressHttp.cpp"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/reading/progress/:docId",
+      "domain": "reading",
+      "operation": "getReadingProgressDocId",
+      "sources": [
+        "backend/application/modules/reading/transport/ReadingProgressHttp/ReadingProgressHttp.cpp"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/reading/progress/:docId",
+      "domain": "reading",
+      "operation": "putReadingProgressDocId",
+      "sources": [
+        "backend/application/modules/reading/transport/ReadingProgressHttp/ReadingProgressHttp.cpp"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/client-capabilities",
       "domain": "shared",
@@ -1023,6 +1095,15 @@
       "operation": "getMeSpeechStatus",
       "sources": [
         "backend/application/modules/bootstrap/Function3Runtime/Function3Runtime.cpp"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/tasks/receipts",
+      "domain": "tasks",
+      "operation": "getTasksReceipts",
+      "sources": [
+        "backend/application/modules/tasks/transport/TaskReceiptsHttp/TaskReceiptsHttp.cpp"
       ]
     },
     {
@@ -1275,6 +1356,132 @@
       "operation": "getAiWebModels",
       "sources": [
         "backend/application/modules/assistant/transport/AssistantModelsHttp/AssistantModelsHttp.cpp"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/wishes",
+      "domain": "wishes",
+      "operation": "getWishes",
+      "sources": [
+        "backend/application/modules/wishes/transport/PersonalWishHttp/PersonalWishHttp.cpp"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/wishes",
+      "domain": "wishes",
+      "operation": "postWishes",
+      "sources": [
+        "backend/application/modules/wishes/transport/PersonalWishHttp/PersonalWishHttp.cpp"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/wishes/:wish",
+      "domain": "wishes",
+      "operation": "deleteWishesWish",
+      "sources": [
+        "backend/application/modules/wishes/transport/PersonalWishHttp/PersonalWishHttp.cpp"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/wishes/:wish",
+      "domain": "wishes",
+      "operation": "getWishesWish",
+      "sources": [
+        "backend/application/modules/wishes/transport/PersonalWishHttp/PersonalWishHttp.cpp"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/wishes/:wish",
+      "domain": "wishes",
+      "operation": "patchWishesWish",
+      "sources": [
+        "backend/application/modules/wishes/transport/PersonalWishHttp/PersonalWishHttp.cpp"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/wishes/:wish/bless",
+      "domain": "wishes",
+      "operation": "postWishesWishBless",
+      "sources": [
+        "backend/application/modules/wishes/transport/PersonalWishHttp/PersonalWishHttp.cpp"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/wishes/:wish/share",
+      "domain": "wishes",
+      "operation": "deleteWishesWishShare",
+      "sources": [
+        "backend/application/modules/wishes/transport/PersonalWishHttp/PersonalWishHttp.cpp"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/wishes/:wish/share",
+      "domain": "wishes",
+      "operation": "postWishesWishShare",
+      "sources": [
+        "backend/application/modules/wishes/transport/PersonalWishHttp/PersonalWishHttp.cpp"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/wishes/cards/:post/view",
+      "domain": "wishes",
+      "operation": "postWishesCardsPostView",
+      "sources": [
+        "backend/application/modules/wishes/transport/PersonalWishHttp/PersonalWishHttp.cpp"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/wishes/draw",
+      "domain": "wishes",
+      "operation": "postWishesDraw",
+      "sources": [
+        "backend/application/modules/wishes/transport/PersonalWishHttp/PersonalWishHttp.cpp"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/wishes/draw-policy",
+      "domain": "wishes",
+      "operation": "getWishesDrawPolicy",
+      "sources": [
+        "backend/application/modules/wishes/transport/PersonalWishHttp/PersonalWishHttp.cpp"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/wishes/rank",
+      "domain": "wishes",
+      "operation": "getWishesRank",
+      "sources": [
+        "backend/application/modules/wishes/transport/PersonalWishHttp/PersonalWishHttp.cpp"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/wishes/settings",
+      "domain": "wishes",
+      "operation": "patchWishesSettings",
+      "sources": [
+        "backend/application/modules/wishes/transport/PersonalWishHttp/PersonalWishHttp.cpp"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/wishes/shared-posts/:post",
+      "domain": "wishes",
+      "operation": "getWishesSharedPostsPost",
+      "sources": [
+        "backend/application/modules/wishes/transport/PersonalWishHttp/PersonalWishHttp.cpp"
       ]
     }
   ]

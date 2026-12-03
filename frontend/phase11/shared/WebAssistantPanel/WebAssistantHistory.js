@@ -1,4 +1,4 @@
-import { readCheckpoint, validSequence } from '../PersonalAgent/ContextWindow.js?v=1fc8b9d200d79382';
+import { readCheckpoint, validSequence } from '../PersonalAgent/ContextWindow.js?v=8d89f246b703d393';
 
 const MAX_THREADS = 16;
 const MAX_MESSAGES = 30;
@@ -37,8 +37,11 @@ export class WebAssistantHistory {
         if (messages.length) this.threads.push({ id: `legacy-${surface}`, title, messages });
       }
     }
+    this.draft = typeof saved?.draft === 'string' ? saved.draft.slice(0,8000) : '';
     this.model = typeof saved?.model === 'string' ? saved.model : '';
     this.mode = ['server', 'ollama', 'custom'].includes(saved?.mode) ? saved.mode : 'server';
+    this.modelOverride = saved?.modelOverride === true || (saved?.modelOverride === undefined && this.mode !== 'server');
+    this.configuredId = typeof saved?.configuredId === 'string' ? saved.configuredId : '';
     this.ollama = typeof saved?.ollama?.endpoint === 'string' && typeof saved?.ollama?.model === 'string'
       ? { endpoint: saved.ollama.endpoint, model: saved.ollama.model } : null;
     this.selected = this.threads.some(thread => thread.id === saved?.selected) ? saved.selected : this.threads[0]?.id || '';
@@ -82,15 +85,19 @@ export class WebAssistantHistory {
     this.save();
   }
 
+  setDraft(value) { this.draft = value.slice(0,8000); this.save(); }
+
   setConnection(value) {
     this.mode = value.provider;
+    this.modelOverride = true;
+    this.configuredId = value.configuredId || '';
     if (value.provider === 'ollama') this.ollama = { endpoint: value.endpoint, model: value.model };
     if (value.provider === 'server') this.model = value.serverModel;
     this.save();
   }
 
   save() {
-    try { this.storage.setItem(this.key, JSON.stringify({ selected: this.selected, model: this.model, mode: this.mode, ollama: this.ollama, threads: this.threads })); }
+    try { this.storage.setItem(this.key, JSON.stringify({ draft: this.draft, selected: this.selected, model: this.model, mode: this.mode, modelOverride:this.modelOverride, configuredId:this.configuredId, ollama: this.ollama, threads: this.threads })); }
     catch { /* Current messages remain accessible when browser session storage is full or disabled. */ }
   }
 }

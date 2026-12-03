@@ -15,6 +15,9 @@ DOMAIN_DIR={'accounts':'accounts','contacts':'contacts','chat':'chat','files':'f
             'ai':'ai','privateAi':'ai','webAi':'ai','knowledge':'knowledge','training':'training',
             'announcements':'announcements','speech':'speech','notifications':'announcements','shared':'shared'}
 DOMAIN_DIR['operations']='shared'
+DOMAIN_DIR['wishes']='wishes'
+DOMAIN_DIR['reading']='read'
+DOMAIN_DIR['tasks']='tasks'
 
 def domain(path):
     if path.startswith('/health/'):return 'operations'

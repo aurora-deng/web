@@ -1,11 +1,12 @@
-import { accountsApi } from '../../accounts/AccountsApi/AccountsApi.js?v=1fc8b9d200d79382';
-import { profilesApi } from '../ProfilesApi/ProfilesApi.js?v=1fc8b9d200d79382';
-import { uploadAttachment } from '../../files/AttachmentUpload/AttachmentUpload.js?v=1fc8b9d200d79382';
-import { uploadCapabilities } from '../../shared/UploadCapabilities/UploadCapabilities.js?v=1fc8b9d200d79382';
-import { applyTheme } from '../../shared/Theme/Theme.js?v=1fc8b9d200d79382';
-import { LocalAssistantApi } from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=1fc8b9d200d79382';
-import { openSpeechSettings } from '../../shared/SpeechSettings/SpeechSettings.js?v=1fc8b9d200d79382';
-import { WebSpeechApi } from '../../speech/WebSpeechApi/WebSpeechApi.js?v=1fc8b9d200d79382';
+import {mountTreeMotionSetting} from '../../wishes/TreeCard/TreeCard.js?v=8d89f246b703d393';
+import { accountsApi } from '../../accounts/AccountsApi/AccountsApi.js?v=8d89f246b703d393';
+import { profilesApi } from '../ProfilesApi/ProfilesApi.js?v=8d89f246b703d393';
+import { uploadAttachment } from '../../files/AttachmentUpload/AttachmentUpload.js?v=8d89f246b703d393';
+import { uploadCapabilities } from '../../shared/UploadCapabilities/UploadCapabilities.js?v=8d89f246b703d393';
+import { applyTheme } from '../../shared/Theme/Theme.js?v=8d89f246b703d393';
+import { LocalAssistantApi } from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=8d89f246b703d393';
+import { openSpeechSettings } from '../../shared/SpeechSettings/SpeechSettings.js?v=8d89f246b703d393';
+import { WebSpeechApi } from '../../speech/WebSpeechApi/WebSpeechApi.js?v=8d89f246b703d393';
 
 /** 本人设置复用账号、动态、上传与语音的原有接口。 */
 export function mountProfileSettings(root, api, refreshProfile) {
@@ -14,6 +15,8 @@ export function mountProfileSettings(root, api, refreshProfile) {
   const status = root.querySelector('#settings-status');
   const theme = root.querySelector('#profile-theme');
   let enabled = false;
+  const treeMotion=root.querySelector('#profile-tree-motion');
+  if(treeMotion) mountTreeMotionSetting(treeMotion);
 
   async function run(button, action) {
     if (!enabled || button.disabled) return;

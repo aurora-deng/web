@@ -1,0 +1,20 @@
+.settings-workspace { width: min(1160px, calc(100% - 48px)); margin: 24px auto 80px; color: var(--text); }
+.settings-intro { margin-bottom: 24px; }
+.settings-intro .eyebrow { color: var(--accent); font-size: 12px; letter-spacing: .12em; }
+.settings-intro h1 { margin: 4px 0 8px; font-size: 24px; }
+.settings-intro p:last-child { max-width: 680px; color: var(--text-muted); }
+.settings-panel { padding: 20px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }
+.settings-panel-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.settings-panel-header h2 { margin: 0; font-size: 17px; }
+.settings-directory { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.settings-directory li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; min-height: 64px; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); }
+.settings-directory strong { overflow-wrap: anywhere; font-size: 15px; }
+.settings-directory small { color: var(--text-muted); grid-column: 1 / -1; }
+.settings-directory .settings-source { align-self: start; color: var(--text-faint); font-size: 12px; }
+.settings-note { margin: 16px 0 0; color: var(--text-muted); font-size: 13px; }
+.settings-state { display: grid; gap: 12px; justify-items: start; padding: 24px; border: 1px dashed var(--border); border-radius: var(--r-lg); background: var(--surface-2); }
+.settings-state p { margin: 0; color: var(--text-muted); }
+.settings-state a { color: var(--accent); }
+.settings-state details { color: var(--text-faint); font-size: 12px; }
+@media (min-width: 768px) and (max-width: 1199px) { .settings-workspace { width: calc(100% - 32px); } }
+@media (max-width: 767px) { .settings-workspace { width: calc(100% - 24px); margin: 16px auto 64px; } .settings-panel { padding: 12px; } }

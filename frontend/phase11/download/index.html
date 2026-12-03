@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>下载客户端 · NEBULA</title>
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=8d89f246b703d393">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=8d89f246b703d393">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/workspaces.css?v=8d89f246b703d393">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/components.css?v=8d89f246b703d393">
+</head>
+<body class="download-page">
+  <main class="download-state" aria-labelledby="download-title">
+    <p class="download-eyebrow">NEBULA · 客户端</p>
+    <h1 id="download-title">桌面客户端尚未发布</h1>
+    <p>目前没有经过签名与验收的安装包。你可以继续使用网页版；安装包准备好后，这里会显示经过校验的下载入口。</p>
+    <a class="ds-button" data-variant="primary" href="/study">继续使用网页版</a>
+  </main>
+  <style>
+    .download-page { display:grid; place-items:center; min-height:100dvh; margin:0; padding:24px; background:var(--bg); color:var(--text); font-family:var(--font-sans); }
+    .download-state { width:min(100%, 560px); padding:32px; border:1px solid var(--border); border-radius:var(--r-lg); background:var(--surface); }
+    .download-eyebrow { color:var(--accent); font-size:12px; letter-spacing:.12em; }
+    .download-state h1 { margin:12px 0; font-size:24px; }
+    .download-state p:not(.download-eyebrow) { color:var(--text-muted); line-height:1.6; }
+    .download-state .ds-button { margin-top:12px; }
+  </style>
+</body>
+</html>

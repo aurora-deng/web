@@ -284,7 +284,8 @@ void Phase11FileHttp::registerRoutes(Router &router)
             context.response->setHeader("X-Content-Type-Options", "nosniff");
             context.response->setHeader("Accept-Ranges", "bytes");
             context.response->setHeader("Cache-Control", "private,max-age=3600");
-            const auto disposition = download.file.mediaType.starts_with("image/")
+            const auto disposition = download.file.mediaType.starts_with("image/") ||
+                                     download.file.mediaType == "audio/webm" || download.file.mediaType == "audio/ogg"
                                          ? "inline" : "attachment";
             context.response->setHeader(
                 "Content-Disposition", std::string(disposition) +

@@ -1,55 +1,82 @@
-import {mountNavigation} from '../shared/AppNavigation/AppNavigation.js?v=1fc8b9d200d79382';
-import {mountLocalReader} from './LocalReader.js?v=1fc8b9d200d79382';
-import {bookFormat, bookPrompt, renderBookDraft} from './BookDraft.js?v=1fc8b9d200d79382';
-import {requestOwnModel} from '../shared/ModelConnection/ModelConnection.js?v=1fc8b9d200d79382';
+import {mountMatlabResult} from './MatlabResult/MatlabResult.js?v=8d89f246b703d393';
+import {mountNavigation} from '../shared/AppNavigation/AppNavigation.js?v=8d89f246b703d393';
+import {mountLocalTools} from './LocalTools/LocalTools.js?v=8d89f246b703d393';
 
 mountNavigation('tools');
-const reader = mountLocalReader();
-const bookForm = document.getElementById('book-form');
-const bookStatus = document.getElementById('book-status');
-const bookGenerate = document.getElementById('book-generate');
-const bookCancel = document.getElementById('book-cancel');
-const bookExport = document.getElementById('book-export');
-let bookRequest, bookText = '';
+mountMatlabResult();
+const workspace = document.querySelector('.tools-workspace');
+const cards = [...workspace.querySelectorAll('[data-tool-id]')];
+const groups = { study:['matlab','reader'], career:['jobs'], data:['crawler'], system:[] };
+const directory = document.getElementById('tools-directory');
+const localHost = document.getElementById('tools-local');
+const recentKey = 'nebula:tool-recent';
+let registered = [];
+let localError = '';
 
-bookForm.addEventListener('submit', async event => {
-  event.preventDefault();
-  if (bookRequest) return;
-  const fields = bookForm.elements;
-  const controller = new AbortController();
-  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120000)]);
-  bookRequest = controller; bookGenerate.disabled = true; bookCancel.disabled = false;
-  bookText = ''; bookExport.disabled = true;
+function toolLink(id, label) {
+  const item = document.createElement('a');
+  item.className = 'ds-button';
+  item.href = '/tools/' + encodeURIComponent(id);
+  item.textContent = label;
+  return item;
+}
+
+function recordTool(id) {
   try {
-    const messages = bookPrompt(fields.topic.value, fields.audience.value, fields.major.value);
-    const model = fields.model.value.trim();
-    if (!model) throw new Error('请填写本机 Ollama 中已有的模型 ID');
-    bookStatus.textContent = '正在等待本机 Ollama 生成读物草稿…';
-    let finishReason;
-    const reply = await requestOwnModel({provider:'ollama', endpoint:'http://127.0.0.1:11434', model, key:''},
-      messages, {signal, maxTokens:2048, ollamaFormat:bookFormat, onFinish:reason => { finishReason = reason; }});
-    signal.throwIfAborted();
-    if (finishReason === 'length') throw new Error('草稿达到输出长度上限，请缩小主题后重试。');
-    bookText = renderBookDraft(reply);
-    reader.loadText(bookText); bookExport.disabled = false;
-    bookStatus.textContent = '草稿已载入阅读器。请核对事实后导出或朗读。';
-  } catch (error) {
-    bookStatus.textContent = signal.aborted ? '生成已取消或超时。'
-      : error instanceof TypeError ? '无法连接本机 Ollama，请核对服务和浏览器来源许可。' : error.message;
-  } finally {
-    bookRequest = undefined; bookGenerate.disabled = false; bookCancel.disabled = true;
+    const current = JSON.parse(sessionStorage.getItem(recentKey) || '[]');
+    sessionStorage.setItem(recentKey, JSON.stringify([id,...current.filter(item => item !== id)].slice(0,8)));
+  } catch { /* Optional visit history. */ }
+}
+
+function render() {
+  const tab = new URLSearchParams(location.search).get('tab') || 'recent';
+  const id = /^\/tools\/([a-z0-9_-]+)\/?$/.exec(location.pathname)?.[1];
+  for (const card of cards) card.hidden = card.dataset.toolId !== id;
+  directory.replaceChildren();
+  localHost.hidden = true;
+  if (id) {
+    const back = document.createElement('a');
+    back.href = '/tools?tab=' + (Object.keys(groups).find(group => groups[group].includes(id)) || 'system');
+    back.textContent = '返回工具目录';
+    directory.append(back);
+    const local = registered.find(item => item.id === id);
+    if (local) {
+      localHost.hidden = false;
+      local.show();
+    } else if (!cards.some(card => card.dataset.toolId === id)) {
+      directory.append(Object.assign(document.createElement('p'), {
+        textContent: localError || '正在读取已登记的本机工具…',
+      }));
+    }
+    if (local || cards.some(card => card.dataset.toolId === id)) recordTool(id);
+    return;
   }
-});
-bookCancel.addEventListener('click', () => bookRequest?.abort());
-bookForm.addEventListener('input', () => { bookRequest?.abort(); bookText = ''; bookExport.disabled = true; });
-window.addEventListener('pagehide', () => bookRequest?.abort());
-bookExport.addEventListener('click', () => {
-  if (!bookText) return;
-  const url = URL.createObjectURL(new Blob([bookText], {type:'text/markdown;charset=utf-8'}));
-  const link = document.createElement('a'); link.href = url; link.download = 'topic-book-draft.md';
-  link.click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
-});
-bookGenerate.disabled = false;
+  let recent = [];
+  try { recent = JSON.parse(sessionStorage.getItem(recentKey) || '[]'); } catch { /* Optional history. */ }
+  const descriptions = new Map([
+    ...cards.map(card => [card.dataset.toolId, card.querySelector('h2').textContent]),
+    ...registered.map(item => [item.id, item.label]),
+  ]);
+  const ids = tab === 'recent' ? recent : [...(groups[tab] || []), ...(tab === 'system' ? registered.map(item => item.id) : [])];
+  for (const item of ids) if (descriptions.has(item)) directory.append(toolLink(item, descriptions.get(item)));
+  if (!directory.childElementCount) {
+    const note = document.createElement('p');
+    note.textContent = tab === 'recent' ? '还没有最近使用的工具。' : localError || '正在读取本机工具…';
+    directory.append(note);
+    if (tab === 'recent') {
+      const link = document.createElement('a');
+      link.href = '/tools?tab=study';
+      link.textContent = '浏览学习工具';
+      directory.append(link);
+    }
+  }
+}
+
+window.addEventListener('popstate', render);
+render();
+mountLocalTools(localHost).then(items => { registered = items; localError = '该工具不可用或未登记。'; render(); })
+  .catch(error => { localError = error.message; render(); });
+
 const form = document.getElementById('crawl-form');
 const output = document.getElementById('crawl-command');
 const status = document.getElementById('crawl-status');
@@ -98,7 +125,7 @@ document.getElementById('matlab-form').addEventListener('submit', event => {
     const url = URL.createObjectURL(blob), link = document.createElement('a');
     link.href = url; link.download = 'matlab-worksheet.json'; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
-    result.textContent = 'python -m tools.matlab.worksheet .\\matlab-worksheet.json --png .\\plot.png';
+    result.textContent = 'python -m tools.matlab.worksheet .\\matlab-worksheet.json --png .\\plot.png --result .\\matlab-result.json --script .\\worksheet.m';
     result.hidden = false;
     status.textContent = '题目 JSON 已下载；在项目根目录运行显示的本机命令。没有 MATLAB/Engine 时会明确报错。';
   } catch (error) { status.textContent = error.message; }

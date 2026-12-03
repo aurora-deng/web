@@ -1,7 +1,8 @@
-import { sharedApi } from "../../shared/SharedApi/SharedApi.js?v=1fc8b9d200d79382";
-import { chatApi } from "../ChatApi/ChatApi.js?v=1fc8b9d200d79382";
-import { readConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=1fc8b9d200d79382';
-import { icon } from '../../shared/DesignSystem/Icon.js?v=1fc8b9d200d79382';
+import { mergeConversationView } from '../ConversationView/ConversationView.js?v=8d89f246b703d393';
+import { sharedApi } from "../../shared/SharedApi/SharedApi.js?v=8d89f246b703d393";
+import { chatApi } from "../ChatApi/ChatApi.js?v=8d89f246b703d393";
+import { readConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=8d89f246b703d393';
+import { icon } from '../../shared/DesignSystem/Icon.js?v=8d89f246b703d393';
 export const dependencies={"resources":["$","userPickers","unreadWatermarks","elements","state","messageView","history","sender","runtime"],"commands":["savePendingMessages","settleHistoryPending","setStatus","toast","initials","api","paintAvatar","renderConversationMembers","renderGroupGovernance","renderCurrentMessages","acknowledge","applyAiModels","loadAiModels","refreshCancelButton","connectRealtime","refreshPendingBadge","loadFriendsPreview"],"types":["UserPicker","BusinessApi","AnnouncementPlayer","formatChatTime"]};
 /** ConversationController: explicit use cases; shared state/other controllers arrive through context. */
 export function createConversationController(context) {
@@ -42,6 +43,8 @@ function conversationTitle(conversation) {
 }
 
 function conversationOrder(left, right) {
+  const pin = Number(Boolean(right.listView?.pinned)) - Number(Boolean(left.listView?.pinned));
+  if (pin) return pin;
   const leftUnread = state.unread.get(Number(left.id)) || 0;
   const rightUnread = state.unread.get(Number(right.id)) || 0;
   if (Boolean(leftUnread) !== Boolean(rightUnread)) return leftUnread ? -1 : 1;
@@ -190,6 +193,7 @@ function renderConversations() {
   $('#conversation-count').textContent = String(state.conversations.length);
   const query = state.conversationQuery.toLocaleLowerCase();
   const visible = state.conversations.filter(conversation => {
+    if (Boolean(conversation.listView?.hidden) !== (state.conversationFilter === 'hidden')) return false;
     if (['direct', 'group'].includes(state.conversationFilter)
         && conversation.kind !== state.conversationFilter) return false;
     if (state.conversationFilter === 'ai'
@@ -224,6 +228,12 @@ function renderConversations() {
     copy.className = 'conversation-copy';
     const title = document.createElement('strong');
     title.textContent = conversationTitle(conversation);
+    if (conversation.listView?.pinned) {
+      const pin = document.createElement('span');
+      pin.className = 'chat-pin';
+      pin.textContent = '置顶';
+      title.append(' ', pin);
+    }
     const detail = document.createElement('small');
     detail.textContent = conversation.lastMessagePreview || '暂无消息，开始交流吧';
     copy.append(title, detail);
@@ -265,8 +275,21 @@ async function loadConversations() {
   const version = ++state.listVersion;
   elements.conversationLoading.classList.remove('hidden');
   try {
-    const conversations = await api(chatApi.getConversations({}));
+    const [conversations, preferences] = await Promise.all([
+      api(chatApi.getConversations({})),
+      api(chatApi.getConversationsViewPreferences({})).catch(error => {
+        if (error.status !== 404) throw error;
+        return null;
+      }),
+    ]);
     if (state.me?.id !== userId || state.listVersion !== version) return false;
+    state.conversationViewAvailable = preferences !== null;
+    const incoming = new Map((preferences || []).map(item => [String(item.conversationId),item]));
+    const retained = new Map(state.conversations.map(item => [String(item.id),item.listView]));
+    for (const conversation of conversations) {
+      const id = String(conversation.id);
+      conversation.listView = mergeConversationView(retained.get(id),incoming.get(id));
+    }
     state.conversations = conversations;
     conversations.forEach(c=>{c.notificationsMuted=state.preferenceSnapshots.absorb(c.id,c.notificationsMuted,c.preferencesVersion);});
     unreadWatermarks.retain(conversations.map(item => item.id));
@@ -311,6 +334,10 @@ function paintConversationChrome(conversation) {
   $('#detail-title').textContent = title;
   $('#conversation-muted').checked = Boolean(conversation.notificationsMuted);
   $('#conversation-muted').disabled = false;
+  const view = $('#conversation-view-controls');
+  view.hidden = !state.conversationViewAvailable;
+  view.querySelector('#conversation-pinned').checked = Boolean(conversation.listView?.pinned);
+  view.querySelector('#conversation-hidden').checked = Boolean(conversation.listView?.hidden);
   $('#detail-kind').textContent = group
     ? `群聊 · 会话 ID ${conversation.id}` : `私聊 · 会话 ID ${conversation.id}`;
   paintAvatar($('#detail-avatar'), owner, group ? '群' : '聊');

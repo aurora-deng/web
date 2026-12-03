@@ -79,6 +79,8 @@ const std::map<std::string,std::vector<std::string>>& FileService::allowedUpload
         {".jpg", {"image/jpeg"}}, {".jpeg", {"image/jpeg"}},
         {".gif", {"image/gif"}}, {".webp", {"image/webp"}},
         {".pdf", {"application/pdf"}},
+        {".webm", {"audio/webm"}},
+        {".ogg", {"audio/ogg"}},
         {".txt", {"text/plain"}}, {".md", {"text/plain", "text/markdown"}},
         {".json", {"application/json", "text/json"}},
         {".zip", {"application/zip", "application/x-zip-compressed"}},
@@ -105,6 +107,8 @@ void FileService::validateType(std::string_view name,
             found->second.end())
         throw ApplicationError(ErrorCode::InvalidArgument,
                                "file extension and media type are not allowed");
+    if (mediaType.starts_with("audio/") && size > kMaximumImageBytes)
+        throw ApplicationError(ErrorCode::InvalidArgument, "audio size exceeds 10 MiB");
     if (mediaType.starts_with("image/") && size > kMaximumImageBytes)
         throw ApplicationError(ErrorCode::InvalidArgument,
                                "image size exceeds 10 MiB");
@@ -128,6 +132,10 @@ void FileService::validateSignature(const FileObject &file,
     else if (file.mediaType == "image/webp")
         valid = value.size() >= 12 && value.substr(0, 4) == "RIFF" &&
                 value.substr(8, 4) == "WEBP";
+    else if (file.mediaType == "audio/webm")
+        valid = begins(value, {0x1a, 0x45, 0xdf, 0xa3}) && value.find("webm") != std::string::npos;
+    else if (file.mediaType == "audio/ogg")
+        valid = value.starts_with("OggS") && value.find("OpusHead") != std::string::npos;
     else if (file.mediaType == "application/pdf")
         valid = value.starts_with("%PDF-");
     else if (file.mediaType == "application/zip" ||

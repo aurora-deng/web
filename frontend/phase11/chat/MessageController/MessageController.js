@@ -1,6 +1,8 @@
-import { chatApi } from "../ChatApi/ChatApi.js?v=1fc8b9d200d79382";
-import { CHAT_RECALL_WINDOW_MS } from '../ChatHistory.js?v=1fc8b9d200d79382';
-import { collapseThreadReplies, messageThreadRoot } from '../ChatThreads/ChatThreads.js?v=1fc8b9d200d79382';
+import { messageActions, composeForward } from '../MessageActions/MessageActions.js?v=8d89f246b703d393';
+import { readConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=8d89f246b703d393';
+import { chatApi } from "../ChatApi/ChatApi.js?v=8d89f246b703d393";
+import { CHAT_RECALL_WINDOW_MS } from '../ChatHistory.js?v=8d89f246b703d393';
+import { collapseThreadReplies, messageThreadRoot } from '../ChatThreads/ChatThreads.js?v=8d89f246b703d393';
 export const dependencies={"resources":["$","elements","state","messageView","history","sender","runtime"],"commands":["settleHistoryPending","recoverRealtime","setStatus","initials","createClientId","conversationTitle","api","formatBytes","paintAvatar","openConversation","openCitationDetails","openTrainingConsent","sendSocket","selectAiTarget","applyAiModels","loadAiModels"],"types":["groupMessages","canRecallMessage","formatChatTime","formatDateDivider"]};
 /** MessageController: explicit use cases; shared state/other controllers arrive through context. */
 export function createMessageController(context) {
@@ -22,6 +24,28 @@ export function createMessageController(context) {
   const selectAiTarget = (...args) => actions.selectAiTarget(...args);
   const applyAiModels = (...args) => actions.applyAiModels(...args);
   const loadAiModels = (...args) => actions.loadAiModels(...args);
+async function composeMessageText(conversationId, excerpt) {
+  const account=state.me?.id;
+  const destination=state.conversations.find(item=>String(item.id)===String(conversationId));
+  if(!account || !destination) return;
+  const current=String(state.conversation?.id)===String(conversationId);
+  const input=elements.messageForm.elements.message;
+  const oldDraft=current?input.value:readConversationDraft(account,conversationId);
+  const value=[oldDraft.trimEnd(),excerpt,''].filter((text,index)=>text || index>0).join('\n\n');
+  if(value.length>input.maxLength) {
+    setStatus(elements.chatStatus,'当前草稿已接近长度上限，请先精简后再次引用或转发。','error');
+    return;
+  }
+  if(!current) await openConversation(destination);
+  if(state.me?.id!==account || String(state.conversation?.id)!==String(conversationId) || input.value!==oldDraft)return;
+  const ai=$('#toggle-ai');
+  if (ai?.getAttribute('aria-pressed')==='true') ai.click();
+  delete elements.messageForm.dataset.aiReply;
+  input.value=value;
+  input.dispatchEvent(new Event('input',{bubbles:true}));
+  input.focus();
+}
+
 function rememberMessageId(messageId) {
   if (messageId === undefined || messageId === null) return false;
   const key = String(messageId);
@@ -132,6 +156,18 @@ function createMessageElement(message, options = {}) {
   const attachments = document.createElement('div');
   attachments.className = 'message-attachments';
   (message.state === 'recalled' ? [] : (message.attachments || [])).forEach(file => {
+    if (file.url && !file.pending && ['audio/webm','audio/ogg'].includes(file.mediaType)) {
+      const voice=document.createElement('div');
+      voice.className='attachment-card chat-voice';
+      const player=document.createElement('audio');
+      player.controls=true;
+      player.preload='none';
+      player.src=file.url;
+      player.setAttribute('aria-label','语音消息');
+      voice.append(player);
+      attachments.append(voice);
+      return;
+    }
     const card = file.url && !file.pending ? document.createElement('a') : document.createElement('div');
     card.className = 'attachment-card';
     if (file.url && !file.pending) {
@@ -215,6 +251,15 @@ function createMessageElement(message, options = {}) {
     consent.textContent = '授权训练';
     consent.addEventListener('click', () => openTrainingConsent(message));
     footer.append(consent);
+  }
+  if (message.id && message.state==='active' && !options.streaming && !options.threadPanel && message.body?.trim()) {
+    footer.append(messageActions(item,{
+      body:message.body,senderName:messageSender?.displayName || messageSender?.username || '会话成员',
+      conversationId:message.conversationId || state.conversation?.id,
+      compose:(id,excerpt)=>{void composeMessageText(id,excerpt);},
+      chooseForward:excerpt=>composeForward(state.conversations,conversationTitle,
+        (id,body)=>{void composeMessageText(id,body);},runtime.accountAbort.signal,excerpt),
+    }));
   }
   if (canRecall(message)) {
     const recall = document.createElement('button');
@@ -444,7 +489,12 @@ async function searchWorkspace(append) {
     const page=await api(chatApi.getSearchMessagesPage({}, String(new URLSearchParams({q:search.query,conversationId:search.conversation,before:append?search.cursor:'0',limit:30}))),{signal:controller.signal});
     if(version!==search.version||state.me?.id!==user)return;
     search.cursor=page.nextCursor;
+    const alias=search.mentions ? search.query.toLocaleLowerCase() : '';
     for(const message of page.items){
+      if(alias) {
+        const body=(message.body || '').split('\n').filter(line=>!line.trimStart().startsWith('>')).join('\n').toLocaleLowerCase();
+        if(!body.split(alias).slice(1).some(tail=>!/^[a-z0-9_]/i.test(tail))) continue;
+      }
       const item=document.createElement('li'),row=document.createElement('button');row.type='button';row.className='search-result';
       const text=document.createElement('p'),meta=document.createElement('small');
       text.textContent=message.body||'附件消息';

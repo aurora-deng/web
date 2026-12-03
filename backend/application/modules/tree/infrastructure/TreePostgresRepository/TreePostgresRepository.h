@@ -8,6 +8,7 @@ class TreePostgresRepository final : public ITreeRepository, public IContentAudi
 public:
     explicit TreePostgresRepository(SqlContext &sql) : sql_(sql) {}
     bool friendsCanView(Id author,Id viewer)const override;
+    bool followersCanView(Id author,Id viewer)const override;
     bool categoryActive(Id id) const override;
     std::vector<TreeCategory> categories() const override;
     std::vector<TreeCategory>allCategories()const override;
@@ -24,7 +25,7 @@ public:
     TreeReply insertReply(TreeReply reply) override;
     std::optional<TreeReply> reply(Id id) const override;
     void deleteReply(Id id) override;
-    std::vector<TreeReply> replies(Id post, Id before, std::size_t limit, std::optional<Id> author) const override;
+    std::vector<TreeReply> replies(Id post, Id before, std::size_t limit, std::optional<Id> author, bool hot = false) const override;
 private:
     std::vector<TreePost> hydrate(const SqlRows &rows) const;
     SqlContext &sql_;

@@ -1,11 +1,13 @@
-import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=1fc8b9d200d79382';
-import { accountEntry } from '../shared/AccountSession/AccountSession.js?v=1fc8b9d200d79382';
-import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=1fc8b9d200d79382';
-import { enhanceSelect } from '../shared/DesignSystem/Dropdown.js?v=1fc8b9d200d79382';
-import { splitChapters } from '../tools/LocalReader.js?v=1fc8b9d200d79382';
-import { openShelf, bookId } from '../shared/Reading/ShelfStore.js?v=1fc8b9d200d79382';
-import { createSentenceMarker, readingFrames } from '../shared/Reading/SentenceMarker.js?v=1fc8b9d200d79382';
-import { createLocalSpeech } from '../shared/Reading/LocalSpeech.js?v=1fc8b9d200d79382';
+import { connectReadingProgress } from './ReadingProgress/ReadingProgress.js?v=8d89f246b703d393';
+import { mountBookGenerator } from './BookGenerator/BookGenerator.js?v=8d89f246b703d393';
+import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=8d89f246b703d393';
+import { accountEntry } from '../shared/AccountSession/AccountSession.js?v=8d89f246b703d393';
+import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=8d89f246b703d393';
+import { enhanceSelect } from '../shared/DesignSystem/Dropdown.js?v=8d89f246b703d393';
+import { splitChapters } from '../tools/LocalReader.js?v=8d89f246b703d393';
+import { openShelf, bookId } from '../shared/Reading/ShelfStore.js?v=8d89f246b703d393';
+import { createSentenceMarker, readingFrames } from '../shared/Reading/SentenceMarker.js?v=8d89f246b703d393';
+import { createLocalSpeech } from '../shared/Reading/LocalSpeech.js?v=8d89f246b703d393';
 
 const byId = name => document.getElementById(name);
 const status = byId('reader-state');
@@ -23,7 +25,7 @@ const localSpeech = createLocalSpeech();
 const marker = createSentenceMarker();
 const stateNames = { planned:'想读', reading:'在读', finished:'读完' };
 
-let shelf, book, countdown;
+let shelf, book, countdown, progressSync;
 let chapterIndex = 0, paragraphIndex = 0, chapters = [];
 let revision = 0, importSequence = 0, ended = false;
 function notice(text) { status.textContent = text; }
@@ -59,8 +61,14 @@ function progress(bookState, mode, point) {
 async function savePoint(mode, chapter, offset) {
   if (!book || ended) return;
   const id = book.id;
-  const record = await shelf.update(id, row => progress(row, mode, { chapter, offset }));
-  if (book?.id === id && record) book = record;
+  const record = await shelf.update(id, row => {
+    const updatedAt = Math.max(Date.now(), (row.progress[mode]?.updatedAt || 0) + 1);
+    progress(row, mode, {chapter,offset,updatedAt});
+  });
+  if (record) {
+    if (book?.id === id) book = record;
+    progressSync?.schedule(id,mode,record.progress[mode]);
+  }
 }
 
 async function displayShelf() {
@@ -139,9 +147,11 @@ async function select(id, { navigate = false, mode = 'read' } = {}) {
     await displayShelf();
     return;
   }
-  const found = await shelf.get(id);
+  let found = await shelf.get(id);
   if (ended || current !== revision) return;
   if (!found) { notice('这份文档不在当前账号的本机书架。'); return; }
+  found = await progressSync?.restore(found) ?? found;
+  if (ended || current !== revision) return;
   chapters = splitChapters(found.text);
   book = found;
   byId('reader-title').textContent = found.title;
@@ -235,6 +245,15 @@ byId('reader-finish').onclick = () => guarded(async () => {
   if (updated && book?.id === id) { book = updated; notice('已标为读完。'); }
   await displayShelf();
 });
+const uploadShelf=byId('reader-content');
+uploadShelf.addEventListener('dragover',event=>{if(event.dataTransfer.types.includes('Files'))event.preventDefault();});
+uploadShelf.addEventListener('drop',event=>{
+  if(!event.dataTransfer.files.length)return;
+  event.preventDefault();
+  const file=event.dataTransfer.files[0];
+  const selection=++importSequence;
+  guarded(()=>importBook(file,selection));
+});
 byId('reader-remove').onclick = () => guarded(async () => {
   if (!book || !confirm('从本机书架移出这份文档和它的阅读进度？')) return;
   const id = book.id;
@@ -246,36 +265,82 @@ input.onchange = () => {
   const file = input.files?.[0], selection = ++importSequence;
   input.value = '';
   if (!file) return;
-  guarded(async () => {
-    if (file.size > 1_000_000 || !/\.(md|txt)$/i.test(file.name)) throw new Error('请选择不超过 1 MB 的 TXT 或 Markdown。');
-    const text = await file.text();
-    splitChapters(text);
-    if (ended || selection !== importSequence) return;
-    const imported = await shelf.save({ title:file.name.replace(/\.[^.]+$/, ''), text });
-    if (!ended && selection === importSequence) await select(imported.id, { navigate:true });
-  });
+  guarded(()=>importBook(file,selection));
 };
-stateFilter.onchange = () => guarded(displayShelf);
+async function importBook(file,selection) {
+  if (file.size > 1_000_000 || !/\.(md|txt)$/i.test(file.name)) throw new Error('请选择不超过 1 MB 的 TXT 或 Markdown。');
+  const text=await file.text();
+  splitChapters(text);
+  if(ended || selection!==importSequence) return;
+  const title=text.match(/^---\s*\n(?:[^\n]*\n)*?title:\s*([^\n]+)/i)?.[1]?.trim() || file.name.replace(/\.[^.]+$/,'');
+  const imported=await shelf.save({title,text});
+  if(!ended && selection===importSequence) await select(imported.id,{navigate:true});
+}
+const shelfTabs = {reading:'reading',want:'planned',finished:'finished'};
+function syncShelfTab() {
+  const tab = new URLSearchParams(location.search).get('tab') || 'reading';
+  stateFilter.value = shelfTabs[tab] || 'reading';
+  guarded(displayShelf);
+}
+stateFilter.onchange = () => {
+  const tab = Object.keys(shelfTabs).find(key => shelfTabs[key] === stateFilter.value) || 'reading';
+  const url = new URL(location.href); url.searchParams.set('tab', tab);
+  history.replaceState(history.state, '', url);
+  window.dispatchEvent(new Event('nebula:secondary-state'));
+  guarded(displayShelf);
+};
+document.querySelector('.workspace-secondary')?.addEventListener('click', event => {
+  const chip = event.target.closest('[data-secondary-tab]');
+  if (!chip || chip.origin !== location.origin) return;
+  event.preventDefault(); history.pushState(history.state, '', chip.href);
+  window.dispatchEvent(new Event('nebula:secondary-state'));
+  syncShelfTab();
+});
 for (const [id,label] of [['reader-state-filter','阅读状态'],['reader-speed','倍速'],['reader-timer','定时停止']]) {
   enhanceSelect(byId(id), label);
 }
 function openFromUrl() {
   const url = new URL(location.href);
-  return select(url.searchParams.get('doc') || '', { mode:url.searchParams.get('mode') === 'listen' ? 'listen' : 'read' });
+  const routeId = url.pathname.startsWith('/read/') && url.pathname !== '/read/shelf'
+    ? decodeURIComponent(url.pathname.slice('/read/'.length)) : '';
+  return select(routeId || url.searchParams.get('doc') || '', { mode:url.searchParams.get('mode') === 'listen' ? 'listen' : 'read' });
 }
 const api = new BusinessApi();
 mountNavigation('read', { api });
-window.addEventListener('pagehide', () => { ended = true; stopAudio(); shelf?.close(); }, { once:true });
+window.addEventListener('pagehide', () => { ended = true; stopAudio(); progressSync?.stop(); shelf?.close(); }, { once:true });
 guarded(async () => {
   try {
     const user = await api.restore();
     if (ended) return;
     shelf = await openShelf(user.id);
     if (ended) { shelf.close(); return; }
+    const checkbox = byId('reader-sync');
+    progressSync = connectReadingProgress(api, String(user.id), shelf, {checkbox, status:byId('reader-sync-status')});
+    checkbox.closest('label').hidden = false;
+    checkbox.addEventListener('change', () => { if (checkbox.checked && book) guarded(openFromUrl); });
+    window.addEventListener('nebula:user', event => {
+      if (!ended && String(event.detail?.id || '') !== String(user.id)) {
+        ended = true;
+        stopAudio();
+        progressSync.stop();
+        shelf.close();
+        location.reload();
+      }
+    });
     shelfView.hidden = false;
     input.closest('label').hidden = false;
+    const generation=byId('reader-generate');
+    generation.hidden=false;
+    generation.open=location.hash==='#generate';
+    mountBookGenerator(async (title,text)=>{
+      splitChapters(text);
+      if(ended) throw new Error('书架已关闭。');
+      const imported=await shelf.save({title,text});
+      if(!ended) await select(imported.id,{navigate:true});
+    });
     notice('选择电子书导入，再打开目录开始阅读。');
-    window.addEventListener('popstate', () => guarded(openFromUrl));
+    window.addEventListener('popstate', () => { syncShelfTab(); guarded(openFromUrl); });
+    syncShelfTab();
     await openFromUrl();
   } catch (error) {
     if (error.status !== 401) throw error;

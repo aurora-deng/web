@@ -4,7 +4,7 @@ namespace webserver::function3 {
 namespace {void pageSize(std::size_t value){if(value==0||value>100)throw BusinessError(Failure::Invalid,"page size must be 1..100");}}
 TreePost ActivityService::publish(Id actor,PublishPost request,bool publicConfirmed,Milliseconds now) {
     activeActor(actors_,actor);
-    if(request.treeChannel && !publicConfirmed)
+    if(request.treeChannel && request.visibility=="members" && !publicConfirmed)
         throw BusinessError(Failure::Invalid,"确认苦情树内容对所有登录用户可见后再发布");
     return content_.publish(actor,std::move(request),now);
 }

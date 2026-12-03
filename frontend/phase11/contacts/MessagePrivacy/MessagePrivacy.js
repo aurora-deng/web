@@ -1,8 +1,10 @@
-import { contactsApi } from '../ContactsApi/ContactsApi.js?v=1fc8b9d200d79382';
+import { contactsApi } from '../ContactsApi/ContactsApi.js?v=8d89f246b703d393';
+import { enhanceSelect } from '../../shared/DesignSystem/Dropdown.js?v=8d89f246b703d393';
 
 export function mountMessagePrivacy(section, api) {
   const form = section.querySelector('form');
   const select = form.elements.audience;
+  const refreshSelect = enhanceSelect(select, '允许谁给我发私信');
   const save = form.querySelector('button');
   const status = section.querySelector('[role=status]');
   let account;
@@ -21,6 +23,7 @@ export function mountMessagePrivacy(section, api) {
       if (request.signal.aborted) return;
       if (![...select.options].some(option => option.value === audience)) throw new Error('暂时无法读取私信权限。');
       select.value = audience;
+      refreshSelect();
       status.textContent = '';
       busy(false);
     } catch (error) {
@@ -54,6 +57,7 @@ export function mountMessagePrivacy(section, api) {
     section.hidden = !account;
     if (!account) section.open = false;
     select.value = '';
+    refreshSelect();
     status.textContent = '';
     void load();
   };

@@ -139,7 +139,9 @@ if(WEBSERVER_ENABLE_POSTGRES)
     target_link_libraries(function3_admin_http PUBLIC function3_admin function3_tree function3_moderation webserver_phase11_http)
     add_library(function3_announcement_http announcement/transport/AnnouncementHttp/AnnouncementHttp.cpp)
     target_link_libraries(function3_announcement_http PUBLIC function3_announcement function3_ranking webserver_phase11_http)
-    add_library(function3_community_content bootstrap/CommunityContentRuntime/CommunityContentRuntime.cpp)
+    add_library(function3_community_content bootstrap/CommunityContentRuntime/CommunityContentRuntime.cpp
+        wishes/infrastructure/PersonalWishPostgres/PersonalWishPostgres.cpp
+        wishes/transport/PersonalWishHttp/PersonalWishHttp.cpp)
     target_link_libraries(function3_community_content PRIVATE function3_tree_driver function3_tree_http
         function3_moderation_driver function3_activity_views function3_activity_http)
     add_library(function3_community_delivery
@@ -148,7 +150,10 @@ if(WEBSERVER_ENABLE_POSTGRES)
     target_link_libraries(function3_community_delivery PRIVATE function3_messaging_driver function3_messaging_http)
     add_library(function3_http bootstrap/Function3Runtime/Function3Runtime.cpp
         agentcontrol/transport/AgentControlHttp/AgentControlHttp.cpp
-        ranking/transport/HotTopicHttp/HotTopicHttp.cpp)
+        ranking/transport/HotTopicHttp/HotTopicHttp.cpp
+        reading/transport/ReadingProgressHttp/ReadingProgressHttp.cpp
+        chat/transport/ConversationViewHttp/ConversationViewHttp.cpp
+        tasks/transport/TaskReceiptsHttp/TaskReceiptsHttp.cpp)
     target_link_libraries(function3_http PUBLIC function3_postgres function3_tree_http function3_speech_http
         function3_messaging_http function3_admin_http function3_announcement_http function3_activity_http function3_private_archive_http)
     target_link_libraries(function3_http PRIVATE function3_community_content function3_community_delivery function3_cache)

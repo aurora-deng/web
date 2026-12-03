@@ -29,6 +29,11 @@ bool TreePostgresRepository::friendsCanView(Id author,Id viewer)const {
         "AND NOT EXISTS(SELECT 1 FROM user_blocks WHERE (blocker_id=$1 AND blocked_id=$2) OR (blocker_id=$2 AND blocked_id=$1))",
         {str(author),str(viewer)}).empty();
 }
+bool TreePostgresRepository::followersCanView(Id author, Id viewer) const {
+    return !sql_.query("SELECT 1 FROM user_follows WHERE owner_id=$2 AND target_id=$1 "
+        "AND NOT EXISTS(SELECT 1 FROM user_blocks WHERE (blocker_id=$1 AND blocked_id=$2) OR (blocker_id=$2 AND blocked_id=$1))",
+        {str(author),str(viewer)}).empty();
+}
 std::vector<TreeCategory>TreePostgresRepository::allCategories()const{std::vector<TreeCategory>result;for(auto&r:sql_.query("SELECT id,name,active FROM tree_categories ORDER BY id"))result.push_back({std::stoull(r[0]),r[1],r[2]=="t"});return result;}
 TreeCategory TreePostgresRepository::createCategory(std::string name){sql_.requireTransaction();auto r=sql_.query("INSERT INTO tree_categories(name) VALUES($1) RETURNING id",{name});return{std::stoull(r[0][0]),std::move(name),true};}
 bool TreePostgresRepository::updateCategory(Id id,std::string name,bool active){sql_.requireTransaction();return !sql_.query("UPDATE tree_categories SET name=$2,active=$3 WHERE id=$1 RETURNING id",{std::to_string(id),std::move(name),active?"true":"false"}).empty();}
@@ -87,9 +92,12 @@ std::vector<TreePost> TreePostgresRepository::posts(const PostQuery &q,Id viewer
     std::vector<std::string> args{str(q.before),str(q.limit),str(viewer)};
     std::string sql=postSelect("$3")+"WHERE p.state='published' AND ($1::bigint=0 OR p.id<$1)";
     if(!q.allChannels)sql+=q.profileOnly?" AND p.profile_channel":" AND p.tree_channel";
-    sql+=" AND (p.author_id=$3 OR (p.tree_channel AND p.visibility='members') OR (p.visibility<>'private' "
-        "AND EXISTS(SELECT 1 FROM active_friendships f WHERE f.user_low_id=LEAST(p.author_id,$3::bigint) AND f.user_high_id=GREATEST(p.author_id,$3::bigint)) "
-        "AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=p.author_id AND b.blocked_id=$3) OR (b.blocker_id=$3 AND b.blocked_id=p.author_id))))";
+    if(q.publicOnly) sql+=" AND p.tree_channel AND p.visibility='members'";
+    sql+=" AND (p.author_id=$3 OR (p.tree_channel AND p.visibility='members') OR ("
+        "NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=p.author_id AND b.blocked_id=$3) OR (b.blocker_id=$3 AND b.blocked_id=p.author_id)) "
+        "AND ((p.visibility IN ('members','friends') AND EXISTS(SELECT 1 FROM active_friendships f "
+        "WHERE f.user_low_id=LEAST(p.author_id,$3::bigint) AND f.user_high_id=GREATEST(p.author_id,$3::bigint))) "
+        "OR (p.visibility='followers' AND EXISTS(SELECT 1 FROM user_follows f WHERE f.owner_id=$3 AND f.target_id=p.author_id)))))";
     if(q.followedAuthorsOnly)
         sql+=" AND EXISTS(SELECT 1 FROM user_follows f WHERE f.owner_id=$3 AND f.target_id=p.author_id)";
     auto filter=[&](std::string clause,std::string value){args.push_back(std::move(value)); sql+=" AND "+clause+"$"+str(args.size());};
@@ -111,7 +119,7 @@ std::vector<TreePost> TreePostgresRepository::posts(const PostQuery &q,Id viewer
     if(sql_.inTransaction())sql+=" FOR UPDATE OF p";
     return hydrate(sql_.query(sql,args));
 }
-std::uint64_t TreePostgresRepository::publishedCount() const {return std::stoull(sql_.query("SELECT count(*) FROM tree_posts WHERE state='published' AND tree_channel")[0][0]);}
+std::uint64_t TreePostgresRepository::publishedCount() const {return std::stoull(sql_.query("SELECT count(*) FROM tree_posts WHERE state='published' AND tree_channel AND visibility='members'")[0][0]);}
 bool TreePostgresRepository::setLike(Id post,Id user,bool liked) {
     sql_.requireTransaction();
     return !sql_.query(liked?"INSERT INTO tree_likes VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING post_id":"DELETE FROM tree_likes WHERE post_id=$1 AND user_id=$2 RETURNING post_id",{str(post),str(user)}).empty();
@@ -128,10 +136,20 @@ std::optional<TreeReply> TreePostgresRepository::reply(Id id) const {
     auto r=sql_.query(replySelect+"WHERE r.id=$1",{str(id)});return r.empty()?std::optional<TreeReply>{}:parseReply(r[0]);
 }
 void TreePostgresRepository::deleteReply(Id id) {sql_.requireTransaction();sql_.query("UPDATE tree_replies SET deleted=TRUE WHERE id=$1",{str(id)});}
-std::vector<TreeReply> TreePostgresRepository::replies(Id post,Id before,std::size_t limit,std::optional<Id> author) const {
+std::vector<TreeReply> TreePostgresRepository::replies(Id post,Id before,std::size_t limit,
+                                                     std::optional<Id> author,bool hot) const {
     std::vector<TreeReply> result;
-    const auto query = replySelect + "WHERE r.post_id=$1 AND NOT r.deleted AND ($2::bigint=0 OR r.id<$2) "
-        "AND ($4::bigint=0 OR r.author_id=$4) ORDER BY r.id DESC LIMIT $3";
+    const auto query = hot
+        ? "WITH counts AS (SELECT x.parent_reply_id,count(DISTINCT child.author_id) n "
+          "FROM tree_reply_links x JOIN tree_replies child ON child.id=x.reply_id AND NOT child.deleted "
+          "WHERE child.post_id=$1 GROUP BY x.parent_reply_id) "
+          + replySelect + "LEFT JOIN counts c ON c.parent_reply_id=COALESCE(l.parent_reply_id,r.id) "
+          "WHERE r.post_id=$1 AND NOT r.deleted AND ($4::bigint=0 OR r.author_id=$4) AND ($2::bigint=0 OR "
+          "(COALESCE(c.n,0),r.id)<(COALESCE((SELECT n FROM counts WHERE parent_reply_id=COALESCE("
+          "(SELECT parent_reply_id FROM tree_reply_links WHERE reply_id=$2),$2)),0),$2::bigint)) "
+          "ORDER BY COALESCE(c.n,0) DESC,r.id DESC LIMIT $3"
+        : replySelect + "WHERE r.post_id=$1 AND NOT r.deleted AND ($2::bigint=0 OR r.id<$2) "
+          "AND ($4::bigint=0 OR r.author_id=$4) ORDER BY r.id DESC LIMIT $3";
     for(auto &row:sql_.query(query,{str(post),str(before),str(limit),str(author.value_or(0))})) result.push_back(parseReply(row));
     return result;
 }

@@ -1,6 +1,7 @@
-import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=1fc8b9d200d79382';
-import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=1fc8b9d200d79382';
-import { accountEntry } from '../../shared/AccountSession/AccountSession.js?v=1fc8b9d200d79382';
+import {mountStudyOcrBridge} from '../StudyOcrBridge/StudyOcrBridge.js?v=8d89f246b703d393';
+import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=8d89f246b703d393';
+import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=8d89f246b703d393';
+import { accountEntry } from '../../shared/AccountSession/AccountSession.js?v=8d89f246b703d393';
 
 const api = new BusinessApi();
 mountNavigation('study', { api });
@@ -14,6 +15,8 @@ const sections = element('study-sections');
 const views = new Map([
   ['overview', '概览'], ['timeline', '时间线'], ['schools', '院校'], ['scores', '分数线'],
   ['papers', '试卷'], ['resources', '资料'], ['mistakes', '错题'], ['review', '复习'],
+  ['mindmaps', '导图'], ['mood', '心情'], ['exams', '考试'], ['notifications', '通知'],
+  ['assistant', '助手'], ['connection', '连接'],
 ]);
 const scopePath = /^\/api\/study\/[a-f0-9]{32}\/$/;
 const accountId = /^[1-9][0-9]{0,19}$/;
@@ -22,11 +25,13 @@ element('study-login').onclick = event => { event.currentTarget.href = accountEn
 switchAccount.onclick = event => { event.currentTarget.href = accountEntry(current(), { change: true }); };
 let scope;
 let frame;
+let stopStudyOcr;
 let checking;
 let sessionRequest;
 
 function requestedView() {
-  const view = new URLSearchParams(location.search).get('view');
+  const params = new URLSearchParams(location.search);
+  const view = params.get('view') || params.get('tab');
   return views.has(view) ? view : 'overview';
 }
 
@@ -35,12 +40,13 @@ function markView(view) {
     if (link.dataset.studyView === view) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
+  window.dispatchEvent(new Event('nebula:secondary-state'));
 }
 
-function sendShell(view) {
+function sendShell(view, refreshProgress = false) {
   if (!frame) return;
   const theme = document.documentElement.dataset.theme;
-  frame.contentWindow?.postMessage({ type:'nebula-study-shell', theme, view }, location.origin);
+  frame.contentWindow?.postMessage({ type:'nebula-study-shell', theme, view, refreshProgress, refreshNotifications:refreshProgress || view==='notifications' }, location.origin);
 }
 
 for (const [view, name] of views) {
@@ -60,14 +66,19 @@ for (const [view, name] of views) {
   sections.append(link);
 }
 window.addEventListener('popstate', () => { const view = requestedView(); markView(view); sendShell(view); });
+window.addEventListener('nebula:study-view', () => { const view = requestedView(); markView(view); sendShell(view); });
 window.addEventListener('nebula:theme', () => sendShell());
 
 function detach() {
+  stopStudyOcr?.();
+  stopStudyOcr=undefined;
   frame?.remove();
   frame = undefined;
   scope = undefined;
   download.hidden = true;
   sections.hidden = true;
+  element('study-progress').hidden = true;
+  element('study-notification-status').textContent='';
 }
 
 function requireEntry(title, detail, needsLogin) {
@@ -95,8 +106,9 @@ function mountWorkspace(session) {
   frame.addEventListener('load', () => {
     const view = requestedView();
     markView(view);
-    sendShell(view);
+    sendShell(view,true);
   }, { once:true });
+  stopStudyOcr=mountStudyOcrBridge(frame,session.accountId);
   frame.setAttribute('allow', 'clipboard-read; clipboard-write');
   surface.replaceChildren(frame);
   download.hidden = false;
@@ -153,9 +165,30 @@ function refreshIdentity() {
 
 download.onclick = () => frame?.contentWindow.postMessage({ type: 'nebula-study-download-settings' }, location.origin);
 element('study-retry').onclick = syncSession;
+element('study-progress').addEventListener('click', event => {
+  const view = event.target.closest('a[data-study-shortcut]')?.dataset.studyShortcut;
+  if (!frame || !view || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+  event.preventDefault();
+  sections.querySelector('[data-study-view="' + view + '"]')?.click();
+});
 window.addEventListener('message', event => {
   if (!frame || event.origin !== location.origin || event.source !== frame.contentWindow) return;
   if (event.data?.type === 'nebula-study-session-changed') refreshIdentity();
+  if (event.data?.type === 'nebula-study-progress') {
+    const {todo,done,streakDays} = event.data;
+    if ([todo,done,streakDays].every(value => Number.isSafeInteger(value) && value >= 0)) {
+      element('study-today').textContent = '今日完成 ' + done + ' 项，待完成 ' + todo + ' 项';
+      element('study-streak').textContent = '连续学习 ' + streakDays + ' 天';
+      element('study-progress').hidden = false;
+    }
+  }
+  if(event.data?.type==='nebula-study-notifications') {
+    const {enabled,active,devices}=event.data;
+    if(typeof enabled==='boolean' && typeof active==='boolean' && Number.isSafeInteger(devices) && devices>=0) {
+      element('study-notification-status').textContent=active
+        ? ' · 已开启（'+devices+' 台设备）' : enabled?' · 暂停或待开始':' · 已关闭';
+    }
+  }
   if (event.data?.type === 'nebula-study-view' && views.has(event.data.view)) {
     const view = event.data.view;
     if (requestedView() !== view) {
@@ -170,5 +203,5 @@ window.addEventListener('nebula:companion-identity', refreshIdentity);
 window.addEventListener('focus', syncSession);
 window.addEventListener('online', syncSession);
 const watcher = setInterval(() => { if (!document.hidden) syncSession(); }, 15000);
-window.addEventListener('pagehide', () => { clearInterval(watcher); sessionRequest?.abort(); }, { once: true });
+window.addEventListener('pagehide', () => { clearInterval(watcher); sessionRequest?.abort(); stopStudyOcr?.(); }, { once: true });
 syncSession();

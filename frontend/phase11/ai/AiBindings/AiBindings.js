@@ -1,5 +1,5 @@
-import { trainingApi } from "../../training/TrainingApi/TrainingApi.js?v=1fc8b9d200d79382";
-import { createChatScope } from '../../chat/ChatScope/ChatScope.js?v=1fc8b9d200d79382';
+import { trainingApi } from "../../training/TrainingApi/TrainingApi.js?v=8d89f246b703d393";
+import { createChatScope } from '../../chat/ChatScope/ChatScope.js?v=8d89f246b703d393';
 export const dependencies={"resources":["$","elements","state"],"commands":["setStatus","toast","createClientId","setButtonBusy","api","setRealtimeState","openTrainingConsent","loadTrainingCandidates","sendSocket","loadAiModels"],"types":[],"events":true};
 /** Ai UI subscriptions. All listeners belong to the page lifecycle. */
 export function bindAi(context) {

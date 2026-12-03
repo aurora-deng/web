@@ -1,15 +1,16 @@
-import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=1fc8b9d200d79382';
-import { jobPlatforms } from './JobPlatforms.js?v=1fc8b9d200d79382';
-import { evidenceLines, makeResumeDraft, modelLatexItems, parseModelLatex, redactForModel, renderLatex } from './ResumeDraft.js?v=1fc8b9d200d79382';
-import { makeOverleafPackage } from './OverleafPackage.js?v=1fc8b9d200d79382';
-import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=1fc8b9d200d79382';
-import { privateAiApi } from '../ai/PrivateAiApi/PrivateAiApi.js?v=1fc8b9d200d79382';
-import { assistantInference } from '../shared/PersonalAgent/AssistantInference.js?v=1fc8b9d200d79382';
-import { buildJobLearningPlan } from './JobLearningPlan.js?v=1fc8b9d200d79382';
-import { hasSubmissionAfterOpening, shareJobCounts } from './JobResponseSummary.js?v=1fc8b9d200d79382';
-import { enhanceSelect } from '../shared/DesignSystem/Dropdown.js?v=1fc8b9d200d79382';
-import { registerDialog } from '../shared/DesignSystem/DialogHistory.js?v=1fc8b9d200d79382';
-import { matchingJobs } from './JobBrowse.js?v=1fc8b9d200d79382';
+import {applicationReceiptState,jobWorkspaceHistory} from './JobWorkspaceHistory.js?v=8d89f246b703d393';
+import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=8d89f246b703d393';
+import { jobPlatforms } from './JobPlatforms.js?v=8d89f246b703d393';
+import { evidenceLines, makeResumeDraft, modelLatexItems, parseModelLatex, redactForModel, renderLatex } from './ResumeDraft.js?v=8d89f246b703d393';
+import { makeOverleafPackage } from './OverleafPackage.js?v=8d89f246b703d393';
+import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=8d89f246b703d393';
+import { privateAiApi } from '../ai/PrivateAiApi/PrivateAiApi.js?v=8d89f246b703d393';
+import { assistantInference } from '../shared/PersonalAgent/AssistantInference.js?v=8d89f246b703d393';
+import { buildJobLearningPlan } from './JobLearningPlan.js?v=8d89f246b703d393';
+import { shareJobCounts } from './JobResponseSummary.js?v=8d89f246b703d393';
+import { enhanceSelect } from '../shared/DesignSystem/Dropdown.js?v=8d89f246b703d393';
+import { registerDialog } from '../shared/DesignSystem/DialogHistory.js?v=8d89f246b703d393';
+import { matchingJobs } from './JobBrowse.js?v=8d89f246b703d393';
 
 mountNavigation('jobs');
 const el = id => document.getElementById(id);
@@ -31,7 +32,16 @@ function saveFile(filename, content, type) {
   link.click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 let current = {jobs: [], queues: {}, platform: '', summary: {}};
-const openedApplications = new Map();
+const identity = new BusinessApi();
+let owner;
+const workspaceHistory = jobWorkspaceHistory(() => owner, jobPlatforms);
+identity.restore().then(user=>{
+  owner=String(user.id);
+  applyJobBranch();
+}).catch(()=>{});
+window.addEventListener('nebula:user',event=>{
+  if (owner && String(event.detail?.id||'')!==owner) location.reload();
+});
 const labels = {contacted:'已沟通', submitted:'脚本标记已投递', existing:'已有会话', pending:'待核实',
   uncertain:'不确定', ready:'待沟通', ready_review:'待复核', jd_timeout:'JD 超时',
   review:'待核实', excluded:'已排除', rejected:'不匹配', filtered:'已筛除', archived:'已归档'};
@@ -90,11 +100,20 @@ function renderJobs() {
   orderField.querySelector('[value=salary]').disabled = !values.salary;
   if (!values.salary && orderField.value === 'salary') orderField.value = '';
   refreshOrder();
-  const jobs = matchingJobs(current.jobs, {...values, term, order:orderField.value, salaryUnit:values.salary});
+  const tab=new URLSearchParams(location.search).get('tab');
+  let source=current.jobs;
+  if (tab==='saved') {
+    try {
+      const byKey=new Map(current.jobs.map(job=>[job.key,job]));
+      source=workspaceHistory.saved().map(job=>byKey.get(job.key)||job);
+    } catch { source=[]; }
+  }
+  const jobs = matchingJobs(source, {...values, term, order:orderField.value, salaryUnit:values.salary});
   const list = el('jobs-list'); list.replaceChildren();
   if (!jobs.length) {
     const empty = document.createElement('p'); empty.className = 'empty';
-    empty.textContent = current.jobs.length ? '没有符合筛选条件的岗位。' : '尚无可展示的岗位记录。';
+    empty.textContent = tab==='saved' && !source.length ? '登录后可在岗位详情里添加本机收藏。'
+      : source.length ? '没有符合筛选条件的岗位。' : '尚无可展示的岗位记录。';
     list.append(empty);
     if (current.jobs.length) {
       const clear = document.createElement('button');
@@ -139,16 +158,91 @@ function renderJobs() {
   }
 }
 
+function applyJobBranch() {
+  const tab = new URLSearchParams(location.search).get('tab') || 'recommend';
+  const anchors = {
+    recommend:'overview-title', submitted:'overview-title', saved:'overview-title',
+    companies:'overview-title', resume:'resume-title',
+  };
+  if (!Object.hasOwn(anchors, tab)) return;
+  const destination = document.getElementById(anchors[tab]);
+  if (tab !== 'recommend') destination?.scrollIntoView({ block:'start' });
+  const receiptPanel=el('jobs-application-receipts');
+  receiptPanel.hidden=tab!=='submitted';
+  if (!receiptPanel.hidden) renderApplicationReceipts();
+  const submission = filterElements.submission;
+  if (tab === 'submitted') {
+    submission.value = 'evidenced';
+    refreshFilter.submission();
+    renderJobs();
+  } else if (tab === 'recommend') {
+    submission.value = '';
+    refreshFilter.submission();
+    renderJobs();
+  } else if (tab === 'saved') {
+    submission.value='';
+    refreshFilter.submission();
+    renderJobs();
+  } else if (tab === 'companies') {
+    const list = el('jobs-list'); list.replaceChildren();
+    const companies = [...new Set(current.jobs.map(job => job.company).filter(Boolean))].sort((a,b) => a.localeCompare(b, 'zh-CN'));
+    if (!companies.length) { const message = document.createElement('p'); message.className = 'empty'; message.textContent = '导入 BOSS 岗位备份后可查看公司目录。'; list.append(message); }
+    else for (const company of companies) {
+      const button = document.createElement('button'); button.type = 'button'; button.textContent = company;
+      button.onclick = () => { el('jobs-filter').value = company; history.replaceState(history.state, '', '/career?tab=recommend'); window.dispatchEvent(new Event('nebula:secondary-state')); renderJobs(); };
+      list.append(button);
+    }
+  }
+}
+window.addEventListener('popstate', applyJobBranch);
+document.querySelector('.workspace-secondary')?.addEventListener('click', event => {
+  const chip = event.target.closest('[data-secondary-tab]');
+  if (!chip || chip.origin !== location.origin) return;
+  event.preventDefault();
+  history.pushState(history.state, '', chip.href);
+  window.dispatchEvent(new Event('nebula:secondary-state'));
+  applyJobBranch();
+});
+
+function renderApplicationReceipts() {
+  const panel=el('jobs-application-list');
+  panel.replaceChildren();
+  let records=[];
+  try { records=workspaceHistory.receipts(); }
+  catch { panel.textContent='登录后可保存和查看本机投递回执。'; return; }
+  for(const record of records) {
+    const item=document.createElement('li');
+    item.id='application-' + record.key;
+    const link=document.createElement('a');
+    link.href=record.url;
+    link.target='_blank';
+    link.rel='noopener noreferrer';
+    link.textContent=record.title + ' · ' + record.company;
+    const receipt=applicationReceiptState(record);
+    item.append(link,document.createTextNode(' · ' + receipt.label +
+      (record.submittedAt ? ' · ' + new Date(record.submittedAt).toLocaleString() : '')));
+    panel.append(item);
+  }
+  if (!records.length) panel.textContent='还没有从此页发起的投递记录。';
+  const target=new URLSearchParams(location.search).get('application');
+  const selected=target && document.getElementById('application-' + target);
+  if (selected) {
+    selected.tabIndex=-1;
+    selected.focus({preventScroll:true});
+    selected.scrollIntoView({block:'center'});
+  }
+}
+
 function showJobDetail(job) {
   el('job-detail-title').textContent = job.title;
   el('job-detail-company').textContent = [job.company, job.city, job.salary, job.education, job.experience, job.industry]
     .filter(Boolean).join(' · ');
   el('job-detail-description').textContent = job.description || '这份备份没有岗位描述。';
   const applicationStatus = el('job-detail-activity');
-  const openedAt = openedApplications.get(job.url);
-  applicationStatus.textContent = [labels[job.status], submissionLabels[job.activity?.submission] || submissionLabels.none,
-    openedAt === undefined ? '' : hasSubmissionAfterOpening(job.activity, openedAt)
-      ? '已匹配本次打开后的附件记录' : '已打开 BOSS，待导入最新备份核对'].filter(Boolean).join(' · ');
+  let existing;
+  try { existing=workspaceHistory.opened(job); } catch { /* Visitors may inspect imported jobs. */ }
+  applicationStatus.textContent = [labels[job.status],submissionLabels[job.activity?.submission] || submissionLabels.none,
+    existing ? applicationReceiptState(existing).label : ''].filter(Boolean).join(' · ');
   const actions = el('job-detail-actions');
   actions.replaceChildren();
   const choose = document.createElement('button'); choose.type = 'button'; choose.textContent = '对照 JD';
@@ -166,13 +260,33 @@ function showJobDetail(job) {
   });
   actions.append(draft);
   if (job.url) {
-    const link = document.createElement('a'); link.href = job.url; link.textContent = '前往 BOSS 处理 ↗';
-    link.target = '_blank'; link.rel = 'noopener noreferrer';
-    link.addEventListener('click', () => {
-      if (!openedApplications.has(job.url) || hasSubmissionAfterOpening(job.activity, openedApplications.get(job.url))) {
-        openedApplications.set(job.url, Date.now());
+    const save=document.createElement('button');
+    save.type='button';
+    function paintSave(){
+      try { save.textContent=workspaceHistory.saved().some(item=>item.key===job.key)?'取消收藏':'收藏岗位'; }
+      catch { save.textContent='收藏岗位'; }
+    }
+    paintSave();
+    save.onclick=()=>{
+      try { workspaceHistory.toggle(job); paintSave(); renderJobs(); }
+      catch(error) { applicationStatus.textContent=error.message; }
+    };
+    actions.append(save);
+    const link = document.createElement('a');
+    link.href=job.url;
+    link.textContent=existing?.submittedAt ? '查看 BOSS 原岗位 ↗' : '确认后前往 BOSS ↗';
+    link.target='_blank';
+    link.rel='noopener noreferrer';
+    link.addEventListener('click', event=>{
+      if(existing?.submittedAt) return;
+      if(!confirm('前往这个 BOSS 岗位。请在 BOSS 核对岗位和简历，再执行投递。')) {
+        event.preventDefault();
+        return;
       }
-      applicationStatus.textContent = '已打开 BOSS。完成后可导入最新备份核对本次投递。';
+      try {
+        workspaceHistory.recordOpening(job);
+        applicationStatus.textContent='已记录本次发起。完成后可导入最新备份核对附件回执。';
+      } catch(error) { applicationStatus.textContent=error.message; }
     });
     actions.append(link);
   }
@@ -209,10 +323,11 @@ el('jobs-backup').addEventListener('change', async event => {
     catch { throw new Error('备份 JSON 格式错误'); }
     const adapter = jobPlatforms.get('boss');
     current = adapter.importBackup(data);
+    if(owner) { try { workspaceHistory.reconcile(current.jobs); } catch { /* Import stays available when local storage is unavailable. */ } }
     el('jobs-share-counts').disabled = false;
     resetJobFilters();
     status.textContent = `已在本页读取 ${current.jobs.length} 条 ${adapter.label} 岗位；未上传备份。${current.summary?.truncated ? '回复超过 50000 条，只分析前 50000 条；统计可能不完整。' : ''}`;
-    updateMetrics(); renderJobs();
+    updateMetrics(); renderJobs(); applyJobBranch();
     if (!el('jobs-jd').value.trim()) {
       const latest = current.jobs.reduce((best, job) =>
         job.activity?.submission === 'evidenced' && job.description &&
@@ -238,6 +353,7 @@ el('jobs-share-counts').addEventListener('click', () => {
 el('jobs-filter').addEventListener('input', () => {clearTimeout(filterTimer);filterTimer=setTimeout(renderJobs,120);});
 for (const select of [...Object.values(filterElements), orderField]) select.addEventListener('change', renderJobs);
 el('jobs-platform-count').textContent = `${jobPlatforms.list().length} 个已实现平台适配器`;
+applyJobBranch();
 
 el('jobs-analyze').addEventListener('click', () => showLearningPlan());
 
@@ -367,7 +483,7 @@ pdfRender.addEventListener('click', async () => {
   pdfRender.disabled = true;
   pdfStatus.textContent = '正在读取本机 PDF…';
   try {
-    const {renderResumePages} = await import('./ResumePdf.js?v=1fc8b9d200d79382');
+    const {renderResumePages} = await import('./ResumePdf.js?v=8d89f246b703d393');
     const pages = await renderResumePages(file, {signal:controller.signal,
       onProgress:(page, total) => { if (selection === pdfSelection) pdfStatus.textContent = `正在生成第 ${page} / ${total} 页`; }});
     if (selection !== pdfSelection) return;
@@ -401,7 +517,7 @@ pdfBundle.addEventListener('click', async () => {
   const selection = pdfSelection, file = pdfFile, pages = pageBlobs;
   pdfBundle.disabled = true;
   try {
-    const {compiledResumeZip} = await import('./ResumePdf.js?v=1fc8b9d200d79382');
+    const {compiledResumeZip} = await import('./ResumePdf.js?v=8d89f246b703d393');
     const data = await compiledResumeZip(file, pages);
     if (selection === pdfSelection) saveFile('nebula-resume-compiled.zip', data, 'application/zip');
   } catch (error) {

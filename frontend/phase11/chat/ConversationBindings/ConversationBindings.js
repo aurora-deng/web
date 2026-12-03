@@ -1,5 +1,6 @@
-import { chatApi } from "../ChatApi/ChatApi.js?v=1fc8b9d200d79382";
-import { createChatScope } from '../ChatScope/ChatScope.js?v=1fc8b9d200d79382';
+import { mergeConversationView } from '../ConversationView/ConversationView.js?v=8d89f246b703d393';
+import { chatApi } from "../ChatApi/ChatApi.js?v=8d89f246b703d393";
+import { createChatScope } from '../ChatScope/ChatScope.js?v=8d89f246b703d393';
 export const dependencies={"resources":["$","elements","state"],"commands":["setStatus","toast","setButtonBusy","api","renderConversations","loadConversations","paintConversationChrome","openConversation","createDirectConversation","openConversationDialog","searchWorkspace"],"types":[],"events":true};
 /** Conversation UI subscriptions. All listeners belong to the page lifecycle. */
 export function bindConversation(context) {
@@ -59,7 +60,7 @@ listen($('#mobile-back'), 'click', () => {
 });
 
 listen(document, 'keydown', event => {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && state.me) {
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'k' && state.me) {
     event.preventDefault();
     $('#conversation-filter-input').focus();
   }
@@ -124,12 +125,26 @@ listen($('#search-messages'), 'click', () => {
 });
 
 listen($('#search-form'), 'submit', event => {
-  event.preventDefault(); state.search.cursor='0';
+  event.preventDefault(); state.search.cursor='0'; state.search.mentions=false;
   state.search.query=event.currentTarget.elements.query.value.trim();
   state.search.conversation=event.currentTarget.elements.scope.value==='all'?'0':String(state.conversation?.id||'0');
   searchWorkspace(false);
 });
 listen($('#search-more'), 'click',()=>searchWorkspace(true));
+const mentionSearch=$('#search-mentions');
+if(mentionSearch)listen(mentionSearch,'click',()=>{
+  const username=String(state.me?.username || '');
+  if(!username)return;
+  const form=$('#search-form');
+  form.elements.query.value='@'+username;
+  form.elements.scope.value='all';
+  state.search.mentions=true;
+  state.search.query='@'+username;
+  state.search.cursor='0';
+  state.search.conversation='0';
+  void searchWorkspace(false);
+});
+
 listen($('#conversation-muted'), 'change',async event=>{
   const input=event.currentTarget, conversation=state.conversation, user=state.me?.id;
   if(!conversation) return; input.disabled=true;
@@ -144,4 +159,31 @@ listen($('#conversation-muted'), 'change',async event=>{
   }catch(error){input.checked=Boolean(conversation.notificationsMuted);toast(error.message,'error');}
   finally{input.disabled=!state.conversation;}
 });
+for (const [selector,field] of [['#conversation-pinned','pinned'],['#conversation-hidden','hidden']]) {
+  listen($(selector),'change',async event => {
+    const input=event.currentTarget, conversation=state.conversation, owner=state.me?.id;
+    const group=$('#conversation-view-controls');
+    if (!conversation || !state.conversationViewAvailable || group.disabled) return;
+    group.disabled=true;
+    try {
+      const result=await api(chatApi.patchConversationsIdViewPreferences({id:conversation.id}),{
+        data:{[field]:String(input.checked)},
+      });
+      if (state.me?.id !== owner) return;
+      const current=state.conversations.find(item => String(item.id) === String(conversation.id));
+      if (current) current.listView=mergeConversationView(current.listView,result);
+      if (current && String(state.conversation?.id) === String(current.id)) {
+        state.conversation=current;
+        paintConversationChrome(current);
+      }
+      renderConversations();
+      if (field === 'hidden') toast(result.hidden ? '已隐藏，可以在「隐藏」中找到这条会话。' : '已移回会话列表。');
+    } catch (error) {
+      if (state.me?.id !== owner) return;
+      if (String(state.conversation?.id) === String(conversation.id)) input.checked=Boolean(conversation.listView?.[field]);
+      toast(error.message,'error');
+    } finally { group.disabled=false; }
+  });
+}
+
 }

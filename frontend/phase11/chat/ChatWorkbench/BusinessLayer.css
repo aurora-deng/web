@@ -110,3 +110,9 @@ body[data-workspace=chat] .composer .ai-target .ai-advanced input {
 @media(max-width:760px) {
   .account-check { min-height:calc(100dvh - var(--nav-h-mobile) - 64px); }
 }
+
+.chat-pin{font-size:.7rem;font-weight:600;color:var(--accent-text)}#conversation-view-controls{margin-top:12px;border:1px solid var(--line);border-radius:8px}#conversation-view-controls label{display:block}
+
+.chat-voice audio{max-width:100%;width:min(17rem,54vw)}#message-record-state:empty{display:none}#message-record-state{font-size:.76rem;color:var(--text-2)}
+
+.message-actions summary{cursor:pointer}.message-actions[open]{background:var(--surface-2);padding:4px;border-radius:7px}.chat-forward{max-width:min(36rem,calc(100vw - 32px));color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:14px}.chat-forward p{white-space:pre-wrap;max-height:12rem;overflow:auto;overflow-wrap:anywhere}.chat-forward select{max-width:100%}

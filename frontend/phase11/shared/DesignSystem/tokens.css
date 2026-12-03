@@ -1,6 +1,8 @@
 /* NEBULA shared colour, typography, spacing and motion roles. */
 :root {
   color-scheme: dark;
+  --font-sans: -apple-system, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
   --bg: #0E1116;
   --bg-sunken: #0A0D11;
   --surface: #171C24;
@@ -11,7 +13,7 @@
   --control-border: #657187;
   --text: #E9EEF5;
   --text-muted: #A8B3C4;
-  --text-faint: #828EA1;
+  --text-faint: #7C8899;
   --text-inverse: #0A0D11;
 
   --accent: #4FE3F5;
@@ -33,6 +35,7 @@
   --on-danger: #2B0B11;
 
   --shadow-color: #000000;
+  --mask-opaque: #000000;
   --reader-night-bg: #0A0D11;
   --reader-night-text: #E9EEF5;
   --overlay: #050914;
@@ -106,6 +109,9 @@
   --shadow-1: 0 1px 2px rgba(0, 0, 0, .16);
   --shadow-2: 0 8px 24px rgba(0, 0, 0, .22);
   --shadow-3: 0 16px 40px rgba(0, 0, 0, .32);
+  --e1: var(--shadow-1);
+  --e2: var(--shadow-2);
+  --e3: var(--shadow-3);
   --dur-press: 90ms;
   --dur-fast: 140ms;
   --dur: 200ms;
@@ -116,6 +122,7 @@
   --nav-h: 64px;
   --nav-h-mobile: 96px;
   --nav-bottom: 60px;
+  --secondary-nav-h: 48px;
   --sidebar-expanded: 232px;
   --sidebar-collapsed: 72px;
   --rail-w: 68px;
@@ -136,10 +143,10 @@
   --control-border: #738297;
   --text: #101620;
   --text-muted: #48566B;
-  --text-faint: #5F6C7E;
+  --text-faint: #6B7889;
   --text-inverse: #FFFFFF;
 
-  --accent: #0A6E82;
+  --accent: #0B7C93;
   --accent-soft: rgba(11, 124, 147, .12);
   --accent-softer: rgba(11, 124, 147, .07);
   --highlight-text: #8A5300;
@@ -171,4 +178,24 @@
   --shadow-1: 0 1px 2px rgba(16, 32, 56, .06);
   --shadow-2: 0 8px 24px rgba(16, 32, 56, .12);
   --shadow-3: 0 16px 40px rgba(16, 32, 56, .18);
+}
+
+/* 公共神树与个人愿望复用牌面颜色。 */
+:root {
+  --wish-edge:#842c2a;
+  --wish-face:#b93d39;
+  --wish-shadow:#902825;
+  --wish-text:#fff8ed;
+  --wish-rope:#e5c195;
+  --wish-rank-text:#2d1f15;
+  --wish-cg-backdrop:rgba(9,12,19,.78);
+  --wish-cg-glow:rgba(255,213,74,.45);
+  --wish-branch:#5d3d37;
+  --wish-canopy:#263e3a;
+  --wish-canopy-deep:#142b2e;
+}
+:root[data-theme="light"] {
+  --wish-branch:#75544b;
+  --wish-canopy:#96bdab;
+  --wish-canopy-deep:#608f84;
 }

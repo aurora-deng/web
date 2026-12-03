@@ -1,5 +1,6 @@
 #include "InMemoryTreeRepository.h"
 #include <algorithm>
+#include <set>
 
 namespace webserver::function3 {
 bool InMemoryTreeRepository::friendsCanView(Id author,Id viewer)const {
@@ -127,8 +128,26 @@ std::optional<TreeReply> InMemoryTreeRepository::reply(Id id) const {
 void InMemoryTreeRepository::deleteReply(Id id) {
     std::lock_guard lock(mutex_); requireTransaction(); state_.replies.at(id).deleted = true;
 }
-std::vector<TreeReply> InMemoryTreeRepository::replies(Id post, Id before, std::size_t limit, std::optional<Id> author) const {
+std::vector<TreeReply> InMemoryTreeRepository::replies(Id post, Id before, std::size_t limit,
+                                                    std::optional<Id> author,bool hot) const {
     std::lock_guard lock(mutex_); std::vector<TreeReply> result;
+    if (hot) {
+        std::map<Id,std::set<Id>> participants;
+        for (const auto& [id,reply]:state_.replies)
+            if (reply.post==post && !reply.deleted && reply.parent)
+                participants[reply.parent].insert(reply.author);
+        auto rank=[&](const TreeReply& item) {
+            const auto group=participants.find(item.parent?item.parent:item.id);
+            return std::pair(group==participants.end()?std::size_t(0):group->second.size(),item.id);
+        };
+        const auto cursor=state_.replies.find(before);
+        for (const auto& [id,reply]:state_.replies)
+            if (reply.post==post && !reply.deleted && (!author || reply.author==*author) &&
+                (cursor==state_.replies.end() || rank(reply)<rank(cursor->second))) result.push_back(reply);
+        std::sort(result.begin(),result.end(),[&](const auto& a,const auto& b){return rank(a)>rank(b);});
+        if (result.size()>limit) result.resize(limit);
+        return result;
+    }
     for (auto it = state_.replies.rbegin(); it != state_.replies.rend() && result.size() < limit; ++it)
         if (it->second.post == post && !it->second.deleted && (!author || it->second.author == *author) &&
             (!before || it->first < before)) result.push_back(it->second);

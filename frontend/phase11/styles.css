@@ -18,7 +18,7 @@
   --amber:var(--warning);
   --red:var(--danger);
   --shadow:0 28px 80px color-mix(in srgb, var(--shadow-color) 38.0%, transparent);
-  font-family:Inter, "SF Pro Display", "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-family:var(--font-sans);
   font-synthesis:none;
 }
 

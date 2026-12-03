@@ -1,4 +1,7 @@
 #include "Function3Runtime.h"
+#include "backend/application/modules/tasks/transport/TaskReceiptsHttp/TaskReceiptsHttp.h"
+#include "backend/application/modules/chat/transport/ConversationViewHttp/ConversationViewHttp.h"
+#include "backend/application/modules/reading/transport/ReadingProgressHttp/ReadingProgressHttp.h"
 #include "backend/application/modules/bootstrap/CommunityContentRuntime/CommunityContentRuntime.h"
 #include "backend/application/modules/messaging/bootstrap/CommunityDeliveryRuntime/CommunityDeliveryRuntime.h"
 #include "backend/application/modules/admin/infrastructure/AdminPostgresRepository/AdminPostgresRepository.h"
@@ -34,8 +37,8 @@
 namespace webserver::function3 {
 namespace {
 bool requireSchema(SqlContext& sql) {
-    if (sql.query("SELECT 1 WHERE (SELECT count(*) FROM phase11_schema_migrations WHERE version BETWEEN 1 AND 31)=31").empty())
-        throw std::runtime_error("Function3 requires database migrations through 031; no automatic migrations performed");
+    if (sql.query("SELECT 1 WHERE (SELECT count(*) FROM phase11_schema_migrations WHERE version BETWEEN 1 AND 35)=35").empty())
+        throw std::runtime_error("Function3 requires database migrations through 035; no automatic migrations performed");
     return true;
 }
 
@@ -63,6 +66,9 @@ struct Function3Runtime::Impl {
     RankingPostgresRepository rankRepository;
     HotTopicPostgres hotTopics;
     HotTopicHttp hotTopicHttp;
+    ReadingProgressHttp readingProgressHttp;
+    ConversationViewHttp conversationViewHttp;
+    TaskReceiptsHttp taskReceiptsHttp;
     AnnouncementPostgresRepository announcementRepository;
     AnnouncementService announcements;
     RankingService ranking;
@@ -108,6 +114,9 @@ struct Function3Runtime::Impl {
           delivery(sql, bridge, authorization, executor),
           content(sql, bridge, delivery.writer(), authorization, executor, files, social),
           rankSource(sql), rankRepository(sql), hotTopics(sql), hotTopicHttp(authorization, executor, hotTopics),
+          readingProgressHttp(authorization, executor, sql),
+          conversationViewHttp(authorization, executor, sql),
+          taskReceiptsHttp(authorization, executor, sql),
           announcementRepository(sql),
           announcements(sql, bridge, announcementRepository, delivery.writer()),
           ranking(sql, rankRepository, rankSource, announcements),
@@ -138,6 +147,8 @@ struct Function3Runtime::Impl {
                 const auto now = std::chrono::steady_clock::now();
                 if (now >= nextTopicsCheck) {
                     nextTopicsCheck = now + std::chrono::minutes(1);
+                    try { content.settleWishRank(); }
+                    catch (const std::exception&) { /* Retry without discarding the previous snapshot. */ }
                     try { hotTopics.refresh(); }
                     catch (const std::exception&) { /* Keep serving the last complete snapshot. */ }
                 }
@@ -177,6 +188,9 @@ std::function<void()> Function3Runtime::commitNotifier() const { return impl_->d
 
 void Function3Runtime::registerRoutes(Router& router) {
     impl_->hotTopicHttp.registerRoutes(router);
+    impl_->readingProgressHttp.registerRoutes(router);
+    impl_->conversationViewHttp.registerRoutes(router);
+    impl_->taskReceiptsHttp.registerRoutes(router);
     impl_->privateArchiveHttp.registerRoutes(router);
     impl_->assistantModelsHttp.registerRoutes(router);
     {

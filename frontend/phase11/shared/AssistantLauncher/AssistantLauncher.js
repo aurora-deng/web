@@ -1,25 +1,36 @@
-import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=1fc8b9d200d79382';
-import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=1fc8b9d200d79382';
+import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=8d89f246b703d393';
+import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=8d89f246b703d393';
 
 const node=(tag,text='',className='')=>{const element=document.createElement(tag);element.textContent=text;if(className)element.className=className;return element;};
-const defaultLoader=()=>import('../AssistantPanel/AssistantPanel.js?v=1fc8b9d200d79382');
+const defaultLoader=()=>import('../AssistantPanel/AssistantPanel.js?v=8d89f246b703d393');
 
 /** 导航只装载轻量入口；小研、语音和记忆模块在首次打开侧栏时才加载。 */
 export function mountGlobalAssistant(navigation,{fullPage=false,loadAssistant=defaultLoader}={}){
   const button=node('button','','workspace-assistant');button.title='小研 · Alt+J';button.setAttribute('aria-label','打开小研');button.type='button';button.append(xiaoYanAvatar('xiaoyan-nav-portrait'));navigation.append(button);
   if(fullPage){button.onclick=()=>document.querySelector('#private-friend .assistant-composer textarea')?.focus();return;}
   button.setAttribute('aria-expanded','false');button.setAttribute('aria-controls','global-assistant-drawer');
-  const drawer=node('aside','','assistant-drawer');drawer.id='global-assistant-drawer';drawer.hidden=true;drawer.setAttribute('aria-label','小研侧栏');document.body.append(drawer);
+  const drawer=node('aside','','assistant-drawer');drawer.id='global-assistant-drawer';drawer.hidden=true;drawer.setAttribute('aria-label','小研侧栏');drawer.setAttribute('role','dialog');drawer.setAttribute('aria-modal','true');document.body.append(drawer);
   let panel,starting,loading,shortcut='Alt+j',generation=0,shortcutGeneration=0,opened=false,disposed=false;
-  const close=()=>{opened=false;++generation;drawer.hidden=true;button.setAttribute('aria-expanded','false');button.removeAttribute('aria-busy');};
+  const close=({fromHistory=false}={})=>{
+    if(!fromHistory&&new URLSearchParams(location.search).get('drawer')==='agent'){
+      if(history.state?.nebulaAgentDrawer)history.back();
+      else{const url=new URL(location.href);url.searchParams.delete('drawer');history.replaceState(history.state,'',url);}
+    }
+    opened=false;++generation;drawer.hidden=true;button.setAttribute('aria-expanded','false');button.removeAttribute('aria-busy');
+    if(!fromHistory)button.focus();
+  };
   const load=()=>{
     if(!loading)loading=Promise.resolve().then(loadAssistant).catch(error=>{loading=undefined;throw error;});
     return loading;
   };
-  const show=async({settings=false}={})=>{
+  const show=async({settings=false,fromHistory=false}={})=>{
     if(disposed)return;
+    if(!fromHistory&&new URLSearchParams(location.search).get('drawer')!=='agent'){
+      const url=new URL(location.href);url.searchParams.set('drawer','agent');
+      history.pushState({...history.state,nebulaAgentDrawer:true},'',url);
+    }
     if(!document.getElementById('nebula-assistant-style')){
-      const css=node('link');css.id='nebula-assistant-style';css.rel='stylesheet';css.href='/phase11/shared/AssistantPanel/AssistantPanel.css?v=1fc8b9d200d79382';document.head.append(css);
+      const css=node('link');css.id='nebula-assistant-style';css.rel='stylesheet';css.href='/phase11/shared/AssistantPanel/AssistantPanel.css?v=8d89f246b703d393';document.head.append(css);
     }
     const current=++generation;opened=true;button.setAttribute('aria-expanded','true');button.setAttribute('aria-busy','true');
     try{
@@ -35,6 +46,7 @@ export function mountGlobalAssistant(navigation,{fullPage=false,loadAssistant=de
       if(disposed||!opened||current!==generation||active!==panel)return;
       shortcut=panel.shortcut||shortcut;button.removeAttribute('aria-busy');
       if(settings){if(panel.web)panel.web.connections();else panel.tab('settings');}
+      else drawer.querySelector('.assistant-composer textarea')?.focus();
     }catch{
       if(disposed||!opened||current!==generation)return;
       panel?.dispose();panel=undefined;starting=undefined;
@@ -59,14 +71,26 @@ export function mountGlobalAssistant(navigation,{fullPage=false,loadAssistant=de
   const onKey=event=>{
     const[modifier,key]=shortcut.toLowerCase().split('+');
     if(event.key.toLowerCase()===key&&(modifier==='alt'?event.altKey:event.ctrlKey)&&!event.shiftKey){event.preventDefault();toggle();}
-    if(event.key==='Escape'&&opened)close();
+    if(event.key==='Escape'&&opened){event.preventDefault();close();}
   };
+  const onPop=()=>{
+    if(new URLSearchParams(location.search).get('drawer')==='agent'){if(!opened)show({fromHistory:true});}
+    else if(opened)close({fromHistory:true});
+  };
+  drawer.addEventListener('keydown',event=>{
+    if(event.key!=='Tab')return;
+    const candidates=[...drawer.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),textarea:not(:disabled),select:not(:disabled)')].filter(element=>!element.hidden&&element.getClientRects().length);
+    if(!candidates.length)return;
+    const first=candidates[0],last=candidates.at(-1);
+    if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+  });
   const dispose=()=>{
-    if(disposed)return;disposed=true;++shortcutGeneration;close();panel?.dispose();
+    if(disposed)return;disposed=true;++shortcutGeneration;close({fromHistory:true});panel?.dispose();
     window.removeEventListener('nebula:assistant-shortcut',onShortcut);window.removeEventListener('nebula:assistant-settings',onSettings);window.removeEventListener('nebula:user',onUser);document.removeEventListener('keydown',onKey);
     window.removeEventListener('pagehide',dispose);
-    button.onclick=null;
+    window.removeEventListener('popstate',onPop);button.onclick=null;
   };
-  button.onclick=toggle;window.addEventListener('nebula:assistant-shortcut',onShortcut);window.addEventListener('nebula:assistant-settings',onSettings);window.addEventListener('nebula:user',onUser);window.addEventListener('pagehide',dispose,{once:true});document.addEventListener('keydown',onKey);readShortcut();
+  button.onclick=toggle;window.addEventListener('nebula:assistant-shortcut',onShortcut);window.addEventListener('nebula:assistant-settings',onSettings);window.addEventListener('nebula:user',onUser);window.addEventListener('pagehide',dispose,{once:true});window.addEventListener('popstate',onPop);document.addEventListener('keydown',onKey);readShortcut();onPop();
   return dispose;
 }
