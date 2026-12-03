@@ -1,7 +1,9 @@
 #include "LocalAssistantService.h"
+#include "client/assistant/StudyOcr/StudyOcr.h"
 #include "client/assistant/BrowserAiSites/BrowserAiSites.h"
 #include "client/assistant/DesktopAi/DesktopAi.h"
 #include "client/assistant/LocalKnowledge/LocalKnowledge.h"
+#include "client/assistant/LocalSkills/LocalSkills.h"
 #include "client/assistant/PrivateHistory/PrivateHistory.h"
 #include "client/assistant/ActionService/ActionService.h"
 #include "client/assistant/PrivateMigration/PrivateMigration.h"
@@ -33,8 +35,8 @@ std::int64_t messageSequence(std::string_view value){
 j::value decoded(const ProxyResponse&r){if(r.result_int()<200||r.result_int()>=300)throw std::runtime_error(r.result_int()==401?"服务器会话已过期，请重新登录":"服务器未接受此操作，请查看模型或权限配置");return j::parse(r.body());}
 ProxyRequest jsonRequest(http::verb method,std::string target,j::value body={}){ProxyRequest r{method,std::move(target),11};if(!body.is_null()){r.set(http::field::content_type,"application/json");r.body()=j::serialize(body);}r.prepare_payload();return r;}
 struct Space{
-    std::filesystem::path directory;SqliteStore store;PrivateHistory history;LocalKnowledge knowledge;ActionService actions;PersonalSpeech speech;
-    explicit Space(std::filesystem::path path,const std::string&account,UpstreamTransport&upstream):directory(std::move(path)),store(directory/L"private.sqlite3"),history(store),knowledge(store),actions(store),speech(store,account,upstream){
+    std::filesystem::path directory;SqliteStore store;PrivateHistory history;LocalKnowledge knowledge;ActionService actions;LocalSkills skills;PersonalSpeech speech;
+    explicit Space(std::filesystem::path path,const std::string&account,UpstreamTransport&upstream):directory(std::move(path)),store(directory/L"private.sqlite3"),history(store),knowledge(store),actions(store),skills(store),speech(store,account,upstream){
         store.execute("CREATE TABLE IF NOT EXISTS local_generations(id TEXT PRIMARY KEY,thread_id TEXT NOT NULL REFERENCES private_threads(id) ON DELETE CASCADE,hash TEXT NOT NULL,state TEXT NOT NULL,body TEXT NOT NULL DEFAULT '',remote_id TEXT NOT NULL DEFAULT '',citations TEXT NOT NULL DEFAULT '[]',error TEXT NOT NULL DEFAULT '')");
         store.execute("UPDATE private_messages SET state='failed' WHERE state='streaming'");
         store.execute("UPDATE local_generations SET state='failed',error='客户端已重启，原任务租约将取消' WHERE state='streaming'");
@@ -45,9 +47,9 @@ struct Space{
 j::value documentJson(const LocalDocument&d){return j::object{{"id",d.id},{"title",d.title},{"source",d.source},{"checksum",d.checksum},{"enabled",d.enabled},{"authorized",d.authorized}};}
 }
 struct LocalAssistantService::Impl{
-    std::filesystem::path root;UpstreamTransport&upstream;DocumentImport importer;DesktopAi desktopAi;BoundedPool generations{2,4};std::atomic_bool stopping{};
+    std::filesystem::path root;UpstreamTransport&upstream;DocumentImport importer;DesktopAi desktopAi;StudyOcr studyOcr;McpService mcp;BoundedPool generations{2,4};std::atomic_bool stopping{};
     std::mutex mutex;std::map<std::string,std::shared_ptr<Space>>spaces;std::map<std::string,std::shared_ptr<std::atomic_bool>>cancellations;
-    Impl(std::filesystem::path path,UpstreamTransport&u,DocumentImport i):root(std::move(path)),upstream(u),importer(std::move(i)),desktopAi(u){createPrivateDirectory(root);}
+    Impl(std::filesystem::path path,UpstreamTransport&u,DocumentImport i,std::filesystem::path ocr,McpConfiguration settings):root(std::move(path)),upstream(u),importer(std::move(i)),desktopAi(u),studyOcr(std::move(ocr)),mcp(root/L"mcp",u,std::move(settings)){createPrivateDirectory(root);}
     std::shared_ptr<Space>space(const std::string&account){
         if(account.empty()||account.size()>24||account.find_first_not_of("0123456789")!=std::string::npos)throw std::runtime_error("缺少已验证账号");
         const auto key=sha256(upstream.origin()+"/"+account);std::lock_guard lock(mutex);if(auto found=spaces.find(key);found!=spaces.end())return found->second;
@@ -135,12 +137,13 @@ struct LocalAssistantService::Impl{
         });ready->set_value(true);}catch(...){ready->set_value(false);std::lock_guard lock(mutex);cancellations.erase(identity.account+":"+id);throw;}return view(s,id);
     }
 };
-LocalAssistantService::LocalAssistantService(std::filesystem::path root,UpstreamTransport&upstream,DocumentImport importer):impl_(std::make_unique<Impl>(std::move(root),upstream,std::move(importer))){}
+LocalAssistantService::LocalAssistantService(std::filesystem::path root,UpstreamTransport&upstream,DocumentImport importer,std::filesystem::path studyOcrScript,McpConfiguration mcp):impl_(std::make_unique<Impl>(std::move(root),upstream,std::move(importer),std::move(studyOcrScript),std::move(mcp))){}
 LocalAssistantService::~LocalAssistantService(){stop();}
-void LocalAssistantService::stop(){if(!impl_||impl_->stopping.exchange(true))return;{std::lock_guard lock(impl_->mutex);for(auto&[key,value]:impl_->cancellations)*value=true;}impl_->desktopAi.stop();impl_->generations.shutdown();}
+void LocalAssistantService::stop(){if(!impl_||impl_->stopping.exchange(true))return;{std::lock_guard lock(impl_->mutex);for(auto&[key,value]:impl_->cancellations)*value=true;}impl_->mcp.stop();impl_->desktopAi.stop();impl_->generations.shutdown();}
 ProxyResponse LocalAssistantService::handle(const ProxyRequest&r,const BoundServerSession&identity){try{
     if(impl_->upstream.session().epoch!=identity.epoch)return localJson(409,{{"message","账号已改变，请重新打开私人空间"}});
     std::string target(r.target());const auto query=target.find('?');const auto path=target.substr(0,query);const std::string prefix="/api/local/assistant";const auto route=path.substr(prefix.size());
+    if(route=="/mcp"||route.starts_with("/mcp/"))return impl_->mcp.handle(r,route,identity);
     if(route.starts_with("/desktop-ai/"))return impl_->desktopAi.handle(r,route,identity);
     if(route=="/browser-ai/sites"&&r.method()==http::verb::get){
         j::array sites;
@@ -161,10 +164,19 @@ ProxyResponse LocalAssistantService::handle(const ProxyRequest&r,const BoundServ
     if(route=="/preference-inference"||route.starts_with("/preference-inference/"))
         return handlePreferenceInference(r,route,query==std::string::npos?std::string_view{}:std::string_view(target).substr(query+1),identity,impl_->upstream);
     auto s=impl_->space(identity.account);
+    if(route=="/study/ocr"&&r.method()==http::verb::post){
+        if(query!=std::string::npos||r["X-Nebula-Local-Action"]!="recognize-photo")
+            return localJson(400,{{"message","请从研途识题页发起本机识字。"}});
+        const auto mediaType=r[http::field::content_type];
+        auto result=impl_->studyOcr.read(s->directory,{mediaType.data(),mediaType.size()},r.body(),[&]{
+            return impl_->stopping||impl_->upstream.session().epoch!=identity.epoch;
+        });
+        return localJson(200,std::move(result));
+    }
     j::object o;if(!r.body().empty()&&r[http::field::content_type].starts_with("application/json")){const auto parsed=j::parse(r.body());if(!parsed.is_object())throw std::runtime_error("需要JSON对象");o=parsed.as_object();}
     auto okay=[](j::value value){return localJson(200,std::move(value));};const auto method=r.method();
     if(route.starts_with("/speech/"))return s->speech.handle(route,r,o,identity);
-    if(route=="/capabilities")return okay(j::object{{"available",true},{"accountId",identity.account},{"retrieval","local-lexical-cjk"},{"privateStorage","Windows SQLite + NTFS ACL; DPAPI credentials"},{"toolCalling","confirmable-drafts"},{"surfaces",j::array{"friend","sidebar"}},{"preferenceInference",true},{"contextCompaction",true},{"serverPersistsContent",false}});
+    if(route=="/capabilities")return okay(j::object{{"available",true},{"accountId",identity.account},{"retrieval","local-lexical-cjk"},{"privateStorage","Windows SQLite + NTFS ACL; DPAPI credentials"},{"toolCalling","confirmable-drafts"},{"surfaces",j::array{"friend","sidebar"}},{"preferenceInference",true},{"contextCompaction",true},{"serverPersistsContent",false},{"studyOcr",impl_->studyOcr.available()},{"mcp",impl_->mcp.available()}});
     if(route=="/threads"&&method==http::verb::post){const auto t=s->history.createThread(text(o,"surface"),text(o,"title","新对话"));return okay(j::object{{"id",t.id},{"surface",t.surface},{"title",t.title}});}
     if(route=="/threads"&&method==http::verb::get){const auto surface=target.ends_with("surface=friend")?"friend":"sidebar";j::array items;for(const auto&t:s->history.threads(surface))items.push_back(j::object{{"id",t.id},{"surface",t.surface},{"title",t.title}});return okay(std::move(items));}
     if(route.starts_with("/threads/")){auto id=route.substr(9);const auto slash=id.find('/');if(slash!=std::string::npos){if(id.substr(slash)!="/messages")return localJson(404,{{"message","未知会话操作"}});id.resize(slash);j::array items;std::uint64_t before=0;std::size_t limit=100;if(query!=std::string::npos){auto q=target.substr(query+1);if(q.starts_with("before="))before=std::stoull(q.substr(7));if(q=="limit=30")limit=30;}for(const auto&m:s->history.messages(id,before,limit))items.push_back(j::object{{"id",m.id},{"requestId",m.requestId},{"role",m.role},{"body",m.body},{"state",m.state}});return okay(std::move(items));}
@@ -208,12 +220,40 @@ ProxyResponse LocalAssistantService::handle(const ProxyRequest&r,const BoundServ
         }));
     }
     if(route=="/tools/cancel"&&method==http::verb::post){s->actions.cancel(text(o,"id"));return okay(j::object{{"ok",true}});}
-    if(route=="/tools/query"&&method==http::verb::post){const auto tool=text(o,"tool");
-        if(tool=="query_my_profile")return okay(decoded(impl_->upstream.requestBound(identity,jsonRequest(http::verb::get,"/api/me"))));
-        if(tool=="query_visible_conversations")return okay(decoded(impl_->upstream.requestBound(identity,jsonRequest(http::verb::get,"/api/conversations"))));
-        if(tool=="search_authorized_documents"){j::array result;for(const auto&c:s->knowledge.search(text(o,"query")))result.push_back(j::object{{"title",c.title},{"text",c.text},{"documentId",c.documentId}});return okay(std::move(result));}
-        if(tool=="open_page"){const auto page=text(o,"page");if(page!="/phase11/"&&page!="/phase11/tree/"&&page!="/phase11/profile/"&&page!="/phase11/assistant/")throw std::runtime_error("页面不在允许列表中");return okay(j::object{{"path",page}});}
-        throw std::runtime_error("只允许声明的只读工具");}
+    const auto queryTool=[&](const std::string& tool) -> j::value {
+        if(tool=="query_my_profile") {
+            const auto response=decoded(impl_->upstream.requestBound(identity,jsonRequest(http::verb::get,"/api/me")));
+            return response.as_object().at("user");
+        }
+        if(tool=="query_visible_conversations")
+            return decoded(impl_->upstream.requestBound(identity,jsonRequest(http::verb::get,"/api/conversations")));
+        if(tool=="search_authorized_documents") {
+            j::array result;
+            for(const auto& c:s->knowledge.search(text(o,"query")))
+                result.push_back(j::object{{"title",c.title},{"text",c.text},{"documentId",c.documentId}});
+            return result;
+        }
+        if(tool=="open_page"){
+            const auto page=text(o,"page");
+            if(page!="/phase11/"&&page!="/phase11/tree/"&&page!="/phase11/profile/"&&page!="/phase11/assistant/")
+                throw std::runtime_error("页面不在允许列表中");
+            return j::object{{"path",page}};
+        }
+        throw std::runtime_error("只允许声明的只读工具");
+    };
+    if(route=="/tools/query"&&method==http::verb::post)return okay(queryTool(text(o,"tool")));
+    if(route=="/skills"&&method==http::verb::get)return okay(s->skills.list());
+    if(route=="/skills/configure"&&method==http::verb::post){
+        const auto action=text(o,"action");
+        if(action=="grant"&&!flag(o,"confirmed"))throw std::runtime_error("授权需要确认");
+        s->skills.configure(text(o,"id"),action);
+        return okay(s->skills.list());
+    }
+    if(route=="/skills/run"&&method==http::verb::post){
+        const auto skill=text(o,"id");
+        const auto tool=s->skills.authorizedTool(skill);
+        return okay(j::object{{"id",skill},{"tool",tool},{"result",queryTool(tool)}});
+    }
     if(route=="/settings"&&method==http::verb::patch){for(const char*key:{"aiUserId","shortcut"})if(o.contains(key)){const auto value=text(o,key);if(value.size()>128)throw std::runtime_error("设置超出限制");s->store.execute("INSERT INTO local_settings VALUES(?,?) ON CONFLICT(key)DO UPDATE SET value=excluded.value",{key,value});}return okay(j::object{{"ok",true}});}
     if(route=="/generations"&&method==http::verb::post)return okay(impl_->start(s,identity,o));
     if(route.starts_with("/generations/")){const auto id=route.substr(13);if(method==http::verb::delete_){std::lock_guard lock(impl_->mutex);const auto found=impl_->cancellations.find(identity.account+":"+id);if(found!=impl_->cancellations.end())*found->second=true;return okay(j::object{{"ok",true}});}if(method==http::verb::get)return okay(impl_->view(s,id));}

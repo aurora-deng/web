@@ -48,6 +48,34 @@ struct ProxyServer::State:std::enable_shared_from_this<State>{
         // 实测约多2秒；两个 acceptor 共用连接/流/缓冲预算，均只绑定回环地址。
         listener6.open(tcp::v6());listener6.set_option(net::ip::v6_only(true));listener6.set_option(net::socket_base::reuse_address(false));listener6.bind({net::ip::make_address_v6("::1"),config.port});listener6.listen(32);
     }
+    auto asset(const std::string& path) const {
+        if(auto exact=assets.find(path);exact!=assets.end()) return exact;
+        static const std::map<std::string,std::string> pages{
+            {"/chat","/phase11/"},{"/login","/phase11/"},{"/social/friends","/phase11/"},
+            {"/study","/phase11/study/"},{"/career","/phase11/jobs/"},
+            {"/community","/phase11/tree/"},{"/community/feed","/phase11/tree/"},
+            {"/community/follow","/phase11/tree/"},{"/community/rank","/phase11/tree/"},
+            {"/community/tree/all","/phase11/tree/"},{"/interest","/phase11/tree/"},
+            {"/community/tree","/phase11/wishes/"},{"/me/wishes","/phase11/wishes/"},
+            {"/tools","/phase11/tools/"},{"/tasks","/phase11/tasks/"},
+            {"/search","/phase11/search/"},{"/read","/phase11/read/"},{"/read/shelf","/phase11/read/"},
+            {"/me","/phase11/profile/"},{"/me/settings","/phase11/profile/"},
+            {"/download","/phase11/download/"},{"/agent","/phase11/assistant/"},
+            {"/settings/models","/phase11/settings/"},{"/settings/skills","/phase11/settings/"},
+            {"/settings/mcp","/phase11/settings/"}
+        };
+        if(auto named=pages.find(path);named!=pages.end()) return assets.find(named->second);
+        const auto suffix=[&](std::string_view prefix,std::string_view allowed){
+            if(!path.starts_with(prefix))return false;
+            const auto part=std::string_view(path).substr(prefix.size());
+            return !part.empty()&&part.size()<=128&&part.find_first_not_of(allowed)==std::string_view::npos;
+        };
+        if(suffix("/tools/","abcdefghijklmnopqrstuvwxyz0123456789_-"))return assets.find("/phase11/tools/");
+        if(suffix("/read/","0123456789abcdef"))return assets.find("/phase11/read/");
+        if(suffix("/community/post/","0123456789"))return assets.find("/phase11/tree/");
+        if(suffix("/tree/wish/","0123456789"))return assets.find("/phase11/wishes/");
+        return assets.end();
+    }
     std::shared_ptr<Ticket>permit(std::atomic<std::size_t>&counter,std::size_t amount,std::size_t limit){
         auto old=counter.fetch_add(amount);if(old+amount>limit){counter.fetch_sub(amount);return{};}
         const std::weak_ptr<State>weak=shared_from_this();auto*address=&counter;auto ticket=std::make_shared<Ticket>();
@@ -106,7 +134,7 @@ public:
             return reply(localJson(200,std::move(info)));
         }
         if(path=="/"){ProxyResponse redirect{http::status::see_other,11};redirect.set(http::field::location,"/phase11/");return reply(std::move(redirect));}
-        if(const auto found=s->assets.find(path);found!=s->assets.end()){
+        if(const auto found=s->asset(path);found!=s->assets.end()){
             if(request.method()!=http::verb::get&&request.method()!=http::verb::head)return reply(localJson(405,{{"message","仅支持读取页面"}}));
             const auto size=std::filesystem::file_size(found->second.first);if(size>4*1024*1024)return reply(localJson(413,{{"message","静态资源超过限制"}}));
             std::ifstream input(found->second.first,std::ios::binary);if(!input)return reply(localJson(404,{{"message","页面资源不存在"}}));

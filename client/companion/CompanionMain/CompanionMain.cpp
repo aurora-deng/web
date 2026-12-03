@@ -2,6 +2,7 @@
 #include "client/assistant/LocalAssistantService/LocalAssistantService.h"
 #include "client/storage/CredentialVault/CredentialVault.h"
 #include <windows.h>
+#include <array>
 #include <iostream>
 #include <map>
 #include <thread>
@@ -11,7 +12,7 @@ using namespace nebula::client;
 namespace{ProxyServer*running{};BOOL WINAPI interrupt(DWORD event){if(event==CTRL_C_EVENT||event==CTRL_BREAK_EVENT||event==CTRL_CLOSE_EVENT){if(running)running->stop();return TRUE;}return FALSE;}}
 int wmain(int argc,wchar_t**argv){SetConsoleOutputCP(CP_UTF8);try{
     std::map<std::wstring,std::wstring>args;for(int i=1;i<argc;i+=2){if(i+1==argc)throw std::runtime_error("每个选项需要一个值");args[argv[i]]=argv[i+1];}
-    for(const auto&[key,value]:args)if(key!=L"--server"&&key!=L"--tls-port"&&key!=L"--port"&&key!=L"--certificate-sha256"&&key!=L"--frontend"&&key!=L"--data-dir"&&key!=L"--python"&&key!=L"--parser"&&key!=L"--connect-host"&&key!=L"--stop-file")throw std::runtime_error("未知客户端选项");
+    for(const auto&[key,value]:args)if(key!=L"--server"&&key!=L"--tls-port"&&key!=L"--port"&&key!=L"--certificate-sha256"&&key!=L"--frontend"&&key!=L"--data-dir"&&key!=L"--python"&&key!=L"--parser"&&key!=L"--connect-host"&&key!=L"--stop-file"&&key!=L"--mcp-config")throw std::runtime_error("未知客户端选项");
     auto ascii=[&](const wchar_t*key,std::string fallback={}){const auto found=args.find(key);if(found==args.end())return fallback;std::string result;for(const auto c:found->second){if(c<32||c>126)throw std::runtime_error("网络配置需要ASCII值");result+=static_cast<char>(c);}return result;};
     if(!args.contains(L"--data-dir")||!args.contains(L"--frontend"))throw std::runtime_error("请指定 --data-dir 私人资料绝对目录 与 --frontend 前端目录；不会自动选择系统安装位置");
     auto port=[&](const wchar_t*key,unsigned fallback){const auto value=std::stoul(ascii(key,std::to_string(fallback)));if(value<1024||value>65535)throw std::runtime_error("端口必须为1024..65535");return static_cast<unsigned short>(value);};
@@ -30,7 +31,16 @@ int wmain(int argc,wchar_t**argv){SetConsoleOutputCP(CP_UTF8);try{
     try{const auto cookie=vault.load();if(!cookie.empty()){upstream.restoreCookie(cookie);ProxyRequest me{client_http::verb::get,"/api/me",11};upstream.request(std::move(me));}}catch(...){upstream.clearCookie();std::cout<<"原会话未恢复，请在网页重新登录。\n";}
     upstream.setCredentialSink([&](const auto&session){vault.save(session);});
     DocumentImport importer(args.contains(L"--python")?std::filesystem::path(args.at(L"--python")):std::filesystem::path{},args.contains(L"--parser")?std::filesystem::path(args.at(L"--parser")):std::filesystem::path{});
-    LocalAssistantService assistant(root/L"accounts",upstream,std::move(importer));
+    std::array<wchar_t,32768> executable{};
+    const auto length=GetModuleFileNameW(nullptr,executable.data(),static_cast<DWORD>(executable.size()));
+    const auto ocrScript=length&&length<executable.size() ?
+        std::filesystem::path(std::wstring(executable.data(),length)).parent_path()/L"ocr_attachment.ps1" :
+        std::filesystem::path{};
+    McpConfiguration mcp;
+    if(args.contains(L"--python")) mcp.python=args.at(L"--python");
+    if(args.contains(L"--mcp-config")) mcp.registry=args.at(L"--mcp-config");
+    if(!ocrScript.empty()) mcp.runtimeDirectory=ocrScript.parent_path()/L"mcp-runtime";
+    LocalAssistantService assistant(root/L"accounts",upstream,std::move(importer),ocrScript,std::move(mcp));
     ProxyServer proxy({port(L"--port",18091),std::filesystem::path(args.at(L"--frontend"))},upstream,[&](const auto&request,const auto&identity){return assistant.handle(request,identity);});
     running=&proxy;SetConsoleCtrlHandler(interrupt,TRUE);
     // 引导凭据只写入启动终端，浏览器读取后从地址栏移除；不写日志文件。

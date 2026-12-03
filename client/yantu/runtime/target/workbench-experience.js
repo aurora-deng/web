@@ -15,7 +15,7 @@
     let lastInteraction, draftTail = Promise.resolve(), prefTail = Promise.resolve(), transfer = null, editingSummary = false;
     let baseline = null, noticeTimer, keyboardFrame, preferenceRevision = 0;
     let shellTheme, shellView;
-    const hostedViews = new Set(['overview','timeline','schools','scores','papers','resources','mistakes','review']);
+    const hostedViews = new Set(['overview','timeline','schools','scores','papers','resources','mistakes','review','mindmaps','mood','exams','notifications','assistant','connection']);
     const data = () => typeof state === 'object' ? state : {};
     const viewRoot = id => el('view-' + id);
     const date = () => window.PrepLocal?.dateText(PrepLocal.nowDate()) || new Date().toISOString().slice(0,10);
@@ -121,6 +121,9 @@
                 if (initialized) navigate(event.data.view);
                 else shellView = event.data.view;
             }
+            if (initialized && event.data.refreshProgress === true && typeof renderOverview === 'function')
+                renderOverview();
+            if (event.data.refreshNotifications === true) window.PrepPush?.refresh();
         });
         document.addEventListener('click', event => {
             const view = event.target.closest?.('.nav-item[data-view]')?.dataset.view;

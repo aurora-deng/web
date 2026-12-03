@@ -21,7 +21,7 @@ add_library(companion_storage storage/SqliteStore/SqliteStore.cpp storage/Window
 target_link_libraries(companion_storage PUBLIC companion_json crypt32 bcrypt advapi32)
 add_library(companion_private_data assistant/LocalKnowledge/LocalKnowledge.cpp assistant/PrivateHistory/PrivateHistory.cpp)
 target_sources(companion_private_data PRIVATE assistant/DocumentImport/DocumentImport.cpp)
-target_sources(companion_private_data PRIVATE assistant/ActionService/ActionService.cpp)
+target_sources(companion_private_data PRIVATE assistant/ActionService/ActionService.cpp assistant/LocalSkills/LocalSkills.cpp)
 target_link_libraries(companion_private_data PUBLIC companion_storage)
 add_library(companion_tls companion/SChannelStream/SChannelStream.cpp)
 target_sources(companion_tls PRIVATE companion/BoundedPool/BoundedPool.cpp)
@@ -33,7 +33,8 @@ add_library(companion_proxy companion/ProxyServer/ProxyServer.cpp companion/Loop
 target_link_libraries(companion_proxy PUBLIC companion_upstream)
 add_library(companion_assistant assistant/LocalAssistantService/LocalAssistantService.cpp storage/CredentialVault/CredentialVault.cpp)
 target_sources(companion_assistant PRIVATE assistant/BrowserAiSites/BrowserAiSites.cpp)
-target_sources(companion_assistant PRIVATE assistant/DesktopAi/DesktopAi.cpp)
+target_sources(companion_assistant PRIVATE assistant/DesktopAi/DesktopAi.cpp assistant/StudyOcr/StudyOcr.cpp
+    companion/ProcessRunner/ProcessRunner.cpp companion/McpRuntime/McpRegistry.cpp companion/McpRuntime/McpService.cpp)
 target_sources(companion_assistant PRIVATE assistant/PrivateMigration/PrivateMigration.cpp)
 target_sources(companion_assistant PRIVATE assistant/PreferenceInference/PreferenceInference.cpp)
 target_sources(companion_assistant PRIVATE assistant/PersonalSpeech/PersonalSpeech.cpp assistant/WindowsCloudSpeech/WindowsCloudSpeech.cpp
@@ -45,6 +46,30 @@ target_link_libraries(companion_assistant PRIVATE winhttp shell32 ole32)
 target_link_libraries(companion_assistant PUBLIC companion_proxy companion_private_data)
 add_executable(nebula_companion companion/CompanionMain/CompanionMain.cpp)
 target_link_libraries(nebula_companion PRIVATE companion_assistant)
+set_property(TARGET nebula_companion APPEND PROPERTY LINK_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/yantu/runtime/ocr_attachment.ps1"
+    "${CMAKE_CURRENT_SOURCE_DIR}/companion/McpRuntime/mcp_client.py"
+    "${CMAKE_CURRENT_SOURCE_DIR}/companion/McpRuntime/builtin_server.py"
+    "${CMAKE_CURRENT_SOURCE_DIR}/companion/McpRuntime/browser_inspect.cjs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/companion/McpRuntime/approved_documents.py"
+    "${CMAKE_CURRENT_SOURCE_DIR}/companion/McpRuntime/office_documents.py"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../tools/matlab/worksheet.py"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../tools/crawler/safe_fetch.py")
+add_custom_command(TARGET nebula_companion POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/yantu/runtime/ocr_attachment.ps1"
+        "$<TARGET_FILE_DIR:nebula_companion>/ocr_attachment.ps1"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:nebula_companion>/mcp-runtime"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/companion/McpRuntime/mcp_client.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}/companion/McpRuntime/builtin_server.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}/companion/McpRuntime/browser_inspect.cjs"
+        "${CMAKE_CURRENT_SOURCE_DIR}/companion/McpRuntime/approved_documents.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}/companion/McpRuntime/office_documents.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tools/matlab/worksheet.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tools/crawler/safe_fetch.py"
+        "$<TARGET_FILE_DIR:nebula_companion>/mcp-runtime"
+    VERBATIM)
 if(MINGW)
     target_link_options(nebula_companion PRIVATE -municode)
 endif()

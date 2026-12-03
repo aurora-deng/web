@@ -123,19 +123,44 @@ def calculate(spec, engine, double, *, png=None):
     return result
 
 
+def matlab_script(worksheet):
+    coefficients = ' '.join(format(value, '.17g') for value in worksheet.coefficients)
+    return (
+        f'coefficients = [{coefficients}];\n'
+        f'x = linspace({worksheet.x_min:.17g}, {worksheet.x_max:.17g}, {worksheet.samples});\n'
+        'y = polyval(coefficients, x);\n'
+        'disp(roots(coefficients));\n'
+        'figure; plot(x, y); grid on; xlabel("x"); ylabel("y");\n'
+    )
+
+
+def _output_path(path, extension):
+    if path and (path.suffix.lower() != extension or path.exists() or not path.parent.is_dir()):
+        raise WorksheetError(f'输出必须是尚不存在的 {extension} 文件，且父目录已存在')
+
+
+def _write_text(path, data):
+    if path:
+        with path.open('x', encoding='utf-8') as output:
+            output.write(data)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('input', type=Path, help='本机 JSON 题目文件')
     parser.add_argument('--png', type=Path, help='可选的曲线 PNG 输出；拒绝覆盖已有文件')
+    parser.add_argument('--result', type=Path, help='保存 JSON 计算结果，供工具页导入')
+    parser.add_argument('--script', type=Path, help='保存使用同一参数的 .m 演示脚本')
     args = parser.parse_args()
     engine = None
     try:
         if args.input.stat().st_size > 16_384:
             raise WorksheetError('题目文件超过 16 KiB')
-        if args.png and (args.png.suffix.lower() != '.png' or args.png.exists() or not args.png.parent.is_dir()):
-            raise WorksheetError('PNG 输出必须是尚不存在的 .png 文件，且父目录已存在')
+        _output_path(args.png,'.png')
+        _output_path(args.result,'.json')
+        _output_path(args.script,'.m')
         spec = json.loads(args.input.read_text(encoding='utf-8'))
-        validate_worksheet(spec)
+        worksheet=validate_worksheet(spec)
         try:
             import matlab
             import matlab.engine
@@ -143,7 +168,10 @@ def main():
             raise WorksheetError('未找到 MATLAB Engine for Python；请安装与本机 MATLAB 版本相符的引擎') from error
         engine = matlab.engine.start_matlab()
         result = calculate(spec, engine, matlab.double, png=args.png)
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+        _write_text(args.script, matlab_script(worksheet))
+        rendered=json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False)
+        _write_text(args.result, rendered + '\n')
+        print(rendered)
     except (OSError, ValueError, TypeError) as error:
         parser.exit(2, f'已停止：{error}\n')
     finally:

@@ -16,6 +16,37 @@
     const field = (root, name) => root.querySelector('[name="' + name + '"]');
     const textDraftFields = {title:300, content:40000, questionType:100, solution:20000};
 
+    function suggestedQuestions(raw) {
+        const value=raw.trim();
+        if (!value) return [];
+        const lines=value.split(/\r?\n/);
+        const starts=[];
+        lines.forEach((line,index)=>{
+            const match=/^\s*(?:第\s*(\d{1,3})\s*题[：:]?|[（(]\s*(\d{1,3})\s*[）)]|(\d{1,3})[ \t]*[、.．·](?![ \t]*\d))/.exec(line);
+            if(match) starts.push([index,Number(match[1]||match[2]||match[3])]);
+        });
+        if(starts.length<2 || starts.length>50 || starts.slice(1).some((entry,index)=>entry[1]!==starts[index][1]+1))
+            return [value];
+        const positions=[0,...starts.slice(1).map(entry=>entry[0]),lines.length];
+        return positions.slice(0,-1).map((position,index)=>lines.slice(position,positions[index+1]).join('\n').trim());
+    }
+
+    function requestHostedOcr(photo) {
+        return new Promise((resolve,reject)=>{
+            const id=fresh(), controller=new AbortController();
+            const timer=setTimeout(()=>{controller.abort();reject(new Error('本机识字连接超时。'));},47000);
+            addEventListener('message',event=>{
+                if(event.source!==parent || event.origin!==location.origin ||
+                    event.data?.type!=='nebula-study-ocr-result' || event.data.id!==id)return;
+                clearTimeout(timer);
+                controller.abort();
+                if(event.data.error)reject(new Error(event.data.error));
+                else resolve(suggestedQuestions(event.data.text));
+            },{signal:controller.signal});
+            parent.postMessage({type:'nebula-study-ocr-request',id,photo},location.origin);
+        });
+    }
+
     function portableQuestion(row) {
         if (!row || typeof row !== 'object' || Array.isArray(row)) throw new Error('题干文件格式无效');
         const values = {};
@@ -46,6 +77,9 @@
 
     function mount(section) {
         const localPhoto = hasLocalSkills();
+        const hostedFrame=YantuEnvironment.hosted && parent!==window;
+        let hostedOcr=false;
+        const processedPhotos=new WeakSet();
         const actions = section.querySelector('.workspace-actions');
         const bankPanel = document.createElement('section');
         bankPanel.className = 'workspace-list';
@@ -76,6 +110,16 @@
             '<button class="btn btn-ghost" type="submit" id="questionPaperCheck">预览组卷</button>' +
             '<button class="btn btn-primary" type="button" id="questionPaperConfirm" disabled>确认保存题组</button></div></form>');
         importDialog.classList.add('question-workspace');
+        if(hostedFrame) {
+            addEventListener('message',event=>{
+                if(event.source!==parent || event.origin!==location.origin ||
+                    event.data?.type!=='nebula-study-ocr-capability')return;
+                hostedOcr=event.data.available===true;
+                el('questionReadPhoto').hidden=el('questionReadPhoto').disabled=!hostedOcr;
+                if(hostedOcr) el('questionPhoto').parentElement.firstChild.textContent='选择照片并在 Windows 本机识字';
+            });
+            parent.postMessage({type:'nebula-study-ocr-capability-request'},location.origin);
+        }
         paperDialog.classList.add('question-workspace');
         const importStatus = el('questionImportStatus'), paperStatus = el('questionPaperStatus');
         const paperForm = el('questionPaperForm'), sourceRows = new Map();
@@ -191,7 +235,7 @@
             importDialog.querySelector('.question-input-tools').hidden = editMode;
             importDialog.querySelector('details').hidden = editMode;
             importStatus.textContent = editMode ? '修改只用于之后的组卷。'
-                : localPhoto ? '在电脑本机识字。遇到公式或图形，请对照原图校对。'
+                : localPhoto || hostedOcr ? '在电脑本机识字。遇到公式或图形，请对照原图校对。'
                 : '可导入 Windows 本地研途的校对草稿，并在此选择原图对照。原图只在当前浏览器显示，确认后归档校对文字。';
             invalidateImport(); renderSources(); renderRows(); importDialog.showModal();
             const original = entry?.files?.find(file => file.id.startsWith('question-photo-'));
@@ -216,6 +260,14 @@
                 const name = document.createElement('span');
                 name.textContent = item.title + ' · ' + ((state.subjects || []).find(subject => subject.id === item.subjectId)?.name || '科目已移除');
                 row.append(name, button('校对题目', 'pen', () => openImport(item)));
+                if (YantuEnvironment.hosted) {
+                    const matlab=document.createElement('a');
+                    matlab.href='/tools/matlab';
+                    matlab.target='_blank';
+                    matlab.rel='noopener';
+                    matlab.textContent='打开 MATLAB 工具';
+                    row.append(matlab);
+                }
                 host.append(row);
             }
             if (!matches.length) host.textContent = localPhoto ? '暂无匹配题目，可从照片、文字、错题或历史题组导入。'
@@ -257,8 +309,17 @@
         el('questionReadPhoto').onclick = event => task(event.currentTarget, importStatus, async () => {
             const file = el('questionPhoto').files[0], id = openId;
             if (!file || file.size > 6 * 1024 * 1024) throw new Error('选择不超过 6 MiB 的照片');
-            if (rows.some(row => row.usePhoto)) throw new Error('已识别这张照片，可直接在下方校对');
+            if (rows.some(row => row.usePhoto) || processedPhotos.has(file)) throw new Error('已识别这张照片，可直接在下方校对');
             importStatus.textContent = '正在本机识字…';
+            if (!localPhoto && hostedOcr) {
+                const parts=await requestHostedOcr(file);
+                if(id!==openId || file!==el('questionPhoto').files[0])return;
+                addRows(parts.length?parts.map(content=>({content})): [{}]);
+                if(parts.length)processedPhotos.add(file);
+                importStatus.textContent=parts.length?'请核对识别题干和选项。确认归档时只保存校对文字，原图留在本机。'
+                    :'没有识别到清晰文字，可对照原图手动填写。';
+                return;
+            }
             const encoded = await new Promise((resolve, reject) => {
                 const reader = new FileReader();
                 reader.onload = () => resolve(String(reader.result).split(',')[1]);

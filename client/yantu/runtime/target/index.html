@@ -2105,6 +2105,20 @@
             const doneTasks = state.tasks.filter(t => t.date === today && YantuActivity.taskStatus(t) === 'done');
             $('statTodo').textContent = todayTasks.length;
             $('statDone').textContent = doneTasks.length;
+            if (YantuEnvironment.hosted && window.parent !== window) {
+                const studiedDays = new Set(state.tasks.filter(t => YantuActivity.taskStatus(t) === 'done')
+                    .map(t => t.date));
+                const day = new Date(currentDate());
+                day.setHours(12,0,0,0);
+                if (!studiedDays.has(today)) day.setDate(day.getDate() - 1);
+                let streakDays = 0;
+                while (studiedDays.has(formatDate(day))) {
+                    streakDays++;
+                    day.setDate(day.getDate() - 1);
+                }
+                window.parent.postMessage({type:'nebula-study-progress',todo:todayTasks.length,
+                    done:doneTasks.length,streakDays}, location.origin);
+            }
             const recentScore = [...state.scores].filter(scoreComplete).reverse().sort((a, b) => new Date(b.date) - new Date(a.date))[0];
             if (recentScore) {
                 const total = scoreTotal(recentScore);

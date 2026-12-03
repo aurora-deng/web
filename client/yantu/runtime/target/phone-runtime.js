@@ -81,6 +81,10 @@
             const settings = status.settings || {};
             const active = status.prepStatus === 'active' && settings.enabled;
             el('pushRoutine').textContent = active ? '已开启' : settings.enabled ? '备考暂停或未开始' : '已关闭';
+            if(YantuEnvironment.hosted && parent!==window) {
+                parent.postMessage({type:'nebula-study-notifications',enabled:Boolean(settings.enabled),
+                    active:Boolean(active),devices:Number(status.deviceCount)},location.origin);
+            }
             el('pushTimes').textContent = [settings.morning || '06:00', settings.noon || '12:00', settings.evening || '18:00'].join(' · ');
             el('pushDeviceCount').textContent = status.deviceCount;
             el('pushPCControls').hidden = !status.local;
