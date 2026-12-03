@@ -1,11 +1,11 @@
-import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=74eb42af2b9b3227';
-import { enhanceSelect } from '../shared/DesignSystem/Dropdown.js?v=74eb42af2b9b3227';
-import { registerDialog } from '../shared/DesignSystem/DialogHistory.js?v=74eb42af2b9b3227';
-import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=74eb42af2b9b3227';
-import { accountEntry } from '../shared/AccountSession/AccountSession.js?v=74eb42af2b9b3227';
-import { treeApi } from '../tree/TreeApi/TreeApi.js?v=74eb42af2b9b3227';
-import { wishesApi } from './WishesApi/WishesApi.js?v=74eb42af2b9b3227';
-import { treeCard, treeMotionReduced } from './TreeCard/TreeCard.js?v=74eb42af2b9b3227';
+import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=d34fac66049c1e2b';
+import { enhanceSelect } from '../shared/DesignSystem/Dropdown.js?v=d34fac66049c1e2b';
+import { registerDialog } from '../shared/DesignSystem/DialogHistory.js?v=d34fac66049c1e2b';
+import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=d34fac66049c1e2b';
+import { accountEntry } from '../shared/AccountSession/AccountSession.js?v=d34fac66049c1e2b';
+import { treeApi } from '../tree/TreeApi/TreeApi.js?v=d34fac66049c1e2b';
+import { wishesApi } from './WishesApi/WishesApi.js?v=d34fac66049c1e2b';
+import { treeCard, treeMotionReduced } from './TreeCard/TreeCard.js?v=d34fac66049c1e2b';
 
 mountNavigation('profile');
 const api = new BusinessApi();

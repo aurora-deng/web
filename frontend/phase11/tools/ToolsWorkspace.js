@@ -1,6 +1,6 @@
-import {mountMatlabResult} from './MatlabResult/MatlabResult.js?v=74eb42af2b9b3227';
-import {mountNavigation} from '../shared/AppNavigation/AppNavigation.js?v=74eb42af2b9b3227';
-import {mountLocalTools} from './LocalTools/LocalTools.js?v=74eb42af2b9b3227';
+import {mountMatlabResult} from './MatlabResult/MatlabResult.js?v=d34fac66049c1e2b';
+import {mountNavigation} from '../shared/AppNavigation/AppNavigation.js?v=d34fac66049c1e2b';
+import {mountLocalTools} from './LocalTools/LocalTools.js?v=d34fac66049c1e2b';
 
 mountNavigation('tools');
 mountMatlabResult();

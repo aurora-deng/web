@@ -1,8 +1,8 @@
-import { messageActions, composeForward } from '../MessageActions/MessageActions.js?v=74eb42af2b9b3227';
-import { readConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=74eb42af2b9b3227';
-import { chatApi } from "../ChatApi/ChatApi.js?v=74eb42af2b9b3227";
-import { CHAT_RECALL_WINDOW_MS } from '../ChatHistory.js?v=74eb42af2b9b3227';
-import { collapseThreadReplies, messageThreadRoot } from '../ChatThreads/ChatThreads.js?v=74eb42af2b9b3227';
+import { messageActions, composeForward } from '../MessageActions/MessageActions.js?v=d34fac66049c1e2b';
+import { readConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=d34fac66049c1e2b';
+import { chatApi } from "../ChatApi/ChatApi.js?v=d34fac66049c1e2b";
+import { CHAT_RECALL_WINDOW_MS } from '../ChatHistory.js?v=d34fac66049c1e2b';
+import { collapseThreadReplies, messageThreadRoot } from '../ChatThreads/ChatThreads.js?v=d34fac66049c1e2b';
 export const dependencies={"resources":["$","elements","state","messageView","history","sender","runtime"],"commands":["settleHistoryPending","recoverRealtime","setStatus","initials","createClientId","conversationTitle","api","formatBytes","paintAvatar","openConversation","openCitationDetails","openTrainingConsent","sendSocket","selectAiTarget","applyAiModels","loadAiModels"],"types":["groupMessages","canRecallMessage","formatChatTime","formatDateDivider"]};
 /** MessageController: explicit use cases; shared state/other controllers arrive through context. */
 export function createMessageController(context) {

@@ -1,7 +1,7 @@
-import {mountStudyOcrBridge} from '../StudyOcrBridge/StudyOcrBridge.js?v=74eb42af2b9b3227';
-import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=74eb42af2b9b3227';
-import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=74eb42af2b9b3227';
-import { accountEntry } from '../../shared/AccountSession/AccountSession.js?v=74eb42af2b9b3227';
+import {mountStudyOcrBridge} from '../StudyOcrBridge/StudyOcrBridge.js?v=d34fac66049c1e2b';
+import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=d34fac66049c1e2b';
+import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=d34fac66049c1e2b';
+import { accountEntry } from '../../shared/AccountSession/AccountSession.js?v=d34fac66049c1e2b';
 
 const api = new BusinessApi();
 mountNavigation('study', { api });

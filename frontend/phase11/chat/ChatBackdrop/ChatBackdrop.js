@@ -1,4 +1,4 @@
-import { CHAT_BACKDROP_ARTWORK } from './ChatBackdropArtwork.js?v=74eb42af2b9b3227';
+import { CHAT_BACKDROP_ARTWORK } from './ChatBackdropArtwork.js?v=d34fac66049c1e2b';
 /** Shared workspace scenery. Only twenty CSS particles move. */
 export function backdropMarkup(){
   const particles=Array.from({length:20},(_,i)=>{

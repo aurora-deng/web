@@ -1,4 +1,4 @@
-import { declaredMediaType, uploadAttachment } from '../AttachmentUpload/AttachmentUpload.js?v=74eb42af2b9b3227';
+import { declaredMediaType, uploadAttachment } from '../AttachmentUpload/AttachmentUpload.js?v=d34fac66049c1e2b';
 export const dependencies={"resources":["$","state"],"commands":["api","formatBytes"],"types":[]};
 /** AttachmentController: explicit use cases; shared state/other controllers arrive through context. */
 export function createAttachmentController(context) {

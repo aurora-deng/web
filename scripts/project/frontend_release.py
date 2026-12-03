@@ -39,7 +39,8 @@ def main():
     pdfjs=FRONT/'vendor/pdfjs-6.5.438/SOURCE.json'
     vendor='three-r186 (unchanged)'
     if pdfjs.is_file():
-        payload+='\n'+pdfjs.relative_to(FRONT).as_posix()+':'+hashlib.sha256(pdfjs.read_bytes()).hexdigest()
+        inventory=pdfjs.read_text(encoding='utf-8').encode('utf-8')
+        payload+='\n'+pdfjs.relative_to(FRONT).as_posix()+':'+hashlib.sha256(inventory).hexdigest()
         vendor='three-r186, pdfjs-6.5.438'
     version=hashlib.sha256(payload.encode()).hexdigest()[:16];changed=[]
     for path,content in texts.items():

@@ -1,6 +1,6 @@
-import { treeApi } from '../TreeApi/TreeApi.js?v=74eb42af2b9b3227';
-import { formatShortDateTime } from '../../shared/TimeFormat/TimeFormat.js?v=74eb42af2b9b3227';
-import { storyText } from '../StoryPreview/StoryPreview.js?v=74eb42af2b9b3227';
+import { treeApi } from '../TreeApi/TreeApi.js?v=d34fac66049c1e2b';
+import { formatShortDateTime } from '../../shared/TimeFormat/TimeFormat.js?v=d34fac66049c1e2b';
+import { storyText } from '../StoryPreview/StoryPreview.js?v=d34fac66049c1e2b';
 
 export class CategoryRanking {
   constructor(api, { select, list, updated, onSnapshot, onOpen }) {

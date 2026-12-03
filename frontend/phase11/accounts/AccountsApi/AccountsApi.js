@@ -1,3 +1,3 @@
 // Generated domain contract bindings; transport and page state are injected separately.
-import { defineEndpoints } from "../../shared/ApiContracts/ApiContracts.js?v=74eb42af2b9b3227";
+import { defineEndpoints } from "../../shared/ApiContracts/ApiContracts.js?v=d34fac66049c1e2b";
 export const accountsApi=defineEndpoints("accounts",[["postAuthLogin","POST","/api/auth/login"],["postAuthLogout","POST","/api/auth/logout"],["postAuthRegister","POST","/api/auth/register"],["getMe","GET","/api/me"],["patchMe","PATCH","/api/me"],["postMeAvatar","POST","/api/me/avatar"],["getMeModelRegistry","GET","/api/me/model-registry"],["postMeModelRegistryConnections","POST","/api/me/model-registry/connections"],["patchMeModelRegistryDefault","PATCH","/api/me/model-registry/default"]]);

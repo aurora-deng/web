@@ -14,7 +14,7 @@ release=importlib.util.module_from_spec(spec);spec.loader.exec_module(release)
 
 
 class ReleaseAssets(unittest.TestCase):
-    def test_svg_checkout_newlines_keep_release_version(self):
+    def test_svg_and_vendor_inventory_newlines_keep_release_version(self):
         base=ROOT/'build-function3/frontend-release-assets';base.mkdir(parents=True,exist_ok=True)
         with tempfile.TemporaryDirectory(dir=base) as temporary:
             front=Path(temporary)
@@ -22,9 +22,14 @@ class ReleaseAssets(unittest.TestCase):
             icon=front/'icons.svg'
             vector=b'<svg xmlns="http://www.w3.org/2000/svg">\n<path d="M0 0"/>\n</svg>\n'
             icon.write_bytes(vector.replace(b'\n',b'\r\n'))
+            inventory=front/'vendor/pdfjs-6.5.438/SOURCE.json'
+            inventory.parent.mkdir(parents=True)
+            manifest=b'{\n  "version": "fixture"\n}\n'
+            inventory.write_bytes(manifest.replace(b'\n',b'\r\n'))
             with patch.object(release,'FRONT',front),patch.object(release,'ROOT',front),patch.object(sys,'argv',['release']),patch('builtins.print'):
                 release.main()
                 icon.write_bytes(vector)
+                inventory.write_bytes(manifest)
                 with patch.object(sys,'argv',['release','--check']):
                     release.main()
                 icon.write_bytes(vector.replace(b'M0 0',b'M1 1'))

@@ -1,12 +1,12 @@
-import {mountTreeMotionSetting} from '../../wishes/TreeCard/TreeCard.js?v=74eb42af2b9b3227';
-import { accountsApi } from '../../accounts/AccountsApi/AccountsApi.js?v=74eb42af2b9b3227';
-import { profilesApi } from '../ProfilesApi/ProfilesApi.js?v=74eb42af2b9b3227';
-import { uploadAttachment } from '../../files/AttachmentUpload/AttachmentUpload.js?v=74eb42af2b9b3227';
-import { uploadCapabilities } from '../../shared/UploadCapabilities/UploadCapabilities.js?v=74eb42af2b9b3227';
-import { applyTheme } from '../../shared/Theme/Theme.js?v=74eb42af2b9b3227';
-import { LocalAssistantApi } from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=74eb42af2b9b3227';
-import { openSpeechSettings } from '../../shared/SpeechSettings/SpeechSettings.js?v=74eb42af2b9b3227';
-import { WebSpeechApi } from '../../speech/WebSpeechApi/WebSpeechApi.js?v=74eb42af2b9b3227';
+import {mountTreeMotionSetting} from '../../wishes/TreeCard/TreeCard.js?v=d34fac66049c1e2b';
+import { accountsApi } from '../../accounts/AccountsApi/AccountsApi.js?v=d34fac66049c1e2b';
+import { profilesApi } from '../ProfilesApi/ProfilesApi.js?v=d34fac66049c1e2b';
+import { uploadAttachment } from '../../files/AttachmentUpload/AttachmentUpload.js?v=d34fac66049c1e2b';
+import { uploadCapabilities } from '../../shared/UploadCapabilities/UploadCapabilities.js?v=d34fac66049c1e2b';
+import { applyTheme } from '../../shared/Theme/Theme.js?v=d34fac66049c1e2b';
+import { LocalAssistantApi } from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=d34fac66049c1e2b';
+import { openSpeechSettings } from '../../shared/SpeechSettings/SpeechSettings.js?v=d34fac66049c1e2b';
+import { WebSpeechApi } from '../../speech/WebSpeechApi/WebSpeechApi.js?v=d34fac66049c1e2b';
 
 /** 本人设置复用账号、动态、上传与语音的原有接口。 */
 export function mountProfileSettings(root, api, refreshProfile) {

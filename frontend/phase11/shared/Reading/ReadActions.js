@@ -1,7 +1,7 @@
-import { extractReadableBlocks } from './ReadableContent.js?v=74eb42af2b9b3227';
-import { createSentenceMarker, readingFrames } from './SentenceMarker.js?v=74eb42af2b9b3227';
-import { createLocalSpeech } from './LocalSpeech.js?v=74eb42af2b9b3227';
-import { openShelf } from './ShelfStore.js?v=74eb42af2b9b3227';
+import { extractReadableBlocks } from './ReadableContent.js?v=d34fac66049c1e2b';
+import { createSentenceMarker, readingFrames } from './SentenceMarker.js?v=d34fac66049c1e2b';
+import { createLocalSpeech } from './LocalSpeech.js?v=d34fac66049c1e2b';
+import { openShelf } from './ShelfStore.js?v=d34fac66049c1e2b';
 
 export function readActions(scope, { title, source, owner, allowSave = false }) {
   const panel = document.createElement('div');

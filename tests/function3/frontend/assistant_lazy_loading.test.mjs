@@ -23,14 +23,25 @@ class Element extends Target{
   setAttribute(name,value){this.attributes.set(name,value);}
   removeAttribute(name){this.attributes.delete(name);}
   getAttribute(name){return this.attributes.get(name);}
+  querySelector(){return null;}
+  focus(){}
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};};
 function fixture({loader,start,fullPage=false}={}){
   const oldDoc=globalThis.document,oldWin=globalThis.window;
+  const oldLocation=globalThis.location,oldHistory=globalThis.history;
   const doc=new Target();doc.body=new Element();doc.head=new Element();doc.createElement=()=>new Element();doc.getElementById=id=>doc.head.children.find(node=>node.id===id);
   let focused=0;doc.querySelector=()=>({focus(){focused++;}});
   const win=new Target(),navigation=new Element();globalThis.document=doc;globalThis.window=win;
+  const entries=[{url:new URL('https://nebula.example/phase11/chat'),state:null}];
+  globalThis.location=entries[0].url;
+  globalThis.history={
+    get state(){return entries.at(-1).state;},
+    pushState(state,_,url){entries.push({url:new URL(url),state});globalThis.location=entries.at(-1).url;},
+    replaceState(state,_,url){entries[entries.length-1]={url:new URL(url),state};globalThis.location=entries.at(-1).url;},
+    back(){if(entries.length>1){entries.pop();globalThis.location=entries.at(-1).url;win.emit('popstate');}},
+  };
   const instances=[];let loads=0;
   class AssistantPanel{
     api={account:'1'};shortcut='Alt+j';starts=0;disposals=0;tabs=[];
@@ -42,14 +53,16 @@ function fixture({loader,start,fullPage=false}={}){
   const dispose=mountGlobalAssistant(navigation,{fullPage,loadAssistant:()=>{loads++;return loader?loader({AssistantPanel}):{AssistantPanel};}});
   return {doc,win,navigation,button:navigation.children[0],drawer:doc.body.children[0],instances,
     get loads(){return loads;},get focused(){return focused;},
-    cleanup(){dispose?.();globalThis.document=oldDoc;globalThis.window=oldWin;}};
+    cleanup(){dispose?.();globalThis.document=oldDoc;globalThis.window=oldWin;globalThis.location=oldLocation;globalThis.history=oldHistory;}};
 }
 
 test('未打开小研时不加载功能模块，重复开关复用同一实例',async()=>{
   const f=fixture();try{
     await tick();assert.equal(f.loads,0);assert.equal(f.instances.length,0);
     await f.button.onclick();assert.equal(f.loads,1);assert.equal(f.instances.length,1);assert.equal(f.drawer.hidden,false);
+    assert.equal(globalThis.location.search,'?drawer=agent');
     f.button.onclick();assert.equal(f.drawer.hidden,true);
+    assert.equal(globalThis.location.search,'');
     await f.button.onclick();assert.equal(f.loads,1);assert.equal(f.instances.length,1);
   }finally{f.cleanup();}
 });
@@ -57,7 +70,7 @@ test('加载期间关闭或按 Escape，不会在加载完成后重新弹出',as
   const wait=deferred();let loaded;
   const f=fixture({loader:module=>{loaded=module;return wait.promise;}});try{
     const pending=f.button.onclick();await tick();
-    f.doc.emit('keydown',{key:'Escape'});wait.resolve(loaded);await pending;
+    f.doc.emit('keydown',{key:'Escape',preventDefault(){}});wait.resolve(loaded);await pending;
     assert.equal(f.instances.length,0);assert.equal(f.drawer.hidden,true);assert.equal(f.button.getAttribute('aria-expanded'),'false');
     await f.button.onclick();assert.equal(f.instances.length,1);assert.equal(f.loads,1);
   }finally{f.cleanup();}

@@ -1,15 +1,15 @@
-import { webAiApi } from '../../ai/WebAiApi/WebAiApi.js?v=74eb42af2b9b3227';
-import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=74eb42af2b9b3227';
-import { defaultOllamaEndpoint, discoverOllamaModels, modelConnection, openModelConnection, requestOwnModel, resetModelConnection, restoreModelMode, setModelConnection } from '../ModelConnection/ModelConnection.js?v=74eb42af2b9b3227';
-import { modelConnectionValue,readModelRegistry } from '../ModelConnection/ModelRegistryClient.js?v=74eb42af2b9b3227';
-import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=74eb42af2b9b3227';
-import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=74eb42af2b9b3227';
-import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=74eb42af2b9b3227';
-import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=74eb42af2b9b3227';
-import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=74eb42af2b9b3227';
-import { WebAssistantHistory } from './WebAssistantHistory.js?v=74eb42af2b9b3227';
-import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=74eb42af2b9b3227';
-import { icon } from '../DesignSystem/Icon.js?v=74eb42af2b9b3227';
+import { webAiApi } from '../../ai/WebAiApi/WebAiApi.js?v=d34fac66049c1e2b';
+import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=d34fac66049c1e2b';
+import { defaultOllamaEndpoint, discoverOllamaModels, modelConnection, openModelConnection, requestOwnModel, resetModelConnection, restoreModelMode, setModelConnection } from '../ModelConnection/ModelConnection.js?v=d34fac66049c1e2b';
+import { modelConnectionValue,readModelRegistry } from '../ModelConnection/ModelRegistryClient.js?v=d34fac66049c1e2b';
+import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=d34fac66049c1e2b';
+import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=d34fac66049c1e2b';
+import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=d34fac66049c1e2b';
+import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=d34fac66049c1e2b';
+import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=d34fac66049c1e2b';
+import { WebAssistantHistory } from './WebAssistantHistory.js?v=d34fac66049c1e2b';
+import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=d34fac66049c1e2b';
+import { icon } from '../DesignSystem/Icon.js?v=d34fac66049c1e2b';
 
 const make = (tag, content, className) => {
   const element = document.createElement(tag);

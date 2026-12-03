@@ -1,5 +1,5 @@
-import { contactsApi } from '../ContactsApi/ContactsApi.js?v=74eb42af2b9b3227';
-import { enhanceSelect } from '../../shared/DesignSystem/Dropdown.js?v=74eb42af2b9b3227';
+import { contactsApi } from '../ContactsApi/ContactsApi.js?v=d34fac66049c1e2b';
+import { enhanceSelect } from '../../shared/DesignSystem/Dropdown.js?v=d34fac66049c1e2b';
 
 export function mountMessagePrivacy(section, api) {
   const form = section.querySelector('form');

@@ -1,16 +1,16 @@
-import { sharedApi } from '../SharedApi/SharedApi.js?v=74eb42af2b9b3227';
-import { readAdminRole } from '../../admin/AdminAccess/AdminAccess.js?v=74eb42af2b9b3227';
-import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=74eb42af2b9b3227';
-import { accountEntry, protectRestoredWorkspace } from '../AccountSession/AccountSession.js?v=74eb42af2b9b3227';
-import { mountTheme } from '../Theme/Theme.js?v=74eb42af2b9b3227';
-import { companionSession } from '../ClientBootstrap/ClientBootstrap.js?v=74eb42af2b9b3227';
-import { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=74eb42af2b9b3227';
-import { mountChatBackdrop } from '../../chat/ChatBackdrop/ChatBackdrop.js?v=74eb42af2b9b3227';
-import { icon } from '../DesignSystem/Icon.js?v=74eb42af2b9b3227';
-import { mountSharedDropdowns } from '../DesignSystem/Dropdown.js?v=74eb42af2b9b3227';
-import { registerDialog } from '../DesignSystem/DialogHistory.js?v=74eb42af2b9b3227';
-import { mountMessagePrivacy } from '../../contacts/MessagePrivacy/MessagePrivacy.js?v=74eb42af2b9b3227';
-import { mountQuickSearchTopics } from '../../search/QuickSearchTopics.js?v=74eb42af2b9b3227';
+import { sharedApi } from '../SharedApi/SharedApi.js?v=d34fac66049c1e2b';
+import { readAdminRole } from '../../admin/AdminAccess/AdminAccess.js?v=d34fac66049c1e2b';
+import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=d34fac66049c1e2b';
+import { accountEntry, protectRestoredWorkspace } from '../AccountSession/AccountSession.js?v=d34fac66049c1e2b';
+import { mountTheme } from '../Theme/Theme.js?v=d34fac66049c1e2b';
+import { companionSession } from '../ClientBootstrap/ClientBootstrap.js?v=d34fac66049c1e2b';
+import { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=d34fac66049c1e2b';
+import { mountChatBackdrop } from '../../chat/ChatBackdrop/ChatBackdrop.js?v=d34fac66049c1e2b';
+import { icon } from '../DesignSystem/Icon.js?v=d34fac66049c1e2b';
+import { mountSharedDropdowns } from '../DesignSystem/Dropdown.js?v=d34fac66049c1e2b';
+import { registerDialog } from '../DesignSystem/DialogHistory.js?v=d34fac66049c1e2b';
+import { mountMessagePrivacy } from '../../contacts/MessagePrivacy/MessagePrivacy.js?v=d34fac66049c1e2b';
+import { mountQuickSearchTopics } from '../../search/QuickSearchTopics.js?v=d34fac66049c1e2b';
 
 const sections = [
   { page:'study', title:'升学', icon:'study', href:'/study' },
@@ -122,7 +122,7 @@ function bindShell(header, active) {
   const shortcuts = new Map([['s', sections[0].href], ['c', community.href], ['i', sections[2].href], ['t', sections[3].href]]);
   const showCommandPalette = async () => {
     if (document.querySelector('.command-palette[open]')) return;
-    const {openCommandPalette} = await import('../CommandPalette/CommandPalette.js?v=74eb42af2b9b3227');
+    const {openCommandPalette} = await import('../CommandPalette/CommandPalette.js?v=d34fac66049c1e2b');
     if (!document.querySelector('.command-palette[open]')) openCommandPalette();
   };
   let jumpUntil = 0;
@@ -161,7 +161,7 @@ export function mountNavigation(active, { api = new BusinessApi() } = {}) {
   mountSharedDropdowns();
   if (document.getElementById('nebula-navigation')) return;
   protectRestoredWorkspace();
-  for (const href of ['/phase11/shared/DesignSystem/components.css?v=74eb42af2b9b3227', '/phase11/shared/AppNavigation/AppNavigation.css?v=74eb42af2b9b3227']) {
+  for (const href of ['/phase11/shared/DesignSystem/components.css?v=d34fac66049c1e2b', '/phase11/shared/AppNavigation/AppNavigation.css?v=d34fac66049c1e2b']) {
     const sheet = document.createElement('link');
     sheet.rel = 'stylesheet';
     sheet.href = href;
@@ -358,7 +358,7 @@ export function mountNavigation(active, { api = new BusinessApi() } = {}) {
     if (!user?.id) return { user: null, role: null };
 
     if (active !== 'read' && 'indexedDB' in window) {
-      import('../Reading/ContinueReading.js?v=74eb42af2b9b3227').then(module => module.continueReading(user.id)).then(book => {
+      import('../Reading/ContinueReading.js?v=d34fac66049c1e2b').then(module => module.continueReading(user.id)).then(book => {
         if (!book || current !== generation) return;
         const url = '/read/' + encodeURIComponent(book.id);
         continueLink.href = url;

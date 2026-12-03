@@ -1,4 +1,4 @@
-import { apiCatalog } from './ApiCatalog.js?v=74eb42af2b9b3227';
+import { apiCatalog } from './ApiCatalog.js?v=d34fac66049c1e2b';
 
 /** A route contract is a transport descriptor, never an authorization decision. */
 const patterns=apiCatalog.map(row=>({...row,pattern:new RegExp('^'+row.path.split('/').map(part=>part.startsWith(':')?'[^/?#]+':part.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('/')+'$')}));
