@@ -60,6 +60,13 @@ class ObserverLayout(unittest.TestCase):
                 text = (ROOT / name).read_bytes().decode('utf-8')
                 if name == 'tools/observability/observer/contracts/operation_catalog.py':
                     text = catalog_before_followup(text)
+                if name == 'tools/observability/observer/logs/gateway_logs.py':
+                    # The later workspace alias is covered by test_gateway.py.
+                    # Reverse only that addition to retain the original move evidence.
+                    newline = '\r\n' if '\r\n' in text else '\n'
+                    addition = ',' + newline + '                    "workspace_page"'
+                    self.assertEqual(text.count(addition), 1)
+                    text = text.replace(addition, '')
                 self.assertEqual(migration.semantic_digest(text), expected)
 
     def test_catalog_followup_rejects_unknown_paths_and_behavior_changes(self):

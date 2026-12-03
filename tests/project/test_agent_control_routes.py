@@ -69,7 +69,8 @@ class AgentRoutes(unittest.TestCase):
                         'admin/permissions/index.html', 'admin/permissions/app.js', 'admin/permissions/style.css'):
                 p = root / rel
                 p.parent.mkdir(parents=True, exist_ok=True)
-                p.write_text('fixture', encoding='utf8')
+                p.write_text('{"version":"0123456789abcdef"}' if rel == 'asset-manifest.json'
+                             else 'fixture', encoding='utf8')
             snapshot = FrontendSnapshot(root)
             self.assertIsNotNone(snapshot.asset('/phase11/'))
             self.assertIsNotNone(snapshot.asset('/phase11/study/'))

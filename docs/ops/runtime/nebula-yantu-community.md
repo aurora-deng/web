@@ -12,7 +12,7 @@ Windows 浏览器使用 `http://127.0.0.1:18090/phase11/`。SSH 本地转发的�
 
 ## 启动与使用
 
-Windows 通过 SSH 转发打开 [新版 NEBULA](http://127.0.0.1:18095/phase11/)，使用日常 `18090` 的原账号和密码登录，再点顶栏「研途」。配置了同一站点的 Windows 客户端也加载相同界面。已有的日常聊天、联系人和社区记录来自同一个 `phase11` 业务库。
+Windows 通过 SSH 转发打开 [NEBULA](http://127.0.0.1:18090/phase11/)，使用当前部署对应的账号登录，再进入「升学」。隔离预览使用演示库，原日常账号只有在对应业务库接入后才能使用。配置了同一站点的 Windows 客户端也加载相同界面。
 
 | 操作 | 入口 |
 |---|---|
@@ -36,8 +36,8 @@ Windows 通过 SSH 转发打开 [新版 NEBULA](http://127.0.0.1:18095/phase11/)
 
 | 要调整的内容 | 配置入口 |
 |---|---|
-| 网关的回环 HTTP 端口 | `--gateway-port`。日常入口使用 `18095` |
-| 应用和研途上游 | 日常模式固定使用 `--upstream-port 18090`。研途进程由 `--study-port` 指定，日常使用 `18772` |
+| 网关的回环 HTTP 端口 | `--gateway-port` 指定 Linux 监听端口，Windows 本地转发固定使用 `18090` |
+| 应用和研途上游 | `--upstream-port` 和 `--study-port` 指定对应 Linux 实例的回环端口；以当前部署配置为准 |
 | 域名和 HTTPS | `--https-port`、`--listen`、`--certificate`、`--private-key`、`--public-origin` |
 | Windows 私人推理上游 | `--upstream-tls-port`、`--upstream-tls-ca`、`--upstream-tls-name`。三项与网关的 HTTPS 监听配套，并指向当前业务的同一个实例 |
 | 路由、限流和代理超时 | [Envoy 模板](../../../config/gateway/envoy.json)、[网关生成器](../../../tools/observability/gateway.py)和[研途路由生成器](../../../backend/study/AccountWorkspace/GatewayConfig.py) |
