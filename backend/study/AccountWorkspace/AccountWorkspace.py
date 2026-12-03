@@ -5,6 +5,7 @@ from contextlib import contextmanager
 import hashlib
 from http.client import HTTPConnection, HTTPException
 from http.cookies import SimpleCookie, CookieError
+from io import TextIOWrapper
 import json
 import mimetypes
 import os
@@ -425,6 +426,10 @@ def origin(value):
 
 
 def main():
+    # Redirected Windows output can use a code page that cannot encode service logs.
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, TextIOWrapper):
+            stream.reconfigure(errors='backslashreplace')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--data-dir', required=True, type=Path)
     parser.add_argument('--port', default=18772, type=int)
