@@ -3,16 +3,21 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>工具箱 · NEBULA</title>
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=d34fac66049c1e2b">
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=d34fac66049c1e2b">
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/workspaces.css?v=d34fac66049c1e2b">
-  <link rel="stylesheet" href="/phase11/tools/ToolsWorkspace.css?v=d34fac66049c1e2b">
-  <script type="module" src="/phase11/tools/ToolsWorkspace.js?v=d34fac66049c1e2b"></script>
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=140e684974d82ee4">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=140e684974d82ee4">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/workspaces.css?v=140e684974d82ee4">
+  <link rel="stylesheet" href="/phase11/tools/ToolsWorkspace.css?v=140e684974d82ee4">
+  <script type="module" src="/phase11/tools/ToolsWorkspace.js?v=140e684974d82ee4"></script>
 </head>
 <body data-workspace="tools">
   <main class="tools-workspace">
     <header><h1>工具箱</h1><a href="/tasks">任务与回执</a></header>
-    <nav id="tools-directory" class="tool-card tools-directory" aria-label="工具目录"></nav>
+    <nav id="tools-directory" class="tool-card tools-directory" aria-label="工具目录">
+      <a class="ds-button" href="/tools/matlab">MATLAB 计算</a>
+      <a class="ds-button" href="/tools/reader">阅读与听书</a>
+      <a class="ds-button" href="/tools/crawler">单页采集</a>
+      <a class="ds-button" href="/tools/jobs">求职工作台</a>
+    </nav>
     <section id="tools-local" class="tool-card" hidden></section>
     <section class="tool-card" data-tool-id="jobs" hidden><h2>求职工作台</h2><p>BOSS 执行脚本、岗位备份整理和 JD 学习对照。</p><a href="/career">进入求职板块 ↗</a></section>
     <section class="tool-card" data-tool-id="crawler" hidden aria-labelledby="crawl-title">

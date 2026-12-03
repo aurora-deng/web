@@ -240,6 +240,16 @@ class AccountWorkspaceTest(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertIn(b'id="study-surface"', landing)
                 self.assertIn('text/html', headers['Content-Type'])
+                self.assertEqual(headers['Cache-Control'], 'no-store')
+                manifest = json.loads(request(port, 'GET', '/phase11/asset-manifest.json')[1])
+                asset = '/phase11/shared/AppNavigation/AppNavigation.css'
+                versioned = f"{asset}?v={manifest['version']}"
+                code, css, cached = request(port, 'GET', versioned)
+                self.assertEqual(code, 200)
+                self.assertTrue(css and 'immutable' in cached['Cache-Control'])
+                code, body, _ = request(port, 'GET', versioned, headers={'If-None-Match': cached['ETag']})
+                self.assertEqual((code, body), (304, b''))
+                self.assertEqual(request(port, 'GET', asset + '?v=old')[2]['Cache-Control'], 'no-store')
                 self.assertEqual(request(port, 'GET', '/phase11/%2e%2e/client/yantu/runtime/server.py')[0], 404)
                 self.assertEqual(request(port, 'POST', '/phase11/study/', body={}, headers={'Origin': origin})[0], 405)
 

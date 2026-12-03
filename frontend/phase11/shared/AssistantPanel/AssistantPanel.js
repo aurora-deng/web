@@ -1,22 +1,22 @@
-import { WebAssistantPanel } from '../WebAssistantPanel/WebAssistantPanel.js?v=d34fac66049c1e2b';
-import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=d34fac66049c1e2b';
-import { openSpeechSettings } from '../SpeechSettings/SpeechSettings.js?v=d34fac66049c1e2b';
-import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=d34fac66049c1e2b';
-import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=d34fac66049c1e2b';
-import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=d34fac66049c1e2b';
-import { conversationStore, preferenceSite } from '../PersonalAgent/PreferenceStore.js?v=d34fac66049c1e2b';
-import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=d34fac66049c1e2b';
-import { utf8Bytes } from '../PersonalAgent/ContextWindow.js?v=d34fac66049c1e2b';
-import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=d34fac66049c1e2b';
-import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=d34fac66049c1e2b';
-import { icon } from '../DesignSystem/Icon.js?v=d34fac66049c1e2b';
+import { WebAssistantPanel } from '../WebAssistantPanel/WebAssistantPanel.js?v=140e684974d82ee4';
+import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=140e684974d82ee4';
+import { openSpeechSettings } from '../SpeechSettings/SpeechSettings.js?v=140e684974d82ee4';
+import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=140e684974d82ee4';
+import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=140e684974d82ee4';
+import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=140e684974d82ee4';
+import { conversationStore, preferenceSite } from '../PersonalAgent/PreferenceStore.js?v=140e684974d82ee4';
+import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=140e684974d82ee4';
+import { utf8Bytes } from '../PersonalAgent/ContextWindow.js?v=140e684974d82ee4';
+import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=140e684974d82ee4';
+import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=140e684974d82ee4';
+import { icon } from '../DesignSystem/Icon.js?v=140e684974d82ee4';
 const node=(tag,text='',className='')=>{const e=document.createElement(tag);e.textContent=text;if(className)e.className=className;return e;};
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');
 /** 小研的两个入口共享本机对话目录，已有的两类会话各自保留。 */
 export class AssistantPanel {
   constructor(host,{surface='sidebar',close}={}){
     this.host=host;this.surface=surface;this.close=close;this.api=new LocalAssistantApi();this.thread='';this.generation='';this.polling=false;this.disposed=false;this.shortcut='Alt+j';
-    if(!document.getElementById('nebula-assistant-style')){const css=document.createElement('link');css.id='nebula-assistant-style';css.rel='stylesheet';css.href='/phase11/shared/AssistantPanel/AssistantPanel.css?v=d34fac66049c1e2b';document.head.append(css);}
+    if(!document.getElementById('nebula-assistant-style')){const css=document.createElement('link');css.id='nebula-assistant-style';css.rel='stylesheet';css.href='/phase11/shared/AssistantPanel/AssistantPanel.css?v=140e684974d82ee4';document.head.append(css);}
     host.classList.add('private-assistant');
     host.innerHTML=`
       <header class="assistant-heading">
@@ -218,7 +218,7 @@ export class AssistantPanel {
     document.body.append(dialog);
     dialog.showModal();
     try {
-      const {mountMcpWorkspace}=await import('../../settings/McpWorkspace/McpWorkspace.js?v=d34fac66049c1e2b');
+      const {mountMcpWorkspace}=await import('../../settings/McpWorkspace/McpWorkspace.js?v=140e684974d82ee4');
       await mountMcpWorkspace(host,reload,{signal:life.signal,onResult:(task,text)=>{
         const attachment='以下是 MCP 工具 '+task.server+'/'+task.tool+' 返回的参考资料。请根据我的问题解读其中的数据。\n'+text;
         const draft=this.input.value;
@@ -492,4 +492,4 @@ export class AssistantPanel {
   }
   dispose(){this.disposed=true;this.turnController?.abort();this.agent?.dispose();this.preferenceDialog?.close();this.browserAiDialog?.close();this.mcpDialog?.close();this.web?.dispose();}
 }
-export { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=d34fac66049c1e2b';
+export { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=140e684974d82ee4';

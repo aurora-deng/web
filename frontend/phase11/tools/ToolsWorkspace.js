@@ -1,6 +1,6 @@
-import {mountMatlabResult} from './MatlabResult/MatlabResult.js?v=d34fac66049c1e2b';
-import {mountNavigation} from '../shared/AppNavigation/AppNavigation.js?v=d34fac66049c1e2b';
-import {mountLocalTools} from './LocalTools/LocalTools.js?v=d34fac66049c1e2b';
+import {mountMatlabResult} from './MatlabResult/MatlabResult.js?v=140e684974d82ee4';
+import {mountNavigation} from '../shared/AppNavigation/AppNavigation.js?v=140e684974d82ee4';
+import {mountLocalTools} from './LocalTools/LocalTools.js?v=140e684974d82ee4';
 
 mountNavigation('tools');
 mountMatlabResult();
@@ -57,7 +57,8 @@ function render() {
     ...cards.map(card => [card.dataset.toolId, card.querySelector('h2').textContent]),
     ...registered.map(item => [item.id, item.label]),
   ]);
-  const ids = tab === 'recent' ? recent : [...(groups[tab] || []), ...(tab === 'system' ? registered.map(item => item.id) : [])];
+  const ids = tab === 'recent' ? (recent.length ? recent : Object.values(groups).flat())
+    : [...(groups[tab] || []), ...(tab === 'system' ? registered.map(item => item.id) : [])];
   for (const item of ids) if (descriptions.has(item)) directory.append(toolLink(item, descriptions.get(item)));
   if (!directory.childElementCount) {
     const note = document.createElement('p');

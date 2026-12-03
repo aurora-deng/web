@@ -4,6 +4,7 @@ from argparse import Namespace
 from ipaddress import IPv4Address
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
 import time
@@ -33,8 +34,10 @@ def selected_route(config, listener_name, path):
     for route in routes:
         match = route["match"]
         segment = match.get("path_separated_prefix")
+        regex = match.get("safe_regex", {}).get("regex")
         if path == match.get("path") or path.startswith(match.get("prefix", "\0")) or (
-                segment and (path == segment or path.startswith(segment + "/"))):
+                segment and (path == segment or path.startswith(segment + "/"))) or (
+                regex and re.fullmatch(regex, path)):
             return route
     raise AssertionError(path)
 
@@ -198,6 +201,24 @@ class GatewayContract(unittest.TestCase):
             render(18095, 19097, 38100, log, upstream_tls_port=18446)
         with self.assertRaises(ValueError):
             render(18095, 19097, 38100, log, https_port=18445, cert=cert, key=key, upstream_tls_port=18446)
+
+    def test_native_workspace_aliases_reach_the_app_without_opening_other_paths(self):
+        config = add_workspace(render(18095, 19097, 38100, self.root / "access.jsonl"), 18772,
+                               ["http://127.0.0.1:18095"], serve_frontend=True)
+        native = ROOT / "backend/application/modules/shared/transport/FrontendAssets/FrontendAssets.cpp"
+        aliases = re.findall(r'router\.GET\("(/[^"\n]*)", handler\)', native.read_text(encoding="utf-8"))
+        samples = {":post": "123", ":wish": "456", ":docId": "a" * 64, ":id": "matlab-poly"}
+        for alias in aliases:
+            if alias.startswith("/phase11"):
+                continue
+            path = re.sub(r":[A-Za-z]+", lambda match: samples[match[0]], alias)
+            with self.subTest(path=path):
+                found = selected_route(config, "nebula_http", path)
+                self.assertEqual((found["name"], found["route"]["cluster"]),
+                                 ("workspace_page", "nebula_application"))
+        for path in ("/admin", "/me/private", "/community/post/not-a-number", "/tree/wish/123/hidden"):
+            self.assertEqual(selected_route(config, "nebula_http", path)["direct_response"]["status"], 403)
+        self.assertIn("workspace_page", ROUTES)
 
     def test_startup_refuses_gateway_served_stale_asset_bytes(self):
         with patch.object(LabRunner, 'probe', return_value=(200, b'older-static-file')):

@@ -37,8 +37,9 @@
 namespace webserver::function3 {
 namespace {
 bool requireSchema(SqlContext& sql) {
-    if (sql.query("SELECT 1 WHERE (SELECT count(*) FROM phase11_schema_migrations WHERE version BETWEEN 1 AND 35)=35").empty())
-        throw std::runtime_error("Function3 requires database migrations through 035; no automatic migrations performed");
+    if (sql.query("SELECT 1 FROM phase11_schema_migrations WHERE version=40 AND "
+                  "(SELECT count(*) FROM phase11_schema_migrations WHERE version BETWEEN 1 AND 35)=35").empty())
+        throw std::runtime_error("Function3 requires database migrations 001–035 and 040; no automatic migrations performed");
     return true;
 }
 

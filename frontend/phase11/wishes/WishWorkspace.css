@@ -21,3 +21,8 @@
 .wish-dialog footer {justify-content:flex-end;}
 #wish-list + button {margin-top:var(--sp-4);}
 @media (max-width:480px) {.wish-heading {display:block;}}
+#wish-tree-view {margin-block:14px 28px;}
+#wish-appearance {padding:10px 14px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface);}
+#wish-appearance summary {cursor:pointer;font-weight:600;}
+.wish-appearance-options {display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-block-start:12px;}
+.wish-appearance-options label {display:grid;gap:5px;min-width:135px;color:var(--text-muted);}

@@ -1,5 +1,5 @@
-import {localToolLabels} from './LocalToolLabels.js?v=d34fac66049c1e2b';
-import {LocalAssistantApi} from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=d34fac66049c1e2b';
+import {localToolLabels} from './LocalToolLabels.js?v=140e684974d82ee4';
+import {LocalAssistantApi} from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=140e684974d82ee4';
 
 const metadata = {
   query_my_profile: {fields:[]},

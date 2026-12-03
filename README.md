@@ -6,11 +6,11 @@
 
 基于 C++20 的 Web 服务器、业务工作台与需要审批的智能体实验平台。
 
-[![CI](https://github.com/aurora-deng/web/actions/workflows/ci.yml/badge.svg?branch=Function3.7)](https://github.com/aurora-deng/web/actions/workflows/ci.yml?query=branch%3AFunction3.7)
+[![CI](https://github.com/aurora-deng/web/actions/workflows/ci.yml/badge.svg?branch=function3.8)](https://github.com/aurora-deng/web/actions/workflows/ci.yml?query=branch%3Afunction3.8)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)
 ![Platform](https://img.shields.io/badge/Web_Runtime-Linux-333333?logo=linux&logoColor=white)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue)](https://github.com/aurora-deng/web/blob/Function3.7/LICENSE)
-![Status](https://img.shields.io/badge/Function3.7-source_preview-d99a28)
+![Status](https://img.shields.io/badge/function3.8-UX_preview-d99a28)
 
 [快速开始](#快速开始) · [核心能力](#核心能力) · [架构](#架构一览) · [文档](#文档导航) · [版本与验证](#版本与验证)
 
@@ -22,7 +22,7 @@ NEBULA 把网络编程放进一个可以持续演进的真实工程：底层是 
 
 项目面向 **C++ 后端、Linux 系统与 AI 工程化学习和实践**。它不是“下载即上生产”的通用平台，也不以尚未验证的压测数字或机器人能力作为卖点。
 
-> **当前源码：`Function3.7` 分支 / 同名标签。** 本版是源码验证预览，新增 Agent 工具与技能运行时、私有执行工作台及恢复契约。`main` 保持项目介绍入口，不等于最新业务代码；请检出指定版本。现有 `Function3.6` 离线交付包仍属于该旧版本，不能当作 3.7 二进制使用。详见 [3.7 说明](https://github.com/aurora-deng/web/blob/Function3.7/docs/releases/function3.7.md)。
+> **当前源码维护在 `function3.8`。** 已在 Linux 隔离环境和 Windows Edge 验证三维神树、祈福牌、许愿树外观、工具箱和页面短地址。旧版本的离线交付包按各自发布记录使用。详见 [Function3.8 预览与验证](docs/releases/function3.8.md)。
 
 ## 核心能力
 
@@ -60,11 +60,11 @@ flowchart LR
 ### 1. 获取指定版本
 
 ```bash
-git clone --branch Function3.7 --single-branch https://github.com/aurora-deng/web.git
+git clone --branch function3.8 --single-branch https://github.com/aurora-deng/web.git
 cd web
 ```
 
-分支会继续演进；需要固定源码时使用同名标签对应的提交，而不是追随 `main`。
+分支会继续演进。复现实测时请固定到对应提交。
 
 ### 2. Linux 最小构建与测试
 
@@ -93,17 +93,18 @@ python3 -B scripts/project/cpp_systems.py \
 
 | 版本 / 入口 | 定位 | 应该怎么看 |
 | --- | --- | --- |
+| [`function3.8`](https://github.com/aurora-deng/web/tree/function3.8) | 三维神树、工作区体验与页面入口的源码预览 | [本版功能、迁移与验收](docs/releases/function3.8.md) |
 | [`Function3.7`](https://github.com/aurora-deng/web/tree/Function3.7) | Agent / Skill 与私有控制台的源码验证预览 | [本次改动、已验证项与未通过项](https://github.com/aurora-deng/web/blob/Function3.7/docs/releases/function3.7.md) |
 | [`Function3.6`](https://github.com/aurora-deng/web/releases/tag/Function3.6) | 已有 Linux ZIP 与离线 Docker 交付 | [对应部署手册](https://github.com/aurora-deng/web/blob/Function3.6/docs/ops/runtime/function3.6-deployment.md)，不要混用版本 |
 | `main` | 项目介绍与导航 | README 更新不表示业务源码已经合并 |
 
-**验证口径：** 单元测试、进程契约、长稳压测、性能预算和真实机器人是不同门槛。Windows 的长跑超时 / 退出异常以及完整 gRPC TSan 的未通过项仍需跟进；本版不宣称这些问题已解决，也不宣称虚拟机已经部署。CI 徽章是远端实时状态，不替代本地或部署验收记录。
+**验证范围**。Windows Edge 已核对主要页面及真实交互。Linux 预览使用隔离库。生产切换、整站压测、真实外部模型和设备试验以各自记录为准。
 
 ## 文档导航
 
 | 你想做什么 | 从这里开始 |
 | --- | --- |
-| 浏览所有文档 | [文档分类](https://github.com/aurora-deng/web/blob/Function3.7/docs/README.md) |
+| 浏览所有文档 | [文档分类](docs/README.md) · [各模块与待验收项](docs/function3/ux-v26-implementation.md) |
 | 理解业务和实现边界 | [业务导读](https://github.com/aurora-deng/web/blob/Function3.7/docs/business/README.md) · [上线台账](https://github.com/aurora-deng/web/blob/Function3.7/docs/business/release-matrix.md) |
 | 查看接口与协议 | [接口契约](https://github.com/aurora-deng/web/blob/Function3.7/docs/contracts/README.md) |
 | 阅读 C++ / Fleet / Agent | [系统架构](https://github.com/aurora-deng/web/blob/Function3.7/docs/architecture/overview/cpp-systems.md) · [Agent 与 Skill](https://github.com/aurora-deng/web/blob/Function3.7/docs/learning/nebula-fleet-agent-and-skills.md) |

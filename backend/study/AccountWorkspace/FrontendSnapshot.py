@@ -1,5 +1,7 @@
 """Load an isolated, read-only snapshot of the NEBULA web frontend."""
+import json
 from pathlib import Path
+import re
 from urllib.parse import quote
 
 
@@ -41,6 +43,12 @@ class FrontendSnapshot:
         if not {FRONTEND_PREFIX, FRONTEND_PREFIX + 'study/', FRONTEND_PREFIX + 'asset-manifest.json'} <= self.routes.keys():
             raise ValueError('请选择包含首页、研途页面和资源清单的前端目录')
         self.routes[FRONTEND_PREFIX.rstrip('/')] = self.routes[FRONTEND_PREFIX]
+        version=json.loads((root/'asset-manifest.json').read_text(encoding='utf-8')).get('version','')
+        self.version=version if isinstance(version,str) and re.fullmatch(r'[0-9a-f]{16}',version) else ''
 
     def asset(self, path):
         return self.routes.get(path)
+
+    def versioned_asset(self, file, query):
+        return bool(self.version and query==f'v={self.version}' and
+                    file.suffix.lower() in {'.css','.js','.mjs','.svg','.png','.jpg','.webp'})

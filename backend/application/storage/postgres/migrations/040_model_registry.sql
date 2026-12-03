@@ -1,3 +1,5 @@
+BEGIN;
+
 ALTER TABLE model_versions
   ADD COLUMN IF NOT EXISTS parameter_count BIGINT CHECK (parameter_count > 0),
   ADD COLUMN IF NOT EXISTS context_window INTEGER CHECK (context_window > 0);
@@ -22,3 +24,7 @@ CREATE TABLE assistant_model_defaults (
     FOREIGN KEY (owner_id,connection_id) REFERENCES assistant_model_connections(owner_id,id) ON DELETE CASCADE,
     CHECK ((ai_account_id IS NULL) <> (connection_id IS NULL))
 );
+
+INSERT INTO phase11_schema_migrations(version, description) VALUES (40, 'Assistant model registry');
+
+COMMIT;

@@ -1,6 +1,6 @@
 # 项目文档分类
 
-**Function3.6**。[版本与测试范围](releases/function3.6.md) · [部署与回退](ops/runtime/function3.6-deployment.md) · [按业务学习](business/README.md) · [业务上线台账](business/release-matrix.md) · [下一阶段实施顺序](roadmap/next-steps.md)
+**Function3.8 工作区预览**。[版本与实际验证](releases/function3.8.md) · [功能与待验收项](function3/ux-v26-implementation.md) · [网关与研途部署](ops/runtime/nebula-yantu-community.md) · [按业务学习](business/README.md) · [历史交付](releases/README.md)
 
 本轮工程化收口：[全项目实施清单](roadmap/project-review-implementation-2026-11-19.md) · [原生交付与预检](ops/validation/native-delivery.md) · [真实慢 ACK 排查讲义](observability/ack-diagnosis.md)。
 

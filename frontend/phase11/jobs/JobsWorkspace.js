@@ -1,16 +1,16 @@
-import {applicationReceiptState,jobWorkspaceHistory} from './JobWorkspaceHistory.js?v=d34fac66049c1e2b';
-import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=d34fac66049c1e2b';
-import { jobPlatforms } from './JobPlatforms.js?v=d34fac66049c1e2b';
-import { evidenceLines, makeResumeDraft, modelLatexItems, parseModelLatex, redactForModel, renderLatex } from './ResumeDraft.js?v=d34fac66049c1e2b';
-import { makeOverleafPackage } from './OverleafPackage.js?v=d34fac66049c1e2b';
-import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=d34fac66049c1e2b';
-import { privateAiApi } from '../ai/PrivateAiApi/PrivateAiApi.js?v=d34fac66049c1e2b';
-import { assistantInference } from '../shared/PersonalAgent/AssistantInference.js?v=d34fac66049c1e2b';
-import { buildJobLearningPlan } from './JobLearningPlan.js?v=d34fac66049c1e2b';
-import { shareJobCounts } from './JobResponseSummary.js?v=d34fac66049c1e2b';
-import { enhanceSelect } from '../shared/DesignSystem/Dropdown.js?v=d34fac66049c1e2b';
-import { registerDialog } from '../shared/DesignSystem/DialogHistory.js?v=d34fac66049c1e2b';
-import { matchingJobs } from './JobBrowse.js?v=d34fac66049c1e2b';
+import {applicationReceiptState,jobWorkspaceHistory} from './JobWorkspaceHistory.js?v=140e684974d82ee4';
+import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=140e684974d82ee4';
+import { jobPlatforms } from './JobPlatforms.js?v=140e684974d82ee4';
+import { evidenceLines, makeResumeDraft, modelLatexItems, parseModelLatex, redactForModel, renderLatex } from './ResumeDraft.js?v=140e684974d82ee4';
+import { makeOverleafPackage } from './OverleafPackage.js?v=140e684974d82ee4';
+import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=140e684974d82ee4';
+import { privateAiApi } from '../ai/PrivateAiApi/PrivateAiApi.js?v=140e684974d82ee4';
+import { assistantInference } from '../shared/PersonalAgent/AssistantInference.js?v=140e684974d82ee4';
+import { buildJobLearningPlan } from './JobLearningPlan.js?v=140e684974d82ee4';
+import { shareJobCounts } from './JobResponseSummary.js?v=140e684974d82ee4';
+import { enhanceSelect } from '../shared/DesignSystem/Dropdown.js?v=140e684974d82ee4';
+import { registerDialog } from '../shared/DesignSystem/DialogHistory.js?v=140e684974d82ee4';
+import { matchingJobs } from './JobBrowse.js?v=140e684974d82ee4';
 
 mountNavigation('jobs');
 const el = id => document.getElementById(id);
@@ -483,7 +483,7 @@ pdfRender.addEventListener('click', async () => {
   pdfRender.disabled = true;
   pdfStatus.textContent = '正在读取本机 PDF…';
   try {
-    const {renderResumePages} = await import('./ResumePdf.js?v=d34fac66049c1e2b');
+    const {renderResumePages} = await import('./ResumePdf.js?v=140e684974d82ee4');
     const pages = await renderResumePages(file, {signal:controller.signal,
       onProgress:(page, total) => { if (selection === pdfSelection) pdfStatus.textContent = `正在生成第 ${page} / ${total} 页`; }});
     if (selection !== pdfSelection) return;
@@ -517,7 +517,7 @@ pdfBundle.addEventListener('click', async () => {
   const selection = pdfSelection, file = pdfFile, pages = pageBlobs;
   pdfBundle.disabled = true;
   try {
-    const {compiledResumeZip} = await import('./ResumePdf.js?v=d34fac66049c1e2b');
+    const {compiledResumeZip} = await import('./ResumePdf.js?v=140e684974d82ee4');
     const data = await compiledResumeZip(file, pages);
     if (selection === pdfSelection) saveFile('nebula-resume-compiled.zip', data, 'application/zip');
   } catch (error) {

@@ -1,11 +1,12 @@
-import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=d34fac66049c1e2b';
-import { enhanceSelect } from '../shared/DesignSystem/Dropdown.js?v=d34fac66049c1e2b';
-import { registerDialog } from '../shared/DesignSystem/DialogHistory.js?v=d34fac66049c1e2b';
-import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=d34fac66049c1e2b';
-import { accountEntry } from '../shared/AccountSession/AccountSession.js?v=d34fac66049c1e2b';
-import { treeApi } from '../tree/TreeApi/TreeApi.js?v=d34fac66049c1e2b';
-import { wishesApi } from './WishesApi/WishesApi.js?v=d34fac66049c1e2b';
-import { treeCard, treeMotionReduced } from './TreeCard/TreeCard.js?v=d34fac66049c1e2b';
+import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=140e684974d82ee4';
+import { enhanceSelect } from '../shared/DesignSystem/Dropdown.js?v=140e684974d82ee4';
+import { registerDialog } from '../shared/DesignSystem/DialogHistory.js?v=140e684974d82ee4';
+import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=140e684974d82ee4';
+import { accountEntry } from '../shared/AccountSession/AccountSession.js?v=140e684974d82ee4';
+import { treeApi } from '../tree/TreeApi/TreeApi.js?v=140e684974d82ee4';
+import { wishesApi } from './WishesApi/WishesApi.js?v=140e684974d82ee4';
+import { treeCard, playTreeCard, treeMotionReduced } from './TreeCard/TreeCard.js?v=140e684974d82ee4';
+import { defaultAppearance, hangingPlaque, mountTreeViewport } from '../tree/TreeViewport/TreeViewport.js?v=140e684974d82ee4';
 
 mountNavigation('profile');
 const api = new BusinessApi();
@@ -22,6 +23,13 @@ const draw = $('#wish-draw');
 const drawForm = $('#wish-draw-form');
 const drawSubmit = drawForm.querySelector('[type=submit]');
 const deletion = $('#wish-delete');
+const treeSurface=$('#wish-tree-view');
+const tree=mountTreeViewport(treeSurface);
+const look=$('#wish-appearance');
+const lookFields=[...look.querySelectorAll('select')];
+const lookSync=lookFields.map(field=>enhanceSelect(field,field.closest('label').firstChild.textContent.trim()));
+const wishEntries=new Map();
+let appearance=defaultAppearance,flipping=false;
 let page, account, owner, editing, sharing, deleting, createKey, shareKey, drawKey, drawn, shareCategorySync;
 let drawPolicyRequest;
 const selections = [
@@ -75,11 +83,9 @@ function card(item) {
   const body=node('p',item.body);
   body.hidden=true;
   const flag=node('small', {active:'进行中',fulfilled:'已实现',archived:'已归档'}[item.status]);
-  const face=treeCard(item.body,{open:() => {
-    body.hidden=!body.hidden;
-    face.setAttribute('aria-expanded',String(!body.hidden));
-    if(!treeMotionReduced())
-      face.animate([{transform:'rotateY(0)'},{transform:'rotateY(360deg)'}],{duration:600});
+  const face=treeCard(item.body,{shape:appearance.plaque,open:()=>{
+    if (!body.hidden) {body.hidden=true;face.setAttribute('aria-expanded','false');return;}
+    void revealWish(item.id,face);
   }});
   face.setAttribute('aria-expanded','false');
   const footer=node('footer');
@@ -118,8 +124,53 @@ function card(item) {
     footer.append(button);
   }
   entry.append(flag,face,body,footer);
+  wishEntries.set(item.id,{item,entry,body,face});
   return entry;
 }
+
+async function revealWish(id,trigger,fromTree=false) {
+  if (flipping) return;
+  const target=wishEntries.get(id);
+  if (!target) return;
+  flipping=true;
+  try {
+    await playTreeCard($('[data-tree-cg]'),trigger);
+    if (!target.entry.isConnected) return;
+    target.body.hidden=false;
+    target.face.setAttribute('aria-expanded','true');
+    if (fromTree) target.face.focus();
+  } finally {flipping=false;}
+}
+
+function paintTree() {
+  tree.setAppearance(appearance);
+  tree.replace([...wishEntries.values()].map(({item,face})=>{
+    face.dataset.plaqueShape=appearance.plaque;
+    const title=[...item.body.trim().split(/\r?\n/,1)[0]].slice(0,20).join('');
+    return hangingPlaque(title || '愿望',item.body,{shape:appearance.plaque,
+      open:event=>void revealWish(item.id,event.currentTarget,true)});
+  }));
+}
+
+function applyLook(preference={}) {
+  appearance={...defaultAppearance};
+  for (const [index,field] of lookFields.entries()) {
+    const chosen=preference?.[field.name];
+    if ([...field.options].some(option=>option.value===chosen)) appearance[field.name]=chosen;
+    field.value=appearance[field.name];
+    lookSync[index]();
+  }
+  paintTree();
+}
+
+const lookKey=()=>`nebula:wish-tree-appearance:${account.id}`;
+function storeLook(preference) {
+  applyLook(preference);
+  try {localStorage.setItem(lookKey(),JSON.stringify(appearance));}
+  catch {status.textContent='外观仍可预览，浏览器当前无法保存设置。';}
+}
+look.onchange=()=>{if(page?.self) storeLook(Object.fromEntries(lookFields.map(field=>[field.name,field.value])));};
+$('#reset-wish-appearance').onclick=()=>{if(page?.self) storeLook(defaultAppearance);};
 
 async function load(before) {
   status.textContent='正在读取愿望…';
@@ -130,8 +181,14 @@ async function load(before) {
   $('#wish-actions').hidden=!page.self;
   $('#wish-visibility').hidden=!page.self;
   $('#wish-visibility').textContent=page.self?{private:'仅自己可见',friends:'好友可见',public:'已公开'}[page.audience]:'';
-  if (!before) list.replaceChildren();
+  look.hidden=!page.self;
+  treeSurface.hidden=false;
+  if (!before) {list.replaceChildren();wishEntries.clear();}
   list.append(...page.items.map(card));
+  let saved;
+  if(page.self) try {saved=JSON.parse(localStorage.getItem(lookKey()) || '{}');} catch {}
+  applyLook(saved);
+  void tree.show();
   status.textContent=list.childElementCount?'':page.self?'添加一条愿望或目标，挂上你的第一块牌。':'这里还没有可见的愿望。';
   $('#more-wishes').hidden=page.nextCursor==='0';
 }

@@ -4,6 +4,12 @@
 
 最新的产品改动见[故事广场、七日心动榜与小研](#故事广场七日心动榜与小研)。
 
+## Function3.8 隔离预览
+
+Windows 浏览器使用 `http://127.0.0.1:18090/phase11/`。SSH 本地转发的目标是隔离 Envoy 的回环监听端口，端口值由部署者选择。用独立演示账号即可查看新页面。若同一个 Windows 地址之前接过日常服务，仍应以当前远端上游是否使用原业务库来判断账号可用性。 [本版发布说明与验证](../../releases/function3.8.md)
+
+从同一 Windows 入口核对 `/health/ready`、`/health/version`、`/me`、`/community` 和 `/study`。网页可达后再验证登录状态、个人工作区及设备权限。修改网关路由时先生成并校验新配置，保留原配置用于回退。若沿用隔离预览账号，应复用同一数据库、工作区和签名配置。
+
 ## 启动与使用
 
 Windows 通过 SSH 转发打开 [新版 NEBULA](http://127.0.0.1:18095/phase11/)，使用日常 `18090` 的原账号和密码登录，再点顶栏「研途」。配置了同一站点的 Windows 客户端也加载相同界面。已有的日常聊天、联系人和社区记录来自同一个 `phase11` 业务库。
@@ -47,6 +53,7 @@ Windows 通过 SSH 转发打开 [新版 NEBULA](http://127.0.0.1:18095/phase11/)
 | `/api/ai/private/*` | HTTP 返回 403。HTTPS 配置可验证的 TLS 上游后由同一 NEBULA 实例鉴权，HTTPS 缺上游时返回 503 |
 | `/api/local/*` | 回环客户端处理本机接口。Linux 网关对同名路径返回 404 |
 | `/api/study/*` | 研途工作区服务 |
+| `/me`、`/community`、`/community/tree/all`、`/tools` 等短页面地址 | 原生前端页面。进入页面后仍按业务接口权限读取数据 |
 
 NEBULA 私人推理按实际 TLS 连接判断。HTTPS 监听启用上游 TLS 后，登录、业务 API 与 WebSocket 也走对应的 TLS 实例。上游仅配置固定回环端口，使用现有证书链并核对精确 DNS 名或 IP SAN。NEBULA 的 Origin 配置需要包含 Windows 客户端访问网关时使用的 HTTPS 来源。[Envoy TLS 上游](https://www.envoyproxy.io/docs/envoy/latest/start/quick-start/securing)
 

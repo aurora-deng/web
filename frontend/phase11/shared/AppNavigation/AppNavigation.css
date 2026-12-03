@@ -77,6 +77,10 @@ body.workspace-sidebar-collapsed { --workspace-sidebar-selection: var(--sidebar-
 }
 .workspace-nav-group + .workspace-nav-group { border-block-start: 1px solid var(--border); }
 .workspace-nav-footer { margin-block-start: auto; padding-block-start: var(--sp-3); }
+#nebula-navigation .workspace-tools .workspace-theme {
+  color:var(--theme-toggle-ink);background:var(--theme-toggle-face);border:1px solid var(--theme-toggle-face);flex:none;
+}
+#nebula-navigation .workspace-tools .workspace-theme:hover {background:var(--theme-toggle-hover);}
 .workspace-desktop a, .workspace-drawer a {
   position: relative;
   display: flex;
@@ -338,21 +342,22 @@ body.workspace-sidebar-collapsed { --workspace-sidebar-selection: var(--sidebar-
   }
   .workspace-desktop { overflow: hidden; }
   .workspace-topbar {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(36px,1fr) minmax(160px,480px) minmax(max-content,1fr);
+    gap: 12px;
     padding-inline: 24px;
   }
+  .workspace-topbar > [data-action=sidebar] {justify-self:start;}
   .workspace-topbar .workspace-search {
-    position: absolute;
-    left: 50%;
-    width: min(480px, 42%);
-    transform: translateX(-50%);
+    position: relative;
+    width: 100%;
+    min-width: 0;
     background: var(--surface-2);
     border-color: var(--border);
   }
   .workspace-topbar .workspace-search:focus-within { background: var(--surface); }
   .workspace-reader, .workspace-mobile-bell { display: none !important; }
-  .workspace-tools { gap: 8px; }
+  .workspace-tools { gap: 8px; justify-self:end; }
   .workspace-tools > [data-action=settings] { display: none; }
   .workspace-tools .workspace-assistant { order: 0; }
   .workspace-download {
@@ -370,7 +375,7 @@ body.workspace-sidebar-collapsed { --workspace-sidebar-selection: var(--sidebar-
     grid-template-columns: 56px minmax(0, 1fr);
     gap: 10px;
     align-items: center;
-    margin: auto 0 8px;
+    margin: 0 0 8px;
     padding: 12px;
     min-height: 124px !important;
     border: 1px solid var(--border) !important;
@@ -387,6 +392,7 @@ body.workspace-sidebar-collapsed { --workspace-sidebar-selection: var(--sidebar-
     background: var(--accent-soft);
   }
   .workspace-download-copy { min-width: 0; }
+  .workspace-download-card[hidden] {display:none!important;}
   .workspace-download-copy strong,
   .workspace-download-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .workspace-download-copy strong { font-size: 14px; color: var(--text); }

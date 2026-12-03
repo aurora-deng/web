@@ -1,9 +1,9 @@
-import {localToolLabels} from '../../tools/LocalTools/LocalToolLabels.js?v=d34fac66049c1e2b';
-import {LocalAssistantApi} from '../LocalAssistantApi/LocalAssistantApi.js?v=d34fac66049c1e2b';
+import {localToolLabels} from '../../tools/LocalTools/LocalToolLabels.js?v=140e684974d82ee4';
+import {LocalAssistantApi} from '../LocalAssistantApi/LocalAssistantApi.js?v=140e684974d82ee4';
 
 const navigation = [
   ['升学','/study'],['求职','/career'],['历代故事广场','/community/feed'],['七日心动榜','/community/rank'],
-  ['公开神树','/community/tree'],['我的许愿树','/me/wishes'],['搜索','/search'],['消息','/chat'],
+  ['神树','/community/tree/all'],['我的许愿树','/me/wishes'],['搜索','/search'],['消息','/chat'],
   ['小研','/agent'],['书架','/read/shelf'],['生成专题读物','/read#generate'],['模型设置','/settings/models'],
   ['技能设置','/settings/skills'],['MCP 管理','/settings/mcp'],['工具箱','/tools?tab=study'],['任务与回执','/tasks'],['MATLAB 多项式','/tools/matlab'],
   ['合规单页采集','/tools/crawler'],

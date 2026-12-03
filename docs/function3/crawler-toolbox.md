@@ -2,7 +2,7 @@
 
 工具箱可选择标准解析器或 Scrapling `0.5.2`（BSD-3-Clause）。Scrapling 仅解析已通过统一采集策略取得的 HTML。选择它需要本机已有获准版本，缺失或版本不一致会在发出网络请求前停止。项目继续默认使用 Python 标准库解析器。[Scrapling 官方解析入口](https://github.com/D4Vinci/Scrapling/blob/v0.5.2/scrapling/parser.py)
 
-首版 `tools/crawler/safe_fetch.py` 是独立的本机单网址工具。页面 `/phase11/tools/` 只生成命令，不开服务器端任意 URL 代理。实际采集必须逐一指定精确域名并确认已核对目标站点条款与采集权限，例如：
+`tools/crawler/safe_fetch.py` 是独立的本机单网址工具。在 `/tools` 的「数据」分类打开「合规单页采集」，也可直达 `/tools/crawler`。页面生成本机命令。实际采集必须逐一指定精确域名并确认已核对目标站点条款与采集权限，例如：
 
 ```powershell
 python -m tools.crawler.safe_fetch 'https://已获准域名.example/public/page' --allow-host '已获准域名.example' --ack-policy

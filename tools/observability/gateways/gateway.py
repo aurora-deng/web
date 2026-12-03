@@ -110,6 +110,19 @@ def routes():
         proxy_route("agent_runtime", {"prefix": "/phase11/shared/AgentRuntime/"}),
         proxy_route("page", {"prefix": "/phase11/"}),
     ))
+    # Keep the canonical browser URLs on the native frontend. The generic
+    # /phase11/ snapshot route can be served by the separate study process.
+    for path in (
+        "/", "/login", "/study", "/career", "/interest", "/chat", "/social/friends",
+        "/community", "/community/feed", "/community/follow", "/community/rank",
+        "/community/tree", "/community/tree/all", "/me", "/me/settings", "/me/wishes",
+        "/search", "/tools", "/tasks", "/read", "/read/shelf", "/download", "/agent",
+        "/settings/models", "/settings/skills", "/settings/mcp",
+    ):
+        result.append(proxy_route("workspace_page", {"path": path}))
+    for pattern in (r"/community/post/[0-9]{1,20}", r"/tree/wish/[0-9]{1,20}",
+                    r"/read/[A-Za-z0-9_-]+", r"/tools/[a-z0-9_-]+"):
+        result.append(proxy_route("workspace_page", {"safe_regex": {"regex": pattern}}))
     result.append({"name": "deny", "match": {"prefix": "/"}, "direct_response": {"status": 403}})
     return result
 

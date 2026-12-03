@@ -7,17 +7,29 @@ import re
 import subprocess
 
 ROOT=Path(__file__).resolve().parents[2]
-def required_migration():
-    folder=ROOT/'backend/application/storage/postgres/migrations'
-    versions=[]
-    for path in folder.glob('*.sql'):
+# The model registry was published as 040 before 036–039 were allocated.
+RESERVED_MIGRATIONS = {36, 37, 38, 39}
+
+
+def migration_files(root):
+    folder=root/'backend/application/storage/postgres/migrations'
+    paths=sorted(folder.glob('*.sql'))
+    versions=set()
+    for path in paths:
         match=re.fullmatch(r'(\d{3})_[A-Za-z0-9_]+\.sql',path.name)
         if not match:
             raise ValueError(f'Invalid migration filename: {path.name}')
-        versions.append(int(match.group(1)))
-    if not versions or sorted(versions)!=list(range(1,max(versions)+1)):
-        raise ValueError('Migrations must be unique and contiguous from 001')
-    return max(versions)
+        version=int(match.group(1))
+        if version in versions:
+            raise ValueError(f'Duplicate migration version: {version:03d}')
+        versions.add(version)
+    if not versions or min(versions)!=1 or set(range(1,max(versions)+1))-versions-RESERVED_MIGRATIONS:
+        raise ValueError('Migrations must be contiguous from 001 outside the reserved range 036–039')
+    return paths
+
+
+def required_migration():
+    return int(migration_files(ROOT)[-1].name[:3])
 
 def fingerprint():
     paths=[ROOT/'main.cpp',ROOT/'CMakeLists.txt']

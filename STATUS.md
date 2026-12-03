@@ -1,5 +1,9 @@
 # 当前状态
 
+**Function3.8 隔离预览**。Linux 构建、PostgreSQL `040` 迁移、Windows `18090` 页面访问已复验。神树和许愿树已使用三维模型，祈福牌支持正文预览和翻牌，短链接经 Envoy 直达页面。本轮使用独立演示库。 [预览与验收范围](docs/releases/function3.8.md) · [各功能状态](docs/function3/ux-v26-implementation.md)
+
+## 历史交付记录
+
 **Function3.6 交付**。可检查的 Linux x86-64 ZIP 和离线 Web/Fleet 镜像按发布提交归档。日常网站状态请查下方运行记录。 [发布与对比](docs/releases/function3.6.md) · [部署、校验与回退](docs/ops/runtime/function3.6-deployment.md)
 
 **2026-11-23 交付维护**。业务文档按 17 个模块维护说明和实操，并在 CI 核对全部已登记的 HTTP 业务域。已清理两台虚拟机中的重复发布和实验归档。CentOS 日常站点、网关和 Observer 端口本次均无监听，隔离交付记录见下。 [上线台账](docs/business/release-matrix.md) · [维护记录](docs/ops/runtime/function3.6-artifact-maintenance.md)

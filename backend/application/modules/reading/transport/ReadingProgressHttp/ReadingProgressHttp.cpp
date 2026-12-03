@@ -27,7 +27,7 @@ void ReadingProgressHttp::registerRoutes(Router& router) {
             http::reply(ctx, http::array(rows, pointJson));
         });
     });
-    router.PUT("/api/reading/progress/:docId", [this](RequestContext& ctx) {
+    router.PATCH("/api/reading/progress/:docId", [this](RequestContext& ctx) {
         return http::guarded(ctx, [&] {
             const auto account = std::to_string(auth_.authorizeRequest(ctx, true).user.id);
             const auto doc = documentId(ctx);

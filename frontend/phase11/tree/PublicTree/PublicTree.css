@@ -5,34 +5,52 @@
 }
 .public-tree-panel {padding:var(--sp-4) var(--sp-5);display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);flex-wrap:wrap;}
 .public-tree-panel p {margin:0;color:var(--text-2);}
-.tree-plant {position:relative;min-height:560px;isolation:isolate;overflow:hidden;background:var(--wish-canopy-deep);}
-.tree-backdrop {position:absolute;inset:0;width:100%;height:100%;z-index:-1;}
-.tree-backdrop .canopy {fill:var(--wish-canopy);}
-.tree-backdrop .stem {fill:none;stroke:var(--wish-branch);stroke-linecap:round;stroke-linejoin:round;}
-.public-tree-cards {position:absolute;inset:0;}
-.public-tree-cards .tree-card {
-  position:absolute;left:var(--tree-x);top:var(--tree-y);translate:-50% -8%;
-  width:clamp(44px,6.6%,76px);min-width:0;min-height:68px;font-size:12px;
-  animation:tree-card-sway 5.2s ease-in-out var(--tree-phase) infinite;
+.tree-plant {
+  position:relative;min-height:340px;isolation:isolate;border-radius:var(--r-lg);
+  background:radial-gradient(ellipse at 50% 33%,var(--tree-sky-near) 0%,var(--tree-sky-middle) 53%,var(--tree-sky-edge) 100%);
 }
-.public-tree-cards .tree-card:is(:hover,:focus-visible) {animation-play-state:paused;z-index:2;translate:-50% -15%;}
+[data-three-tree] .tree-plant {height:clamp(460px,61vh,750px);}
+.tree-model {display:none;position:absolute;inset:0;overflow:hidden;border-radius:inherit;}
+[data-three-tree] .tree-model {display:block;}
+.tree-model canvas {display:block;width:100%;height:100%;}
+.public-tree-cards {display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:26px 18px;padding:38px;}
+.tree-plaquepin {position:relative;min-width:0;justify-self:center;}
+[data-three-tree] .public-tree-cards {display:block;position:absolute;inset:0;pointer-events:none;padding:0;}
+[data-three-tree] .tree-plaquepin {
+  position:absolute;left:var(--pin-x,50%);top:calc(var(--pin-y,35%) + 16px);
+  translate:-50% 0;pointer-events:auto;
+}
+[data-three-tree] .tree-plaquepin:nth-child(n+13) {display:none;}
+.tree-plaquepin .tree-card {width:clamp(46px,6.6vw,67px);min-width:0;min-height:60px;font-size:12px;}
+[data-three-tree] .tree-plaquepin .tree-card {animation:tree-card-sway 5.2s ease-in-out infinite;}
+.tree-plaquepin:nth-child(3n+2) .tree-card {animation-delay:-1.6s;}
+.tree-plaquepin:nth-child(3n) .tree-card {animation-delay:-3.2s;}
+.tree-plaquepin:is(:hover,:focus-within) {z-index:5;}
+.tree-plaquepin:is(:hover,:focus-within) .tree-card {animation-play-state:paused;}
+.tree-plaque-preview {
+  display:none;position:absolute;z-index:6;left:50%;bottom:calc(100% + 15px);translate:-50% 0;
+  width:min(230px,65vw);padding:10px 12px;border:1px solid var(--border-strong);border-radius:12px;
+  color:var(--text);background:var(--surface);box-shadow:var(--shadow-3);pointer-events:none;text-align:start;
+}
+.tree-plaque-preview strong,.tree-plaque-preview span {display:block;overflow-wrap:anywhere;}
+.tree-plaque-preview span {margin-block-start:5px;color:var(--text-muted);font-size:12px;line-height:1.55;}
+.tree-plaquepin:is(:hover,:focus-within) .tree-plaque-preview {display:block;}
+.tree-model-controls {display:flex;gap:6px;flex-wrap:wrap;justify-content:center;padding:11px;}
+.tree-model-controls[hidden] {display:none;}
+[data-three-tree] .tree-model-controls {position:absolute;inset:4px 4px auto;justify-content:end;pointer-events:none;}
+.tree-model-controls button {
+  pointer-events:auto;padding:6px 12px;border:1px solid var(--border-strong);border-radius:var(--r-pill);
+  background:var(--surface);color:var(--text);cursor:pointer;
+}
 .public-tree-rank {padding:var(--sp-4) var(--sp-5);}
 .public-tree-rank[hidden] {display:none;}
 .public-tree-rank h2 {margin-top:0;}
-.public-tree-rank>div {display:flex;gap:var(--sp-3);overflow:auto;padding:17px 6px;}
+.public-tree-rank>div {display:flex;gap:var(--sp-3);overflow:auto;padding:24px 6px;}
 .public-tree-rank .tree-card {flex:0 0 94px;}
-@media (max-width:1199px) {
-  .tree-plant {min-height:0;}
-  .tree-backdrop {position:relative;height:270px;display:block;}
-  .public-tree-cards {position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px 13px;padding:24px;}
-  .public-tree-cards .tree-card {position:relative;inset:auto;translate:none;width:100%;animation:none;}
-  .public-tree-cards .tree-card:is(:hover,:focus-visible) {translate:none;}
-}
 @media (max-width:767px) {
-  .tree-backdrop {height:240px;}
-  .public-tree-cards {grid-template-columns:repeat(2,minmax(0,1fr));padding:22px 14px;gap:28px 14px;}
-  .public-tree-cards .tree-card {min-height:88px;font-size:14px;}
+  [data-three-tree] .tree-plant {height:clamp(385px,61vh,580px);}
+  .public-tree-cards {grid-template-columns:repeat(auto-fill,minmax(64px,1fr));padding:32px 16px;}
+  .tree-plaquepin .tree-card {min-height:50px;font-size:11px;}
   .public-tree-panel {padding:var(--sp-3);}
 }
-
-[data-tree-reduced-motion] .public-tree-cards .tree-card{animation:none}
+[data-tree-reduced-motion] .tree-plaquepin .tree-card {animation:none;}

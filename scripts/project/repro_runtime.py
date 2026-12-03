@@ -15,6 +15,8 @@ import sys
 import tempfile
 import time
 
+from build_stamp import migration_files
+
 DATABASE = "nebula_repro_test"
 
 
@@ -57,11 +59,8 @@ def disposable_database(prefix, source, build, *, track_wal_io=False):
                         "-o", options, "-w", "-t", "30", "start"], check=True, env=env)
         started = True
         subprocess.run([tools["createdb"], *flags, "-w", DATABASE], check=True, env=env)
-        directory = source / "backend/application/storage/postgres/migrations"
-        migrations = sorted(directory.glob("[0-9][0-9][0-9]_*.sql"))
+        migrations = migration_files(source)
         versions = [int(path.name[:3]) for path in migrations]
-        require(versions and versions == list(range(1, versions[-1] + 1)),
-                "Missing or repeated numbered migration")
         psql = [tools["psql"], "-X", "-w", *flags, "-d", DATABASE, "-v", "ON_ERROR_STOP=1"]
         with (build / "migrations.log").open("wb") as log:
             for path in migrations:

@@ -1035,10 +1035,10 @@
       ]
     },
     {
-      "method": "PUT",
+      "method": "PATCH",
       "path": "/api/reading/progress/:docId",
       "domain": "reading",
-      "operation": "putReadingProgressDocId",
+      "operation": "patchReadingProgressDocId",
       "sources": [
         "backend/application/modules/reading/transport/ReadingProgressHttp/ReadingProgressHttp.cpp"
       ]

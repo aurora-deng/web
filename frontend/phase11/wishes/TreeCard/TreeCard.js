@@ -23,14 +23,19 @@ window.addEventListener('storage',event=>{
   if(event.key==='nebula:reduce-tree-effects' || event.key===null)applyTreeMotion();
 });
 
-export function treeCard(text, { rank, open } = {}) {
+export function treeCard(text, { rank, open, shape='rectangle' } = {}) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'tree-card';
+  button.dataset.plaqueShape=shape;
+  const seal=document.createElement('span');
+  seal.className='tree-card-seal';
+  seal.setAttribute('aria-hidden','true');
+  seal.textContent='福';
   const face = document.createElement('span');
   face.className = 'tree-card-face';
   face.textContent = text;
-  button.append(face);
+  button.append(seal,face);
   if (rank) {
     const badge = document.createElement('span');
     badge.className = 'tree-card-rank';
@@ -44,7 +49,7 @@ export function treeCard(text, { rank, open } = {}) {
 export async function playTreeCard(animationDialog, card, { cinematic = false } = {}) {
   if (treeMotionReduced()) return names.reduced;
   const light = navigator.connection?.saveData || (navigator.deviceMemory && navigator.deviceMemory < 4);
-  if (!cinematic || light) {
+  if (!animationDialog || light) {
     const animation = card.animate([{ transform:'rotateY(0)' }, { transform:'rotateY(360deg)' }],
       { duration:600, easing:'cubic-bezier(.2,.9,.2,1)' });
     await animation.finished.catch(() => {});
@@ -56,11 +61,12 @@ export async function playTreeCard(animationDialog, card, { cinematic = false } 
   let outcome = names.skipped;
   const events = new AbortController();
   const options = {signal:events.signal};
+  animationDialog.toggleAttribute('data-cinematic',cinematic);
   animationDialog.showModal();
   try {
     await new Promise(resolve => {
       const finish = (value) => { outcome = value; resolve(); };
-      const timer = setTimeout(() => finish(names.completed),1800);
+      const timer = setTimeout(() => finish(names.completed),cinematic?1800:940);
       animationDialog.addEventListener('click', () => { clearTimeout(timer); finish(names.skipped); }, options);
       animationDialog.addEventListener('cancel', event => {
         event.preventDefault();

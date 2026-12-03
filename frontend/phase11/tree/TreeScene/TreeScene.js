@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { TreeAccents } from '../TreeAccents/TreeAccents.js?v=d34fac66049c1e2b';
-import { fruitGeometry, fruitMaps, fruitStemGeometry, fruitColor } from '../FruitAppearance/FruitAppearance.js?v=d34fac66049c1e2b';
-import { OrbitControls } from '../../vendor/three-r186/OrbitControls.js?v=d34fac66049c1e2b';
-import { mergeWood } from './WoodGeometry.js?v=d34fac66049c1e2b';
+import { TreeAccents } from '../TreeAccents/TreeAccents.js?v=140e684974d82ee4';
+import { fruitGeometry, fruitMaps, fruitStemGeometry, fruitColor } from '../FruitAppearance/FruitAppearance.js?v=140e684974d82ee4';
+import { OrbitControls } from '../../vendor/three-r186/OrbitControls.js?v=140e684974d82ee4';
+import { mergeWood } from './WoodGeometry.js?v=140e684974d82ee4';
 const point=p=>new THREE.Vector3(...p);
 // 固定种子只用于造型；果实身份、数量和名次全部来自真实业务数据。
 function random(seed=2317){return()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296;};}
@@ -26,7 +26,7 @@ export class TreeScene {
     this.handleDown=e=>{this.downX=e.clientX;this.downY=e.clientY;};this.handleClick=e=>{if(Math.hypot(e.clientX-(this.downX??e.clientX),e.clientY-(this.downY??e.clientY))>6)return;const r=container.getBoundingClientRect();if(!r.width||!r.height)return;this.pointer.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);this.ray.setFromCamera(this.pointer,this.camera);this.world.updateMatrixWorld(true);const hit=this.fruits&&this.ray.intersectObject(this.fruits)[0];if(hit&&this.posts[hit.instanceId]){this.selectedId=this.posts[hit.instanceId].id;this.transitionDone=false;this.invalidate();selected(this.selectedId);}};
     container.addEventListener('pointerdown',this.handleDown);container.addEventListener('click',this.handleClick);this.observer=new ResizeObserver(()=>this.resize());this.observer.observe(container);
     // 花瓣只需24/30fps；静态/减弱动画模式按需绘制，离屏与后台完全停止。
-    this.animate=time=>{this.frame=null;if(!this.canRender())return;this.dirty=false;this.controls.update();const distant=this.camera.position.distanceTo(this.controls.target)>(this.height||1.2)*2.8;this.crown.count=distant?Math.ceil(this.crown.instanceMatrix.count*.55):this.crown.instanceMatrix.count;this.blossoms.visible=!distant;this.petals.visible=!this.reduced&&!distant;this.accents.update(time,this.reduced,distant);this.animateFruits(time);if(!this.reduced&&!distant)this.fallPetals(time);this.renderer.render(this.scene,this.camera);this.renderedFrames++;this.lastFrame=time;if(!this.reduced||this.dirty||!this.transitionDone)this.schedule();};
+    this.animate=time=>{this.frame=null;if(!this.canRender())return;const redrawPlaques=this.dirty;this.dirty=false;const moved=this.controls.update();const distant=this.camera.position.distanceTo(this.controls.target)>(this.height||1.2)*2.8;this.crown.count=distant?Math.ceil(this.crown.instanceMatrix.count*.55):this.crown.instanceMatrix.count;this.blossoms.visible=!distant;this.petals.visible=!this.reduced&&!distant;this.accents.update(time,this.reduced,distant);this.animateFruits(time);if(!this.reduced&&!distant)this.fallPetals(time);this.renderer.render(this.scene,this.camera);if(this.plaques&&(redrawPlaques||moved))this.projectPlaques(this.plaques);this.renderedFrames++;this.lastFrame=time;if(!this.reduced||this.dirty||!this.transitionDone)this.schedule();};
     this.onControl=()=>this.invalidate();this.controls.addEventListener('change',this.onControl);
     this.onVisibility=()=>{if(document.hidden)this.pause();else this.invalidate();};document.addEventListener('visibilitychange',this.onVisibility);
     this.intersection=new IntersectionObserver(entries=>{this.inViewport=entries[0]?.isIntersecting??true;if(this.inViewport)this.invalidate();else this.pause();});this.intersection.observe(container);
@@ -40,8 +40,35 @@ export class TreeScene {
   setVisible(visible){this.visible=visible;if(visible)this.invalidate();else this.pause();}
   statistics(){return{renderedFrames:this.renderedFrames,fruitBuilds:this.fruitBuilds,drawCalls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,geometries:this.renderer.info.memory.geometries,pixelRatio:this.renderer.getPixelRatio()};}
   zoom(factor){const distance=this.camera.position.distanceTo(this.controls.target);const next=Math.max(this.controls.minDistance,Math.min(this.controls.maxDistance,distance*factor));this.camera.position.sub(this.controls.target).multiplyScalar(next/distance).add(this.controls.target);this.controls.update();this.invalidate();}
+  setPlaques(elements) { this.plaques=elements; this.invalidate(); }
+  setAppearance({shape='original', finish='blossom'}={}) {
+    const [width,height]=({original:[1,1], spreading:[1.2,.89], upright:[.79,1.08]})[shape] || [1,1];
+    const [bark,blossoms,petals]=({
+      blossom:[0xbaa19a,0xffffff,0xf3c4dc], jade:[0x978272,0x9debc2,0xa0e7ce],
+      amber:[0xb48b60,0xffcf83,0xf6be74], snow:[0xaab5c5,0xc7e9ff,0xd1e9fa],
+    })[finish] || [0xbaa19a,0xffffff,0xf3c4dc];
+    const scale=this.height/8.7;
+    this.world.scale.set(width*scale,height*scale,scale);
+    this.barkMaterial.color.setHex(bark);
+    this.crown.material.color.setHex(blossoms);
+    this.petals.material.color.setHex(petals);
+    this.invalidate();
+  }
+  projectPlaques(elements) {
+    this.world.updateMatrixWorld(true);
+    this.camera.updateMatrixWorld();
+    const projected=new THREE.Vector3();
+    elements.forEach((element,index)=>{
+      const anchor=this.plaqueAnchors[index];
+      if (!anchor) return;
+      projected.copy(anchor).applyMatrix4(this.world.matrixWorld).project(this.camera);
+      element.style.setProperty('--pin-x',`${(projected.x+1)*50}%`);
+      element.style.setProperty('--pin-y',`${(1-projected.y)*50}%`);
+    });
+  }
   growTree(){
     const rng=random(),wood=new THREE.MeshStandardMaterial({color:0xbaa19a,map:barkTexture(),roughness:.96});const tips=[];
+    this.barkMaterial=wood;
     const branch=(positions,radius)=>{const curve=new THREE.CatmullRomCurve3(positions.map(point)),segments=24,sides=9,geometry=new THREE.TubeGeometry(curve,segments,radius,sides,false),vertices=geometry.attributes.position;
       for(let ring=0;ring<=segments;ring++){const center=curve.getPointAt(ring/segments),taper=Math.max(.055,(1-ring/segments)**.82);for(let side=0;side<=sides;side++){const index=ring*(sides+1)+side,v=new THREE.Vector3().fromBufferAttribute(vertices,index).sub(center).multiplyScalar(taper).add(center);vertices.setXYZ(index,v.x,v.y,v.z);}}geometry.computeVertexNormals();geometry.computeBoundingSphere();this.world.add(new THREE.Mesh(geometry,wood));return curve;};
     // The trunk bends away from the shore and carries a layered, uneven canopy.
@@ -56,7 +83,7 @@ export class TreeScene {
       [[1.19,5.25,-.16],[.8,6.29,.45],[.0,7.22,1.02],[-.96,7.71,1.15]],
       [[1.36,5.79,-.22],[1.68,6.75,-.04],[2.12,7.51,-.58],[2.58,8.07,-.9]],
     ];
-    limbs.forEach((limb,index)=>{
+    const limbCurves=limbs.map((limb,index)=>{
       const curve=branch(limb,index<4?.29:.22);
       tips.push(limb.at(-1));
       for(let twig=0;twig<3;twig++){
@@ -72,7 +99,11 @@ export class TreeScene {
         branch([start.toArray(),middle.toArray(),end.toArray()],.09);
         tips.push(end.toArray());
       }
+      return curve;
     });
+    // Alternate sides of the crown so even a few plaques hang on separate branches.
+    this.plaqueAnchors=[0,3,2,4,1,6,5,7,3,0,4,2].map((index,position)=>
+      limbCurves[index].getPointAt(position<8?.81:.51));
     const count=this.mobile?2600:6900,texture=flowerTexture(),material=new THREE.MeshStandardMaterial({map:texture,transparent:false,alphaTest:.30,side:THREE.DoubleSide,roughness:.9,emissive:0xa85b79,emissiveIntensity:.25});
     this.crown=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),material,count);const object=new THREE.Object3D();
     for(let i=0;i<count;i++){const center=tips[i%tips.length],a=rng()*Math.PI*2,z=rng()*2-1,r=Math.sqrt(1-z*z),radius=Math.cbrt(rng());object.position.set(center[0]+Math.cos(a)*r*radius*.92,center[1]+z*radius*.66,center[2]+Math.sin(a)*r*radius*.8);object.rotation.set((rng()-.5)*Math.PI,rng()*Math.PI*2,rng()*Math.PI*2);const scale=.19+rng()*.19;object.scale.setScalar(scale);object.updateMatrix();this.crown.setMatrixAt(i,object.matrix);this.crown.setColorAt(i,new THREE.Color().setHSL(.91+rng()*.05,.18+rng()*.18,.68+rng()*.23));}this.world.add(this.crown);

@@ -83,7 +83,7 @@ class ApplicationLayout(unittest.TestCase):
                         ('GET', '/api/conversations/view-preferences'): ('getConversationsViewPreferences', 'chat', 'ConversationViewHttp'),
                         ('DELETE', '/api/reading/progress/:docId'): ('deleteReadingProgressDocId', 'reading', 'ReadingProgressHttp'),
                         ('GET', '/api/reading/progress/:docId'): ('getReadingProgressDocId', 'reading', 'ReadingProgressHttp'),
-                        ('PUT', '/api/reading/progress/:docId'): ('putReadingProgressDocId', 'reading', 'ReadingProgressHttp'),
+                        ('PATCH', '/api/reading/progress/:docId'): ('patchReadingProgressDocId', 'reading', 'ReadingProgressHttp'),
                         ('GET', '/api/tasks/receipts'): ('getTasksReceipts', 'tasks', 'TaskReceiptsHttp'),
                         ('GET', '/api/wishes'): ('getWishes', 'wishes', 'PersonalWishHttp'),
                         ('POST', '/api/wishes'): ('postWishes', 'wishes', 'PersonalWishHttp'),

@@ -1510,6 +1510,12 @@
       "kind": "document"
     },
     {
+      "path": "docs/releases/function3.8.md",
+      "title": "Function3.8 · 三维神树与工作区预览",
+      "category": "releases",
+      "kind": "document"
+    },
+    {
       "path": "docs/releases/test9.1.md",
       "title": "test9.1 版本差异：HTTP/gRPC 架构与性能升级",
       "category": "releases",

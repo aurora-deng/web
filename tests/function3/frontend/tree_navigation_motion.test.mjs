@@ -42,18 +42,19 @@ function transition({reduced=false,controlled=false}={}){
   return {view,surface,root,viewport,changes,animations,scrolls,attributes};
 }
 test('transition fades the surface and restores reading position when using tabs',async()=>{
-  const x=transition();await x.view.navigate('feed',{edge:'start',direction:1});assert.equal(x.animations.length,2);assert.equal(x.scrolls[0],0);
+  const x=transition();const pending=x.view.navigate('feed',{edge:'start',direction:1});
+  assert.deepEqual(x.changes,['feed']);await pending;assert.equal(x.animations.length,1);assert.equal(x.scrolls[0],0);
   x.viewport.scrollY=900;await x.view.navigate('rank',{edge:'start'});await x.view.navigate('feed');assert.equal(x.scrolls.at(-1),900);assert(!x.attributes.has('aria-busy'));x.view.dispose();
 });
 test('reduced motion applies immediately; an upward page change starts at the previous bottom',async()=>{
   const x=transition({reduced:true});await x.view.navigate('feed',{edge:'end',direction:-1});assert.equal(x.animations.length,0);assert.equal(x.scrolls.at(-1),2100);x.view.dispose();
 });
-test('a later tab selection cancels pending animation without applying an obsolete page',async()=>{
+test('a later tab selection replaces the visible page and cancels its motion',async()=>{
   const x=transition({controlled:true});const old=x.view.navigate('feed');const latest=x.view.navigate('rank');
-  x.animations[1].resolve();await Promise.resolve();await Promise.resolve();
-  assert.deepEqual(x.changes,['rank']);x.animations.at(-1).resolve();await latest;assert.equal(await old,false);assert(!x.attributes.has('aria-busy'));x.view.dispose();
+  assert.deepEqual(x.changes,['feed','rank']);x.animations[1].resolve();
+  await latest;assert.equal(await old,false);assert(!x.attributes.has('aria-busy'));x.view.dispose();
 });
-test('clicking the current tab or disposing cancels a pending page change',async()=>{
-  const x=transition({controlled:true});const old=x.view.navigate('feed');await x.view.navigate('tree');assert.equal(await old,false);assert.equal(x.changes.length,0);
-  const pending=x.view.navigate('rank');x.view.dispose();assert.equal(await pending,false);assert.equal(x.changes.length,0);
+test('clicking the current tab or disposing ends motion without restoring an old page',async()=>{
+  const x=transition({controlled:true});const old=x.view.navigate('feed');await x.view.navigate('feed');assert.equal(await old,false);assert.deepEqual(x.changes,['feed']);
+  const pending=x.view.navigate('rank');x.view.dispose();assert.equal(await pending,false);assert.deepEqual(x.changes,['feed','rank']);
 });

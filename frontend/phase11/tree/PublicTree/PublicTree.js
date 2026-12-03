@@ -1,26 +1,12 @@
-import { treeApi } from '../TreeApi/TreeApi.js?v=d34fac66049c1e2b';
-import { wishesApi } from '../../wishes/WishesApi/WishesApi.js?v=d34fac66049c1e2b';
-import { treeCard, playTreeCard } from '../../wishes/TreeCard/TreeCard.js?v=d34fac66049c1e2b';
-import { storyText } from '../StoryPreview/StoryPreview.js?v=d34fac66049c1e2b';
-
-const clusters = [{
-  left: 18, top: 38, phase: 1,
-}, {
-  left: 36, top: 29, phase: 3,
-}, {
-  left: 62, top: 29, phase: 0,
-}, {
-  left: 81, top: 39, phase: 2,
-}];
-const positions = clusters.flatMap(cluster =>
-  Array.from({length:9},(_,index) => ({
-    left:cluster.left+(index%3-1)*5.5+Math.floor(index/3)*1.1,
-    top:cluster.top+Math.floor(index/3)*13+(index%3)*1.1,
-    phase:cluster.phase+(index%4)*.35,
-  })));
+import { treeApi } from '../TreeApi/TreeApi.js?v=140e684974d82ee4';
+import { wishesApi } from '../../wishes/WishesApi/WishesApi.js?v=140e684974d82ee4';
+import { treeCard, playTreeCard } from '../../wishes/TreeCard/TreeCard.js?v=140e684974d82ee4';
+import { storyText } from '../StoryPreview/StoryPreview.js?v=140e684974d82ee4';
+import { hangingPlaque, mountTreeViewport } from '../TreeViewport/TreeViewport.js?v=140e684974d82ee4';
+const capacity=36;
 
 export function mountPublicTree(root, api, openStory) {
-  const stage = root.querySelector('[data-tree-cards]');
+  const viewport=mountTreeViewport(root);
   const ranking = root.querySelector('[data-wish-ranking]');
   const status = root.querySelector('[data-tree-status]');
   const retry = root.querySelector('[data-tree-retry]');
@@ -28,10 +14,10 @@ export function mountPublicTree(root, api, openStory) {
   let inflight, showing, previousSnapshot;
   const viewed = new Set();
 
-  function card(post, rank) {
-    const title = storyText(post).title;
-    const element = treeCard(title, { rank, open: () => open(post.id, element, rank) });
-    return element;
+  function card(post, rank, hanging=false) {
+    const {title,excerpt}=storyText(post);
+    const choose=event=>open(post.id,event.currentTarget,rank);
+    return hanging ? hangingPlaque(title,excerpt,{rank,open:choose}) : treeCard(title,{rank,open:choose});
   }
 
   async function open(id, element, rank) {
@@ -62,22 +48,15 @@ export function mountPublicTree(root, api, openStory) {
     const wishIds=[...wishes.keys()].filter(id=>byId.has(id));
     const signature=JSON.stringify(posts.map(post=>[post.id,post.version,allRank.get(post.id),wishes.get(post.id)]));
     if(signature===previousSnapshot) {
-      status.textContent=posts.length ? `挂了 ${Math.min(posts.length,positions.length)} 篇公开故事` : '还没有公开故事。你可以从广场发布第一篇。';
+      status.textContent=posts.length ? `挂了 ${Math.min(posts.length,capacity)} 篇故事` : '还没有公开故事。你可以从广场发布第一篇。';
       return;
     }
     previousSnapshot=signature;
-    const short=posts.slice(0,positions.length).map((post,index)=>{
-      const spot=positions[index];
-      const element=card(post,allRank.get(post.id));
-      element.style.setProperty('--tree-x',spot.left+'%');
-      element.style.setProperty('--tree-y',spot.top+'%');
-      element.style.setProperty('--tree-phase',-spot.phase+'s');
-      return element;
-    });
-    stage.replaceChildren(...short);
+    const short=posts.slice(0,capacity).map(post=>card(post,allRank.get(post.id),true));
+    viewport.replace(short);
     ranking.hidden=!wishIds.length;
     ranking.querySelector('div').replaceChildren(...wishIds.map(id=>card(byId.get(id),wishes.get(id))));
-    status.textContent=posts.length ? `挂了 ${short.length} 篇公开故事` : '还没有公开故事。你可以从广场发布第一篇。';
+    status.textContent=posts.length ? `挂了 ${short.length} 篇故事${short.length>12?' · 列表可查看全部':''}` : '还没有公开故事。你可以从广场发布第一篇。';
   }
 
   async function refresh() {
@@ -104,7 +83,7 @@ export function mountPublicTree(root, api, openStory) {
           .map(post=>[post.id,post])).values()];
         paint(posts,allRanks.entries,wishRanks);
         if (posts.length && status.textContent==='正在读取公开故事…')
-          status.textContent=`挂了 ${Math.min(posts.length,positions.length)} 篇公开故事`;
+          status.textContent=`挂了 ${Math.min(posts.length,capacity)} 篇故事`;
       } catch (error) {
         status.textContent=error.message;
         retry.hidden=false;
@@ -113,5 +92,5 @@ export function mountPublicTree(root, api, openStory) {
     return inflight;
   }
   retry.onclick=refresh;
-  return {refresh};
+  return {refresh,show:viewport.show};
 }

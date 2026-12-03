@@ -2,6 +2,8 @@
 
 实施基线为 GitHub 分支 `function3.8` 的 `bcb2d73`。本记录对照 UX v2.3 原计划和当前仓库。分期以实际代码、接口和验收结果为准。
 
+以下是 UX v2.3 阶段记录。关于神树、祈福牌、许愿树外观和现有部署，请查看 [UX v2.6 实施记录](ux-v26-implementation.md) 和 [Function3.8 发布说明](../releases/function3.8.md)。
+
 ## 校正结果
 
 | 原计划 | 当前仓库和实施口径 |

@@ -360,6 +360,20 @@ def run(args):
                 body = content.read(MAX_ASSET_BYTES + 1)
             if len(body) > MAX_ASSET_BYTES:
                 return self.reply(413, {'error': '前端资源超过大小限制'})
+            if snapshot.versioned_asset(file,urlsplit(self.path).query):
+                etag='"'+hashlib.sha256(body).hexdigest()+'"'
+                validators={value.strip().removeprefix('W/') for value in self.headers.get('If-None-Match','').split(',')}
+                unchanged=etag in validators or '*' in validators
+                self.send_response(304 if unchanged else 200)
+                self.send_header('Cache-Control','public, max-age=31536000, immutable')
+                self.send_header('ETag',etag)
+                if not unchanged:
+                    self.send_header('Content-Type',mime)
+                    self.send_header('Content-Length',str(len(body)))
+                self.end_headers()
+                if not unchanged and self.command=='GET':
+                    self.wfile.write(body)
+                return
             self.reply(200, body, mime=mime)
 
     class AccountServer(runtime.ThreadingHTTPServer):

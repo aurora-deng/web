@@ -1,5 +1,5 @@
-import { contactsApi } from "../ContactsApi/ContactsApi.js?v=d34fac66049c1e2b";
-import { createFollowContacts } from "../FollowContacts/FollowContacts.js?v=d34fac66049c1e2b";
+import { contactsApi } from "../ContactsApi/ContactsApi.js?v=140e684974d82ee4";
+import { createFollowContacts } from "../FollowContacts/FollowContacts.js?v=140e684974d82ee4";
 export const dependencies={"resources":["$","elements","state"],"commands":["setStatus","toast","initials","setButtonBusy","api","paintAvatar","loadConversations","actionListEmpty","createDirectConversation"],"types":[]};
 /** ContactsController: explicit use cases; shared state/other controllers arrive through context. */
 export function createContactsController(context) {

@@ -31,7 +31,7 @@ test('concurrent workspace session reads share only a pending request', async ()
   assert.equal(requests,2);
 });
 
-test('tree navigation blurs at the swap without an opacity flash and honors reduced motion', async () => {
+test('tree navigation swaps immediately with a short readable fade and honors reduced motion', async () => {
   const element = () => ({append(){}, remove(){}, setAttribute(){}, removeAttribute(){}, style:{}});
   const spans = [];
   const root = {createElement:element,body:element(),documentElement:{scrollHeight:2000}};
@@ -40,13 +40,14 @@ test('tree navigation blurs at the swap without an opacity flash and honors redu
   let reduce = false;
   const viewport = {scrollY:0,innerHeight:700,scrollTo(){}, matchMedia:()=>({matches:reduce})};
   const transition = new TreePageTransition({root,viewport,surface,current:()=>current,apply:value=>{current=value;}});
-  assert.equal(await transition.navigate('feed',{direction:1,source:'wheel'}), true);
+  const pending=transition.navigate('feed',{direction:1,source:'wheel'});
   assert.equal(current,'feed');
-  assert.equal(spans.length,2);
-  assert.equal(spans[0][0].at(-1).filter,spans[1][0][0].filter);
-  assert(spans[0][0].at(-1).opacity>=.6);
+  assert.equal(await pending,true);
+  assert.equal(spans.length,1);
+  assert(spans[0][0][0].opacity>=.8);
+  assert(spans[0][1].duration<200);
   reduce=true;
   assert.equal(await transition.navigate('rank',{direction:1,source:'wheel'}), true);
-  assert.equal(spans.length,2);
+  assert.equal(spans.length,1);
   transition.dispose();
 });

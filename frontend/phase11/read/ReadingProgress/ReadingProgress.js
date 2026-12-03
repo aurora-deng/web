@@ -1,4 +1,4 @@
-import { readingApi } from '../ReadingApi/ReadingApi.js?v=d34fac66049c1e2b';
+import { readingApi } from '../ReadingApi/ReadingApi.js?v=140e684974d82ee4';
 
 const modes = ['read','listen'];
 
@@ -32,7 +32,7 @@ export function connectReadingProgress(api, owner, shelf, {checkbox, status}) {
   }
 
   async function send(id, mode, point) {
-    return api.request(readingApi.putReadingProgressDocId({docId:id}), {
+    return api.request(readingApi.patchReadingProgressDocId({docId:id}), {
       signal:requests.signal, data:{mode,chapter:String(point.chapter),offset:String(point.offset),updatedAt:String(point.updatedAt)},
     });
   }
