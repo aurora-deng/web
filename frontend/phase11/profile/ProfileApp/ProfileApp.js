@@ -1,17 +1,19 @@
-import { treeApi } from "../../tree/TreeApi/TreeApi.js?v=17feb698eaffa78a";
-import { profilesApi } from "../ProfilesApi/ProfilesApi.js?v=17feb698eaffa78a";
-import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=17feb698eaffa78a";
-import { mountProfileSettings } from '../ProfileSettings/ProfileSettings.js?v=17feb698eaffa78a';
-import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=17feb698eaffa78a';
-import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=17feb698eaffa78a';
-import { ActivityPublisher } from '../../shared/ActivityPublisher/ActivityPublisher.js?v=17feb698eaffa78a';
-import { ActivityDetail } from '../../shared/ActivityDetail/ActivityDetail.js?v=17feb698eaffa78a';
-import { AnnouncementPlayer } from '../../shared/AnnouncementPlayer/AnnouncementPlayer.js?v=17feb698eaffa78a';
-import { formatShortDateTime } from '../../shared/TimeFormat/TimeFormat.js?v=17feb698eaffa78a';
+import { contactsApi } from '../../contacts/ContactsApi/ContactsApi.js?v=1fc8b9d200d79382';
+import { chatApi } from '../../chat/ChatApi/ChatApi.js?v=1fc8b9d200d79382';
+import { treeApi } from "../../tree/TreeApi/TreeApi.js?v=1fc8b9d200d79382";
+import { profilesApi } from "../ProfilesApi/ProfilesApi.js?v=1fc8b9d200d79382";
+import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=1fc8b9d200d79382";
+import { mountProfileSettings } from '../ProfileSettings/ProfileSettings.js?v=1fc8b9d200d79382';
+import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=1fc8b9d200d79382';
+import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=1fc8b9d200d79382';
+import { ActivityPublisher } from '../../shared/ActivityPublisher/ActivityPublisher.js?v=1fc8b9d200d79382';
+import { ActivityDetail } from '../../shared/ActivityDetail/ActivityDetail.js?v=1fc8b9d200d79382';
+import { AnnouncementPlayer } from '../../shared/AnnouncementPlayer/AnnouncementPlayer.js?v=1fc8b9d200d79382';
+import { formatShortDateTime } from '../../shared/TimeFormat/TimeFormat.js?v=1fc8b9d200d79382';
 mountNavigation('profile');
 const $=s=>document.querySelector(s),api=new BusinessApi();
 const state={owner:'',self:false,channel:'all',section:'timeline',before:'0',rows:[],audience:''};
-const titles={timeline:'日常，有迹可循',information:'关于我',favorites:'珍藏的故事',settings:'个人设置'};
+const titles={timeline:'个人动态',information:'个人资料',favorites:'我的收藏',settings:'个人设置'};
 const element=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const error=e=>{$('#profile-status').textContent=e.status===401?'请先前往消息页面登录。':e.message;};
 const detail=new ActivityDetail(api,()=>load());
@@ -35,11 +37,12 @@ function render() {
 let version=0;
 async function load(older=false) {
   if (!state.owner || (state.section !== 'timeline' && state.section !== 'favorites')) return;
-  const current=++version;$('#profile-status').textContent='';
+  const current=++version;$('#profile-status').textContent=older?'正在加载更多动态…':'正在加载动态…';
   const before=older?state.before:'0';let rows,next;
   if(state.section==='favorites'){const result=await api.request(activitiesApi.getActivitiesFavorites({}, "before=" + String(before)));rows=result.items;next=result.nextCursor;}
   else{rows=await api.request(activitiesApi.getActivities({}, "author=" + String(state.owner) + "&before=" + String(before) + "&channel=" + String(state.channel)));next=rows.length===24?rows.at(-1).id:'0';}
   if(version!==current)return;
+  $('#profile-status').textContent='';
   state.rows=older?[...state.rows,...rows]:rows;state.before=String(next);$('#older-activities').hidden=!next||String(next)==='0';render();
 }
 document.querySelectorAll('[data-channel]').forEach(b=>b.onclick=()=>{state.channel=b.dataset.channel;document.querySelectorAll('[data-channel]').forEach(x=>x.classList.toggle('active',x===b));load().catch(error);});
@@ -76,14 +79,67 @@ $('#older-activities').onclick=()=>load(true).catch(error);
 $('#publish-activity').onclick=()=>$('#profile-publish-dialog').showModal();
 document.querySelectorAll('[data-close-publisher]').forEach(b=>b.onclick=()=>$('#profile-publish-dialog').close());
 new ActivityPublisher($('#profile-publish-form'),api,{files:()=>[...$('#profile-media-files').files],status:$('#profile-publish-status'),onPublished:async()=>{$('#profile-publish-dialog').close();await load();}});
+async function loadRelationship(profile) {
+  const follow = $('#profile-follow');
+  const message = $('#profile-message');
+  const status = $('#profile-relation-status');
+  const target = { id: String(profile.id) };
+  try {
+    const relation = await api.request(contactsApi.getFollowsId(target));
+    follow.hidden = profile.canFollow !== true;
+    message.hidden = relation.canMessage !== true;
+    follow.textContent = relation.following ? (relation.follower ? '互相关注' : '已关注')
+      : relation.follower ? '回关' : '关注';
+    follow.setAttribute('aria-pressed', String(Boolean(relation.following)));
+    follow.title = relation.following ? '点击取消关注' : '';
+    follow.onclick = async () => {
+      follow.disabled = true;
+      status.textContent = '';
+      try {
+        await api.request(relation.following ? contactsApi.deleteFollowsId(target) : contactsApi.postFollowsId(target));
+        await loadRelationship(profile);
+      } catch (error) {
+        status.textContent = error.message;
+        if (error.uncertain) await loadRelationship(profile);
+      } finally {
+        follow.disabled = false;
+      }
+    };
+    message.onclick = async () => {
+      message.disabled = true;
+      status.textContent = '';
+      try {
+        const conversation = await api.request(chatApi.postConversations({}), {
+          data: { kind: 'direct', peerId: target.id },
+        });
+        location.assign('/phase11/?conversation=' + encodeURIComponent(conversation.id));
+      } catch (error) {
+        status.textContent = error.message;
+        if (error.status === 403) await loadRelationship(profile);
+      } finally {
+        message.disabled = false;
+      }
+    };
+  } catch (error) {
+    follow.hidden = true;
+    message.hidden = true;
+    status.textContent = error.message;
+  }
+}
+
 async function profile() {
-  const p=await api.request(profilesApi.getProfilesUser({"user":(state.owner)}));$('#public-name').textContent=p.displayName;$('#public-handle').textContent='@'+p.username;$('#public-biography').textContent=p.biography||'这个人留了一点神秘感。';
+  const p=await api.request(profilesApi.getProfilesUser({"user":(state.owner)}));$('#public-name').textContent=p.displayName;$('#public-handle').textContent='@'+p.username;const biography = $('#public-biography');
+  biography.textContent = p.biography || '';
+  biography.hidden = !p.biography;
   const avatar=$('#public-avatar');avatar.replaceChildren();if(p.avatarUrl){const img=element('img');img.src=p.avatarUrl;img.alt=p.displayName;avatar.append(img);}else avatar.textContent=[...p.displayName][0]||'N';
   state.self = p.self === true && String(p.id) === String(api.user?.id);
   state.audience = p.audience;
   if (p.audience === 'tree-only') state.channel='tree';
   $('#favorites-tab').hidden = !state.self;
   $('#publish-activity').hidden = !state.self;
+  $('#profile-edit').hidden = !state.self;
+  $('.profile-tabs').hidden = false;
+  if (!state.self) void loadRelationship(p);
   $('#settings-tab').hidden = !state.self;
   settings.setProfile(state.self ? p : null);
   const list=$('#public-information');list.replaceChildren();for(const [label,value] of [['显示名称',p.displayName],['用户名','@'+p.username],['简介',p.biography||'未公开']])list.append(element('dt',label),element('dd',value));

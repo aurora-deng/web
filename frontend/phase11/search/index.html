@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>搜索 · NEBULA</title>
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=1fc8b9d200d79382">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=1fc8b9d200d79382">
+  <link rel="stylesheet" href="/phase11/search/SearchWorkspace.css?v=1fc8b9d200d79382">
+  <script type="module" src="/phase11/search/SearchWorkspace.js?v=1fc8b9d200d79382"></script>
+</head>
+<body>
+  <main class="search-workspace">
+    <h1>搜索</h1>
+    <form id="community-search-form" role="search">
+      <label for="community-search-text" class="sr-only">搜索故事、话题或同学</label>
+      <input id="community-search-text" name="q" type="search" maxlength="64" autocomplete="off" placeholder="搜索故事、话题或同学">
+      <button class="ds-button" data-variant="primary" type="submit">搜索</button>
+      <button id="community-search-cancel" class="ds-button" type="button" hidden>取消</button>
+    </form>
+    <p id="community-search-status" role="status">正在恢复账号…</p>
+    <a id="community-search-login" hidden>登录后继续</a>
+    <section id="community-hot" aria-labelledby="community-hot-title" hidden>
+      <header><h2 id="community-hot-title">热搜榜</h2><p id="community-hot-freshness"></p></header>
+      <ul class="search-items" id="community-hot-list"></ul>
+      <div class="search-actions">
+        <button id="community-hot-expand" type="button" class="ds-button" hidden>查看完整榜单</button>
+        <button id="community-hot-reload" type="button" class="ds-button">刷新榜单</button>
+      </div>
+    </section>
+    <section id="community-search-history" aria-labelledby="community-search-history-title" hidden>
+      <header><h2 id="community-search-history-title">本机搜索历史</h2><button class="ds-button" type="button" id="community-search-clear">清空</button></header>
+      <ul class="search-items" id="community-search-history-list"></ul>
+    </section>
+    <section id="community-search-results" aria-labelledby="community-search-results-title" hidden>
+      <header><h2 id="community-search-results-title">搜索结果</h2></header>
+      <div class="search-actions" role="group" aria-label="结果类型">
+        <button class="ds-button" type="button" data-result="post">帖子</button>
+        <button class="ds-button" type="button" data-result="topic">话题</button>
+        <button class="ds-button" type="button" data-result="user">同学</button>
+      </div>
+      <ul class="search-items" id="community-search-result-list"></ul>
+      <button class="ds-button" type="button" id="community-search-more" hidden>更多结果</button>
+    </section>
+  </main>
+</body>
+</html>

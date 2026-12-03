@@ -1,6 +1,6 @@
-import { treeApi } from '../TreeApi/TreeApi.js?v=17feb698eaffa78a';
-import { formatShortDateTime } from '../../shared/TimeFormat/TimeFormat.js?v=17feb698eaffa78a';
-import { storyText } from '../StoryPreview/StoryPreview.js?v=17feb698eaffa78a';
+import { treeApi } from '../TreeApi/TreeApi.js?v=1fc8b9d200d79382';
+import { formatShortDateTime } from '../../shared/TimeFormat/TimeFormat.js?v=1fc8b9d200d79382';
+import { storyText } from '../StoryPreview/StoryPreview.js?v=1fc8b9d200d79382';
 
 export class CategoryRanking {
   constructor(api, { select, list, updated, onSnapshot, onOpen }) {
@@ -15,6 +15,7 @@ export class CategoryRanking {
       ++this.generation;
       this.pending = null;
       this.onSnapshot([], []);
+      this.updated.textContent = '正在读取…';
       this.message('正在读取所选领域榜单…');
     }
     this.select.value = category;
@@ -26,7 +27,7 @@ export class CategoryRanking {
     const category = this.category;
     const request = this.read(category, this.generation).catch(error => {
       if (this.pending === request) {
-        this.message('榜单暂不可用，刷新后可重试。');
+        this.message('榜单暂不可用。', true);
         this.onSnapshot([], []);
       }
       throw error;
@@ -57,23 +58,21 @@ export class CategoryRanking {
       const post = postsById.get(rank.postId);
       const story = storyText(post);
       const row = document.createElement('li');
-      row.className = index < 3 ? 'rank-featured' : 'rank-row';
+      row.className = 'rank-row';
+      row.dataset.rank = index + 1;
       const open = document.createElement('button');
       open.type = 'button';
       open.dataset.postId = rank.postId;
       const position = document.createElement('strong');
-      position.textContent = String(index + 1).padStart(2, '0');
+      position.textContent = String(index + 1);
       position.className = 'rank-number';
       const summary = document.createElement('span');
       summary.className = 'rank-story';
       const caption = document.createElement('strong');
       caption.textContent = story.title;
       const author = document.createElement('small');
-      author.textContent = `${post.authorName} · ${formatShortDateTime(post.createdAt)}`;
-      const engagement = document.createElement('span');
-      engagement.className = 'rank-engagement';
-      engagement.textContent = `${post.likes ?? 0} 点赞 · ${post.repliers ?? 0} 人讨论`;
-      summary.append(caption, author, engagement);
+      author.textContent = post.authorName;
+      summary.append(caption, author);
       if (story.example) {
         const badge = document.createElement('small');
         badge.className = 'story-example';
@@ -91,11 +90,18 @@ export class CategoryRanking {
     this.onSnapshot(ranks, posts);
   }
 
-  message(text) {
+  message(text, retry = false) {
     this.signature = '';
     const row = document.createElement('li');
     row.className = 'rank-message';
     row.textContent = text;
+    if (retry) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = '重试';
+      button.onclick = () => this.refresh().catch(() => {});
+      row.append(button);
+    }
     this.list.replaceChildren(row);
   }
 }

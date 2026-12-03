@@ -1,4 +1,4 @@
-import { chatApi } from '../ChatApi/ChatApi.js?v=17feb698eaffa78a';
+import { chatApi } from '../ChatApi/ChatApi.js?v=1fc8b9d200d79382';
 
 export function messageThreadRoot(message) {
   if (message.threadRootId) return String(message.threadRootId);

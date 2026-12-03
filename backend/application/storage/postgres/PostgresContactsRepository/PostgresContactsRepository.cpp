@@ -47,6 +47,75 @@ constexpr std::string_view kFriendColumns =
     "(extract(epoch FROM created_at) * 1000000)::bigint, "
     "(extract(epoch FROM decided_at) * 1000000)::bigint";
 }
+
+std::vector<FollowContact> PostgresContactsRepository::listFollows(
+    PGconn *connection, UserId owner, UserId after, std::size_t limit)
+{
+    const auto result = query(connection,
+        "WITH edges AS ("
+        " SELECT target_id AS peer, true AS following FROM user_follows"
+        " WHERE owner_id=$1::bigint AND target_id>$2::bigint"
+        " UNION ALL SELECT owner_id, false FROM user_follows"
+        " WHERE target_id=$1::bigint AND owner_id>$2::bigint"
+        ") SELECT u.id,u.username,u.display_name,bool_or(e.following),"
+        " bool_or(NOT e.following), EXISTS (SELECT 1 FROM active_friendships f"
+        " WHERE f.user_low_id=LEAST(u.id,$1::bigint)"
+        " AND f.user_high_id=GREATEST(u.id,$1::bigint))"
+        " FROM edges e JOIN users u ON u.id=e.peer WHERE NOT u.disabled"
+        " GROUP BY u.id ORDER BY u.id LIMIT $3::bigint",
+        {number(owner), number(after), number(limit)});
+    std::vector<FollowContact> contacts;
+    contacts.reserve(result.rows());
+    for (int row = 0; row < result.rows(); ++row)
+        contacts.push_back({std::stoull(result.value(row, 0)), result.value(row, 1),
+            result.value(row, 2), decodeBool(result, row, 3), decodeBool(result, row, 4),
+            decodeBool(result, row, 5)});
+    return contacts;
+}
+
+FollowWrite PostgresContactsRepository::setUserFollow(
+    PGconn *connection, UserId owner, UserId target, bool follow)
+{
+    const auto result = query(connection, "SELECT write_user_follow($1::bigint,$2::bigint,$3::boolean)",
+        {number(owner), number(target), follow ? "true" : "false"});
+    return decodeBool(result, 0, 0) ? FollowWrite::Applied : FollowWrite::Unavailable;
+}
+
+DirectMessageAudience PostgresContactsRepository::directMessageAudience(PGconn *connection, UserId owner)
+{
+    const auto row = query(connection, "SELECT audience FROM direct_message_privacy WHERE user_id=$1::bigint",
+                           {number(owner)});
+    if (!row.rows()) return DirectMessageAudience::Friends;
+    const auto value = row.value(0, 0);
+    if (value == "everyone") return DirectMessageAudience::Everyone;
+    if (value == "followers") return DirectMessageAudience::Followers;
+    return DirectMessageAudience::Friends;
+}
+
+void PostgresContactsRepository::setDirectMessageAudience(
+    PGconn *connection, UserId owner, DirectMessageAudience audience)
+{
+    const auto value = audience == DirectMessageAudience::Everyone ? "everyone" :
+                       audience == DirectMessageAudience::Followers ? "followers" : "friends";
+    command(connection, "INSERT INTO direct_message_privacy(user_id,audience) VALUES($1::bigint,$2)"
+            " ON CONFLICT(user_id) DO UPDATE SET audience=EXCLUDED.audience", {number(owner), value});
+}
+
+bool PostgresContactsRepository::directMessageAllowed(PGconn *connection, UserId sender, UserId recipient)
+{
+    const auto row = query(connection,
+        "SELECT NOT EXISTS(SELECT 1 FROM user_blocks WHERE"
+        " (blocker_id=$1::bigint AND blocked_id=$2::bigint) OR"
+        " (blocker_id=$2::bigint AND blocked_id=$1::bigint)) AND ("
+        " EXISTS(SELECT 1 FROM active_friendships WHERE user_low_id=LEAST($1::bigint,$2::bigint)"
+        " AND user_high_id=GREATEST($1::bigint,$2::bigint))"
+        " OR EXISTS(SELECT 1 FROM direct_message_privacy p WHERE p.user_id=$2::bigint AND"
+        " (p.audience='everyone' OR (p.audience='followers' AND EXISTS("
+        " SELECT 1 FROM user_follows WHERE owner_id=$1::bigint AND target_id=$2::bigint)))))",
+        {number(sender), number(recipient)});
+    return decodeBool(row, 0, 0);
+}
+
 FriendRequest PostgresContactsRepository::createFriendRequest(PGconn *connection, FriendRequest request)
 {
 
@@ -71,11 +140,15 @@ std::optional<FriendRequest> PostgresContactsRepository::findFriendRequest(PGcon
 
 bool PostgresContactsRepository::decideFriendRequest(PGconn *connection, FriendRequestId id, UserId receiver, FriendRequestState decision, TimePoint now)
 {
-
+    query(connection, "SELECT lock_social_pair(sender_id,receiver_id) FROM friend_requests"
+        " WHERE id=$1::bigint AND receiver_id=$2::bigint", {number(id), number(receiver)});
     const auto result = query(connection,
         "WITH decided AS ("
         " UPDATE friend_requests SET state=$3, decided_at=to_timestamp($4::double precision/1000000.0)"
         " WHERE id=$1::bigint AND receiver_id=$2::bigint AND state='pending'"
+        " AND ($3<>'accepted' OR NOT EXISTS (SELECT 1 FROM user_blocks b WHERE"
+        " (b.blocker_id=sender_id AND b.blocked_id=receiver_id) OR"
+        " (b.blocker_id=receiver_id AND b.blocked_id=sender_id)))"
         " RETURNING sender_id, receiver_id, state"
         "), friendship AS ("
         " INSERT INTO friendships(user_low_id,user_high_id)"
@@ -90,8 +163,8 @@ bool PostgresContactsRepository::areFriends(PGconn *connection, UserId first, Us
 {
 
     return query(connection,
-        "SELECT 1 FROM friendships WHERE user_low_id=LEAST($1::bigint,$2::bigint) "
-        "AND user_high_id=GREATEST($1::bigint,$2::bigint)",
+        "SELECT 1 FROM active_friendships WHERE user_low_id=LEAST($1::bigint,$2::bigint) "
+        "AND user_high_id=GREATEST($1::bigint,$2::bigint) LIMIT 1",
         {number(first), number(second)}).rows() == 1;
 }
 
@@ -99,8 +172,8 @@ std::vector<UserId> PostgresContactsRepository::listFriendIds(PGconn *connection
 {
 
     const auto result = query(connection,
-        "SELECT CASE WHEN user_low_id=$1::bigint THEN user_high_id ELSE user_low_id END "
-        "FROM friendships WHERE user_low_id=$1::bigint OR user_high_id=$1::bigint "
+        "SELECT DISTINCT CASE WHEN user_low_id=$1::bigint THEN user_high_id ELSE user_low_id END "
+        "FROM active_friendships WHERE user_low_id=$1::bigint OR user_high_id=$1::bigint "
         "ORDER BY 1", {number(user)});
     std::vector<UserId> friends;
     friends.reserve(result.rows());
@@ -126,18 +199,9 @@ std::vector<FriendRequest> PostgresContactsRepository::pendingRequests(PGconn *c
 bool PostgresContactsRepository::removeFriendship(PGconn *connection, UserId first, UserId second)
 {
 
-    const auto result = query(connection,
-        "WITH removed AS ("
-        " DELETE FROM friendships WHERE user_low_id=LEAST($1::bigint,$2::bigint)"
-        " AND user_high_id=GREATEST($1::bigint,$2::bigint) RETURNING 1"
-        "), cleared AS ("
-        " DELETE FROM contact_preferences WHERE ("
-        " (owner_id=$1::bigint AND contact_id=$2::bigint) OR"
-        " (owner_id=$2::bigint AND contact_id=$1::bigint))"
-        " AND EXISTS (SELECT 1 FROM removed) RETURNING 1"
-        ") SELECT count(*) FROM removed",
-        {number(first), number(second)});
-    return result.value(0, 0) == "1";
+    const auto result = query(connection, "SELECT remove_social_friend($1::bigint,$2::bigint)",
+                              {number(first), number(second)});
+    return decodeBool(result, 0, 0);
 }
 
 ContactSettings PostgresContactsRepository::contactSettings(PGconn *connection, UserId owner, UserId contact)
@@ -154,11 +218,11 @@ ContactSettings PostgresContactsRepository::contactSettings(PGconn *connection, 
 
 bool PostgresContactsRepository::updateContactSettings(PGconn *connection, UserId owner, UserId contact, std::string remark, bool notificationsMuted)
 {
-
+    query(connection, "SELECT lock_social_pair($1::bigint,$2::bigint)", {number(owner), number(contact)});
     return query(connection,
         "INSERT INTO contact_preferences(owner_id,contact_id,remark,notifications_muted) "
         "SELECT $1::bigint,$2::bigint,$3,$4::boolean WHERE EXISTS ("
-        " SELECT 1 FROM friendships WHERE user_low_id=LEAST($1::bigint,$2::bigint)"
+        " SELECT 1 FROM active_friendships WHERE user_low_id=LEAST($1::bigint,$2::bigint)"
         " AND user_high_id=GREATEST($1::bigint,$2::bigint)) "
         "ON CONFLICT(owner_id,contact_id) DO UPDATE SET "
         "remark=EXCLUDED.remark,notifications_muted=EXCLUDED.notifications_muted "
@@ -169,7 +233,7 @@ bool PostgresContactsRepository::updateContactSettings(PGconn *connection, UserI
 
 bool PostgresContactsRepository::blockUser(PGconn *connection, UserId blocker, UserId blocked, TimePoint now)
 {
-
+    query(connection, "SELECT lock_social_pair($1::bigint,$2::bigint)", {number(blocker), number(blocked)});
     const auto result = query(connection,
         "WITH inserted AS ("
         " INSERT INTO user_blocks(blocker_id,blocked_id,created_at)"

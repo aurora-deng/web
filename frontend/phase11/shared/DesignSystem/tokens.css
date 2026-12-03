@@ -1,235 +1,174 @@
-/* ============================================================================
-   NEBULA Design System v1 · tokens.css
-   ----------------------------------------------------------------------------
-   唯一色板与尺度来源。旧布局样式后依次加载 tokens、base、workspace 桥接；
-   动态组件也只引用语义变量，不再追加一套颜色覆盖样式。
-
-   三层结构：
-     1. 原始色阶  --n-*      只允许语义层引用，组件层禁止使用
-     2. 语义层    --text/--accent/--surface ...  组件层只许用这一层
-     3. 工作区层  body[data-workspace=*]  只改「表面色」和「强调色」两项
-
-   对比度（WCAG 2.1 实测，全部 ≥ 4.5:1 正文标准）：
-     --text   #EEF3FC / 任意深色表面      15.67  AAA
-     --text-2 #B8C4D9 / 任意深色表面       9.91  AAA
-     --text-3 #93A3BC / 最暗表面 #141A24   6.82  AA
-     白字 / --accent #6C58F0               4.89  AA
-     玫瑰 #E7BBD4 上深字 #2B1C26           9.61  AAA
-   ========================================================================== */
-
+/* NEBULA shared colour, typography, spacing and motion roles. */
 :root {
   color-scheme: dark;
+  --bg: #0E1116;
+  --bg-sunken: #0A0D11;
+  --surface: #171C24;
+  --surface-2: #1E2530;
+  --surface-3: #293445;
+  --border: #2A323E;
+  --border-strong: #3A4553;
+  --control-border: #657187;
+  --text: #E9EEF5;
+  --text-muted: #A8B3C4;
+  --text-faint: #828EA1;
+  --text-inverse: #0A0D11;
 
-  /* ---- 1. 原始色阶（禁止在组件里直接引用） ---------------------------- */
-  --n-ink-950: #0B0F16;
-  --n-ink-900: #0E1219;
-  --n-ink-850: #121821;
-  --n-ink-800: #161C26;
-  --n-ink-750: #1B222D;
-  --n-ink-700: #222B38;
-  --n-ink-600: #2C3746;
-  --n-ink-500: #3B4959;
-
-  --n-slate-100: #EEF3FC;
-  --n-slate-200: #D5DEEC;
-  --n-slate-300: #B8C4D9;
-  --n-slate-400: #93A3BC;
-  --n-slate-500: #7A8AA3;
-  --n-slate-600: #5E6C82;
-
-  --n-violet-200: #DDD7FF;
-  --n-violet-300: #C3B8FF;
-  --n-violet-400: #A99BFF;
-  --n-violet-500: #8A78FF;
-  --n-violet-600: #6C58F0;
-  --n-violet-700: #5844CE;
-  --n-violet-800: #3F2F9C;
-
-  --n-rose-200: #F6DDEA;
-  --n-rose-300: #E7BBD4;
-  --n-rose-400: #D9A7C4;
-  --n-rose-500: #C58BAB;
-  --n-rose-600: #A9688A;
-  --n-rose-700: #8A4467;
-
-  --n-green-400: #3FD69B;
-  --n-green-600: #12A06E;
-  --n-green-700: #0B7355;
-  --n-amber-400: #F2B440;
-  --n-amber-700: #8A5A00;
-  --n-red-400: #FF8090;
-  --n-red-600: #D93B4C;
-  --n-red-700: #B3261E;
-
-  /* ---- 2. 语义层（组件唯一可用层） ------------------------------------ */
-  /* 文本 */
-  --text: #eef6f2;
-  --text-2: #c0d1c9;
-  --text-3: #9fb4aa;
-  --text-inverse: var(--n-ink-950);
-
-  /* 分隔与描边 */
-  --line: rgba(156, 187, 172, .18);
-  --line-strong: rgba(156, 187, 172, .34);
-
-  /* 强调色：全站唯一「这是主操作」信号 */
-  --brand: #1e755f;
-  --brand-text: #9de0c4;
-  --on-brand: #FFFFFF;
-  --brand-soft: rgba(98, 203, 163, .15);
-  --accent: #1e755f;
-  --accent-hover: #226f5a;
-  --accent-text: #9de0c4;
-  --accent-soft: rgba(98, 203, 163, .15);
-  --accent-softer: rgba(98, 203, 163, .08);
+  --accent: #4FE3F5;
+  --accent-solid: #0B7C93;
+  --accent-solid-hover: #0A6E82;
+  --accent-soft: rgba(79, 227, 245, .12);
+  --accent-softer: rgba(79, 227, 245, .08);
   --on-accent: #FFFFFF;
-  --focus: #9de0c4;
-
-  /* 状态色：只表示状态，不用于装饰 */
-  --success: var(--n-green-400);
-  --warning: var(--n-amber-400);
-  --danger: var(--n-red-400);
-  /* 状态色作为「底」时，上面的字该用什么颜色 */
+  --highlight: #FFD54A;
+  --highlight-text: var(--highlight);
+  --coral: #FF6E8A;
+  --coral-text: var(--coral);
+  --success: #5BE7B0;
+  --warning: #FFB84D;
+  --danger: #FF6B7A;
+  --danger-solid: #B3263C;
   --on-success: #04231A;
   --on-warning: #2A1D00;
   --on-danger: #2B0B11;
 
-  /* 表面（工作区覆盖） */
-  --bg: #131d1a;
-  --surface: #1a2622;
-  --surface-2: #21302b;
-  --surface-3: #2b3b34;
+  --shadow-color: #000000;
+  --reader-night-bg: #0A0D11;
+  --reader-night-text: #E9EEF5;
+  --overlay: #050914;
+  --bubble-own-bg: #193D48;
+  --bubble-own-text: #E9F7FA;
+  --scene-bg: #111A27;
+  --scene-haze: #295568;
+  --scene-glow: #4FE3F5;
+  --chat-tree-flower: #FF9FB2;
+  --chat-tree-flower-light: #FFE2E9;
+  --chat-tree-leaf: #82C7AA;
+  --landscape-opacity: .38;
+  --chart-1: #4FE3F5;
+  --chart-2: #5BE7B0;
+  --chart-3: #FFD54A;
+  --chart-4: #FF6E8A;
+  --chart-5: #8FB9FF;
+  --chart-6: #FFB84D;
 
-  /* ---- 3. 字号阶梯（9 档，下限 12px） -------------------------------- */
-  --fs-micro: 12px;   /* 时间戳 / 徽标计数 / kbd：只读一眼的数字，不是正文 */
-  --fs-meta: 13px;    /* 次要元信息：作者、成员角色、说明 */
-  --fs-label: 13px;   /* 表单标签、小号按钮 */
-  --fs-base: 14px;    /* 界面正文、列表项、控件 */
-  --fs-body: 15px;    /* 需连续阅读的正文：消息、帖子、简介 */
-  --fs-lead: 17px;    /* 引导语 */
+  --text-2: var(--text-muted);
+  --text-3: var(--text-faint);
+  --line: var(--border);
+  --line-strong: var(--border-strong);
+  --accent-text: var(--accent);
+  --accent-hover: var(--accent-solid-hover);
+  --brand: var(--accent-solid);
+  --brand-text: var(--accent);
+  --brand-soft: var(--accent-soft);
+  --on-brand: var(--on-accent);
+  --focus: var(--accent);
+  --field-bg: var(--surface-2);
+  --panel-glass: color-mix(in srgb, var(--surface) 96%, transparent);
+  --landscape-edge: color-mix(in srgb, var(--bg) 35%, transparent);
+  --workspace-glass: color-mix(in srgb, var(--surface) 88%, transparent);
+  --workspace-tint: color-mix(in srgb, var(--bg) 31%, transparent);
+
+  --fs-micro: 11px;
+  --fs-meta: 12px;
+  --fs-label: 13px;
+  --fs-base: 15px;
+  --fs-body: 15px;
+  --fs-lead: 17px;
   --fs-h3: 20px;
-  --fs-h2: 26px;
-  --fs-h1: 34px;
-
-  /* 行高 */
-  --lh-tight: 1.25;
+  --fs-h2: 24px;
+  --fs-h1: 30px;
+  --lh-tight: 1.35;
   --lh-snug: 1.45;
-  --lh-base: 1.6;
-  --lh-body: 1.7;
-
-  /* 字重 */
+  --lh-base: 1.5;
+  --lh-body: 1.5;
   --fw-regular: 400;
   --fw-medium: 500;
   --fw-semibold: 600;
   --fw-bold: 700;
 
-  /* ---- 4. 间距（4 的倍数） ------------------------------------------- */
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
   --sp-4: 16px;
+  --sp-5: 20px;
   --sp-6: 24px;
   --sp-8: 32px;
   --sp-12: 48px;
   --sp-16: 64px;
 
-  /* ---- 5. 圆角 / 层级 / 动效 ----------------------------------------- */
-  --r-xs: 6px;
-  --r-sm: 8px;
-  --r-md: 12px;
-  --r-lg: 16px;
-  --r-xl: 22px;
+  --r-xs: 8px;
+  --r-sm: 12px;
+  --r-md: 14px;
+  --r-lg: 18px;
+  --r-xl: 24px;
   --r-pill: 999px;
-
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, .28);
-  --shadow-2: 0 8px 24px -6px rgba(0, 0, 0, .45);
-  --shadow-3: 0 24px 64px -12px rgba(0, 0, 0, .55);
-
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, .16);
+  --shadow-2: 0 8px 24px rgba(0, 0, 0, .22);
+  --shadow-3: 0 16px 40px rgba(0, 0, 0, .32);
+  --dur-press: 90ms;
   --dur-fast: 140ms;
-  --dur: 220ms;
-  --dur-slow: 400ms;
-  --ease: cubic-bezier(.2, .7, .25, 1);
+  --dur: 200ms;
+  --dur-slow: 280ms;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --ease-drawer: cubic-bezier(.22, 1, .36, 1);
 
-  /* ---- 6. 布局常量 --------------------------------------------------- */
   --nav-h: 64px;
-  --nav-h-mobile: 56px;
+  --nav-h-mobile: 96px;
+  --nav-bottom: 60px;
+  --sidebar-expanded: 232px;
+  --sidebar-collapsed: 72px;
   --rail-w: 68px;
   --list-w: 288px;
   --aside-w: 320px;
-  --reading-max: 680px;   /* 消息列 / 正文列限宽，超过就是空白死区 */
+  --reading-max: 680px;
 }
 
-/* ---- 浅色主题 ---------------------------------------------------------- */
 :root[data-theme=light] {
   color-scheme: light;
-  --text: #182821;
-  --text-2: #41574c;
-  --text-3: #52685d;
+  --bg: #F6F8FB;
+  --bg-sunken: #EBF0F6;
+  --surface: #FFFFFF;
+  --surface-2: #EEF2F7;
+  --surface-3: #E4EBF3;
+  --border: #DDE4EE;
+  --border-strong: #B1BECE;
+  --control-border: #738297;
+  --text: #101620;
+  --text-muted: #48566B;
+  --text-faint: #5F6C7E;
   --text-inverse: #FFFFFF;
 
-  --line: rgba(24, 59, 44, .15);
-  --line-strong: rgba(24, 59, 44, .28);
-
-  --brand: #1c6c56;
-  --brand-text: #155340;
-  --brand-soft: rgba(31, 122, 99, .12);
-  --accent: #1c6c56;
-  --accent-hover: #155340;
-  --accent-text: #155340;
-  --accent-soft: rgba(31, 122, 99, .12);
-  --accent-softer: rgba(31, 122, 99, .07);
-  --on-accent: #FFFFFF;
-  --focus: #1c6c56;
-
-  --success: var(--n-green-700);
-  --warning: var(--n-amber-700);
-  --danger: var(--n-red-700);
+  --accent: #0A6E82;
+  --accent-soft: rgba(11, 124, 147, .12);
+  --accent-softer: rgba(11, 124, 147, .07);
+  --highlight-text: #8A5300;
+  --coral-text: #C0263C;
+  --success: #0B7355;
+  --warning: #805100;
+  --danger: #B3263C;
   --on-success: #FFFFFF;
   --on-warning: #FFFFFF;
   --on-danger: #FFFFFF;
 
-  --bg: #f3f7f4;
-  --surface: #FFFFFF;
-  --surface-2: #edf4f0;
-  --surface-3: #e3eee8;
-
-  --shadow-1: 0 1px 2px rgba(16, 32, 56, .06);
-  --shadow-2: 0 8px 24px -10px rgba(16, 32, 56, .18);
-  --shadow-3: 0 24px 64px -18px rgba(16, 32, 56, .24);
-}
-
-/* Shared component roles. No component owns a private hard-coded palette. */
-:root {
-  --field-bg: var(--surface-2);
-  --panel-glass: color-mix(in srgb, var(--surface) 96%, transparent);
-  --shadow-color: #000000;
-  --overlay: #050914;
-  --bubble-own-bg: #25473b;
-  --bubble-own-text: #edf7f1;
-  --scene-bg: #171D2D;
-  --scene-haze: #313044;
-  --scene-glow: #A9688A;
-  --chat-tree-flower: #CE8FAF;
-  --chat-tree-flower-light: #F8D8E7;
-  --chat-tree-leaf: #94B3A3;
-  --landscape-opacity: .57;
-  --landscape-edge: color-mix(in srgb, var(--bg) 35%, transparent);
-  --workspace-glass: color-mix(in srgb, var(--surface) 80%, transparent);
-  --workspace-tint: color-mix(in srgb, var(--bg) 31%, transparent);
-}
-:root[data-theme=light] {
   --shadow-color: #102038;
-  --overlay: #182038;
-  --bubble-own-bg: #dceee3;
-  --bubble-own-text: #18382b;
-  --scene-bg: #ECE5F1;
-  --scene-haze: #FEF6F5;
-  --scene-glow: #C58BAB;
-  --chat-tree-flower: #DF9DBE;
-  --chat-tree-flower-light: #FFF0F6;
-  --chat-tree-leaf: #759C87;
-  --landscape-opacity: .72;
-  --landscape-edge: color-mix(in srgb, var(--bg) 37%, transparent);
-  --workspace-glass: color-mix(in srgb, var(--surface) 83%, transparent);
-  --workspace-tint: color-mix(in srgb, var(--bg) 27%, transparent);
+  --overlay: #172C42;
+  --bubble-own-bg: #D8F1F5;
+  --bubble-own-text: #183541;
+  --scene-bg: #EAF3FA;
+  --scene-haze: #CFE6EE;
+  --scene-glow: #0B7C93;
+  --chat-tree-flower: #E27A91;
+  --chat-tree-flower-light: #FFF0F4;
+  --chat-tree-leaf: #679A83;
+  --landscape-opacity: .44;
+  --chart-1: #0A6E82;
+  --chart-2: #0B7355;
+  --chart-3: #8A5300;
+  --chart-4: #C0263C;
+  --chart-5: #3B5D9A;
+  --chart-6: #985020;
+  --shadow-1: 0 1px 2px rgba(16, 32, 56, .06);
+  --shadow-2: 0 8px 24px rgba(16, 32, 56, .12);
+  --shadow-3: 0 16px 40px rgba(16, 32, 56, .18);
 }

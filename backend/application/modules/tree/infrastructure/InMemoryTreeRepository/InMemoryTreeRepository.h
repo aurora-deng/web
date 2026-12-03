@@ -34,6 +34,7 @@ public:
     void seedActor(Actor actor);
     bool friendsCanView(Id author,Id viewer)const override;
     void seedFriendship(Id first,Id second);
+    void seedFollow(Id owner,Id target);
     void seedCategory(TreeCategory category);
     void seedMedia(Id owner, TreeMedia media);
     std::vector<DomainEvent> events() const;
@@ -49,6 +50,7 @@ private:
         std::map<Id, TreeReply> replies;
         std::set<std::pair<Id, Id>> likes;
         std::set<std::pair<Id, Id>> friendships;
+        std::set<std::pair<Id, Id>> follows;
         std::vector<DomainEvent> events;
     } state_;
     mutable std::recursive_mutex mutex_;

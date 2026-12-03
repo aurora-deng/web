@@ -1,6 +1,6 @@
-import { contactsApi } from "../../contacts/ContactsApi/ContactsApi.js?v=17feb698eaffa78a";
-import { chatApi } from "../ChatApi/ChatApi.js?v=17feb698eaffa78a";
-import { matchesRecallReceipt, recalledFromReceipt } from '../MessageRecall/MessageRecall.js?v=17feb698eaffa78a';
+import { contactsApi } from "../../contacts/ContactsApi/ContactsApi.js?v=1fc8b9d200d79382";
+import { chatApi } from "../ChatApi/ChatApi.js?v=1fc8b9d200d79382";
+import { matchesRecallReceipt, recalledFromReceipt } from '../MessageRecall/MessageRecall.js?v=1fc8b9d200d79382';
 export const dependencies={"resources":["$","unreadWatermarks","wsBackoff","sseBackoff","elements","state","history","sender","runtime"],"commands":["setStatus","toast","createClientId","rememberMessageId","advanceConversationSequence","bumpUnread","clearConversationView","api","renderConversations","loadConversations","openConversation","renderConversationMembers","renderGroupGovernance","createMessageElement","renderCurrentMessages","scrollMessages","refreshMessageReceipts","generationElement","appendMessage","applyRecall","refreshCancelButton","renderContactLists","renderFriendPreview","loadFriendsPreview","loadContacts"],"types":[]};
 /** RealtimeController: explicit use cases; shared state/other controllers arrive through context. */
 export function createRealtimeController(context) {

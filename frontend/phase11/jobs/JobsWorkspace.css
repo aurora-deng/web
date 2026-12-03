@@ -36,3 +36,21 @@ body[data-workspace="jobs"]{background:var(--bg);color:var(--text);font-family:s
 .resume-pdf-pages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:16px}
 .resume-pdf-pages figure{margin:0;min-width:0}.resume-pdf-pages img{display:block;width:100%;max-height:330px;object-fit:contain;object-position:top;border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
 @media(max-width:760px){.jobs-workspace{padding:18px 12px 86px}.jobs-hero,.jobs-panel{padding:19px}.panel-heading{flex-direction:column}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.advice-grid,.job-filters{grid-template-columns:1fr}.job-card{align-items:start;flex-direction:column}.job-actions{width:100%}}
+
+.job-card > div { min-width: 0; overflow-wrap: anywhere; }
+.job-salary { display: block; color: var(--accent-text); margin-bottom: var(--sp-2); }
+.job-tags { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-2); }
+.job-tags span { padding: 2px var(--sp-2); background: var(--surface-2); border-radius: var(--r-pill); font-size: var(--fs-meta); }
+#job-detail {
+  position: fixed; inset: 0 0 0 auto; margin: 0; width: min(100%, 520px); height: 100dvh;
+  max-width: none; max-height: 100dvh; padding: var(--sp-6); overflow: auto;
+  color: var(--text); background: var(--surface); border: 1px solid var(--line-strong);
+}
+#job-detail::backdrop { background: color-mix(in srgb, var(--overlay) 65%, transparent); }
+#job-detail header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-3); }
+#job-detail-title { margin: 0; overflow-wrap: anywhere; }
+#job-detail-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+#job-detail-activity { color: var(--text-muted); }
+@media (max-width:760px) {
+  #job-detail { inset: auto 0 0; width: 100%; height: auto; max-height: 86dvh; border-radius: var(--r-lg) var(--r-lg) 0 0; }
+}

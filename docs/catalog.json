@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-11-30",
+  "generated": "2026-12-03",
   "scope": "public human-readable documents; raw evidence and local account files excluded",
   "documents": [
     {
@@ -1042,26 +1042,26 @@
       "kind": "document"
     },
     {
-      "path": "docs/function3/model-benchmark.md",
-      "title": "离线合成模型对比",
-      "category": "function3",
-      "kind": "document"
-    },
-    {
       "path": "docs/function3/job-workspace.md",
-      "title": "独立求职工作台",
+      "title": "独立求职工作台：首轮交付与验收",
       "category": "function3",
       "kind": "document"
     },
     {
       "path": "docs/function3/local-reader.md",
-      "title": "本地阅读与听书",
+      "title": "本地阅读与听书首版",
       "category": "function3",
       "kind": "document"
     },
     {
       "path": "docs/function3/matlab-worksheet.md",
       "title": "本机 MATLAB 多项式演示",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
+      "path": "docs/function3/model-benchmark.md",
+      "title": "离线合成模型对比",
       "category": "function3",
       "kind": "document"
     },
@@ -1086,6 +1086,12 @@
     {
       "path": "docs/function3/source-layout-guidelines.md",
       "title": "源码目录规范与分阶段迁移",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
+      "path": "docs/function3/ux-v2-implementation.md",
+      "title": "NEBULA UX v2 实施记录",
       "category": "function3",
       "kind": "document"
     },

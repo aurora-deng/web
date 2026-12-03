@@ -1,13 +1,13 @@
-import { webAiApi } from '../../ai/WebAiApi/WebAiApi.js?v=17feb698eaffa78a';
-import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=17feb698eaffa78a';
-import { modelConnection, openModelConnection, requestOwnModel, resetModelConnection, restoreModelMode } from '../ModelConnection/ModelConnection.js?v=17feb698eaffa78a';
-import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=17feb698eaffa78a';
-import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=17feb698eaffa78a';
-import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=17feb698eaffa78a';
-import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=17feb698eaffa78a';
-import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=17feb698eaffa78a';
-import { WebAssistantHistory } from './WebAssistantHistory.js?v=17feb698eaffa78a';
-import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=17feb698eaffa78a';
+import { webAiApi } from '../../ai/WebAiApi/WebAiApi.js?v=1fc8b9d200d79382';
+import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=1fc8b9d200d79382';
+import { modelConnection, openModelConnection, requestOwnModel, resetModelConnection, restoreModelMode } from '../ModelConnection/ModelConnection.js?v=1fc8b9d200d79382';
+import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=1fc8b9d200d79382';
+import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=1fc8b9d200d79382';
+import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=1fc8b9d200d79382';
+import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=1fc8b9d200d79382';
+import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=1fc8b9d200d79382';
+import { WebAssistantHistory } from './WebAssistantHistory.js?v=1fc8b9d200d79382';
+import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=1fc8b9d200d79382';
 
 const make = (tag, content, className) => {
   const element = document.createElement(tag);

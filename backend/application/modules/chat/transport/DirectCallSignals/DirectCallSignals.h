@@ -1,6 +1,7 @@
 #pragma once
 
 #include "backend/application/modules/shared/domain/IdentityTypes/IdentityTypes.h"
+#include "backend/application/modules/chat/domain/DirectCallMedia/DirectCallMedia.h"
 #include "backend/application/runtime/BoundedExecutor/BoundedExecutor.h"
 
 #include <chrono>
@@ -34,6 +35,7 @@ private:
         std::string callerTab;
         std::string calleeTab;
         Phase phase;
+        DirectCallKind kind;
         Clock::time_point callerExpires;
         Clock::time_point calleeExpires;
     };

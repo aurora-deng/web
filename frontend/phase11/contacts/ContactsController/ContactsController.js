@@ -1,4 +1,5 @@
-import { contactsApi } from "../ContactsApi/ContactsApi.js?v=17feb698eaffa78a";
+import { contactsApi } from "../ContactsApi/ContactsApi.js?v=1fc8b9d200d79382";
+import { createFollowContacts } from "../FollowContacts/FollowContacts.js?v=1fc8b9d200d79382";
 export const dependencies={"resources":["$","elements","state"],"commands":["setStatus","toast","initials","setButtonBusy","api","paintAvatar","loadConversations","actionListEmpty","createDirectConversation"],"types":[]};
 /** ContactsController: explicit use cases; shared state/other controllers arrive through context. */
 export function createContactsController(context) {
@@ -13,6 +14,9 @@ export function createContactsController(context) {
   const loadConversations = (...args) => actions.loadConversations(...args);
   const actionListEmpty = (...args) => actions.actionListEmpty(...args);
   const createDirectConversation = (...args) => actions.createDirectConversation(...args);
+  const followContacts = createFollowContacts({
+    $, request: api, account: () => state.me?.id, reloadFriends: loadContacts,
+  });
 function contactName(user) {
   return user.remark || user.displayName || user.username;
 }
@@ -242,12 +246,16 @@ function friendRequestRow(request) {
 }
 
 async function loadContacts() {
+  const account = state.me?.id;
+  if (!account) return;
+  const follows = followContacts.load();
   const status = $('#friend-status');
   setStatus(status, '正在加载…');
   try {
     const [friends, requests, blocked] = await Promise.all([
       api(contactsApi.getFriends({})), api(contactsApi.getFriendRequests({})), api(contactsApi.getBlocks({})),
     ]);
+    if (state.me?.id !== account) return;
     state.friends = friends;
     state.blocked = blocked;
     renderFriendPreview();
@@ -257,8 +265,10 @@ async function loadContacts() {
     $('#friend-badge').textContent = String(requests.length);
     $('#friend-badge').classList.toggle('hidden', requests.length === 0);
     setStatus(status);
-  } catch (error) { setStatus(status, error.message, 'error'); }
+  } catch (error) {
+    if (state.me?.id === account) setStatus(status, error.message, 'error');
+  } finally { await follows; }
 }
 
-  return {contactName,contactPresence,saveContact,contactRow,sidebarFriendRow,blockedRow,renderContactLists,renderFriendPreview,loadFriendsPreview,openFriendConversation,friendRequestRow,loadContacts};
+  return {contactName,contactPresence,saveContact,contactRow,sidebarFriendRow,blockedRow,renderContactLists,renderFriendPreview,loadFriendsPreview,openFriendConversation,friendRequestRow,loadContacts,loadMoreFollows:followContacts.loadMore,submitFollow:followContacts.submit};
 }

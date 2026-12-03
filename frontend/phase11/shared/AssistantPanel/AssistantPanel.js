@@ -1,21 +1,21 @@
-import { WebAssistantPanel } from '../WebAssistantPanel/WebAssistantPanel.js?v=17feb698eaffa78a';
-import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=17feb698eaffa78a';
-import { openSpeechSettings } from '../SpeechSettings/SpeechSettings.js?v=17feb698eaffa78a';
-import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=17feb698eaffa78a';
-import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=17feb698eaffa78a';
-import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=17feb698eaffa78a';
-import { conversationStore, preferenceSite } from '../PersonalAgent/PreferenceStore.js?v=17feb698eaffa78a';
-import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=17feb698eaffa78a';
-import { utf8Bytes } from '../PersonalAgent/ContextWindow.js?v=17feb698eaffa78a';
-import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=17feb698eaffa78a';
-import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=17feb698eaffa78a';
+import { WebAssistantPanel } from '../WebAssistantPanel/WebAssistantPanel.js?v=1fc8b9d200d79382';
+import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=1fc8b9d200d79382';
+import { openSpeechSettings } from '../SpeechSettings/SpeechSettings.js?v=1fc8b9d200d79382';
+import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=1fc8b9d200d79382';
+import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=1fc8b9d200d79382';
+import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=1fc8b9d200d79382';
+import { conversationStore, preferenceSite } from '../PersonalAgent/PreferenceStore.js?v=1fc8b9d200d79382';
+import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=1fc8b9d200d79382';
+import { utf8Bytes } from '../PersonalAgent/ContextWindow.js?v=1fc8b9d200d79382';
+import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=1fc8b9d200d79382';
+import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=1fc8b9d200d79382';
 const node=(tag,text='',className='')=>{const e=document.createElement(tag);e.textContent=text;if(className)e.className=className;return e;};
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');
 /** 小研的两个入口共享本机对话目录，已有的两类会话各自保留。 */
 export class AssistantPanel {
   constructor(host,{surface='sidebar',close}={}){
     this.host=host;this.surface=surface;this.close=close;this.api=new LocalAssistantApi();this.thread='';this.generation='';this.polling=false;this.disposed=false;this.shortcut='Alt+j';
-    if(!document.getElementById('nebula-assistant-style')){const css=document.createElement('link');css.id='nebula-assistant-style';css.rel='stylesheet';css.href='/phase11/shared/AssistantPanel/AssistantPanel.css?v=17feb698eaffa78a';document.head.append(css);}
+    if(!document.getElementById('nebula-assistant-style')){const css=document.createElement('link');css.id='nebula-assistant-style';css.rel='stylesheet';css.href='/phase11/shared/AssistantPanel/AssistantPanel.css?v=1fc8b9d200d79382';document.head.append(css);}
     host.classList.add('private-assistant');
     host.innerHTML=`
       <header class="assistant-heading">
@@ -253,4 +253,4 @@ export class AssistantPanel {
   }
   dispose(){this.disposed=true;this.turnController?.abort();this.agent?.dispose();this.preferenceDialog?.close();this.browserAiDialog?.close();this.web?.dispose();}
 }
-export { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=17feb698eaffa78a';
+export { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=1fc8b9d200d79382';

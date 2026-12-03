@@ -1,0 +1,10 @@
+{
+  "schema": "reviewed-frontend-asset-evolution-v1",
+  "path": "frontend/phase11/asset-manifest.json",
+  "baseCommit": "bcb2d73d792531778cbc8408878b93079816e1e0",
+  "migrationSha256": "58300891f7387073c011cd8610c5fec2d4cd26b45d02b7bb79c50b4a2db3b2ca",
+  "implementationSha256": "e4a343bee93a617d0c2bff149a223afd329819acf53e7fb8c2b3828bec4c512a",
+  "version": "1fc8b9d200d79382",
+  "nativeFiles": 189,
+  "reason": "改造聊天、个人主页、历代故事广场和七日心动榜，并登记新版资源缓存。"
+}

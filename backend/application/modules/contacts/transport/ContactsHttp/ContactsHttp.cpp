@@ -2,10 +2,137 @@
 #include "backend/application/modules/shared/transport/BusinessHttpCodec/BusinessHttpCodec.h"
 #include "backend/server/Route/Router.h"
 #include "backend/server/websocket/WebSocketSessionManager/WebSocketSessionManager.h"
+#include <limits>
 namespace webserver::phase11::transport {
 using namespace http_codec;
+namespace {
+constexpr auto kMaxUserId = std::numeric_limits<std::int64_t>::max();
+constexpr std::size_t kFollowPageSize = 30;
+
+std::string followJson(const FollowContact &contact)
+{
+    return "{\"id\":" + quoteJson(std::to_string(contact.id)) +
+           ",\"username\":" + quoteJson(contact.username) +
+           ",\"displayName\":" + quoteJson(contact.displayName) +
+           ",\"following\":" + (contact.following ? "true" : "false") +
+           ",\"follower\":" + (contact.follower ? "true" : "false") +
+           ",\"friendContact\":" + (contact.friendContact ? "true" : "false") + "}";
+}
+std::string_view audienceName(DirectMessageAudience audience)
+{
+    switch (audience)
+    {
+    case DirectMessageAudience::Everyone: return "everyone";
+    case DirectMessageAudience::Followers: return "followers";
+    case DirectMessageAudience::Friends: return "friends";
+    }
+    return "friends";
+}
+
+DirectMessageAudience parseAudience(std::string_view value)
+{
+    if (value == "friends") return DirectMessageAudience::Friends;
+    if (value == "followers") return DirectMessageAudience::Followers;
+    if (value == "everyone") return DirectMessageAudience::Everyone;
+    throw ApplicationError(ErrorCode::InvalidArgument, "invalid direct message audience");
+}
+}
+
 void ContactsHttp::registerRoutes(Router &router) {
     auto execution=router.withExecutor([this](auto task){return databaseExecutor_.submit(std::move(task));});
+    if (follows_)
+    {
+        router.GET("/api/me/direct-message-privacy", [this](RequestContext &context)
+        {
+            return guarded(context, [&]
+            {
+                const auto actor = authentication_.authorizeRequest(context).user.id;
+                const auto audience = runDatabase([this, actor]
+                {
+                    return follows_->directMessageAudience(actor);
+                });
+                reply(context, 200, "{\"audience\":" + quoteJson(audienceName(audience)) + "}");
+            });
+        });
+        router.PATCH("/api/me/direct-message-privacy", [this](RequestContext &context)
+        {
+            return guarded(context, [&]
+            {
+                const auto actor = authentication_.authorizeRequest(context, true).user.id;
+                const auto audience = parseAudience(required(bodyObject(context), "audience"));
+                runDatabase([this, actor, audience] { follows_->setDirectMessageAudience(actor, audience); });
+                reply(context, 200, "{\"audience\":" + quoteJson(audienceName(audience)) + "}");
+            });
+        });
+        router.GET("/api/follows", [this](RequestContext &context)
+        {
+            return guarded(context, [&]
+            {
+                const auto actor = authentication_.authorizeRequest(context).user.id;
+                const auto after = optionalUnsigned(context, "after", 0);
+                if (after > kMaxUserId)
+                    throw ApplicationError(ErrorCode::InvalidArgument, "invalid follower cursor");
+                auto contacts = runDatabase([this, actor, after]
+                {
+                    return follows_->listFollows(actor, after, kFollowPageSize + 1);
+                });
+                UserId next = 0;
+                if (contacts.size() > kFollowPageSize)
+                {
+                    contacts.pop_back();
+                    next = contacts.back().id;
+                }
+                reply(context, 200, "{\"items\":" + arrayJson(contacts, followJson) +
+                      ",\"nextCursor\":" + quoteJson(std::to_string(next)) + "}");
+            });
+        });
+        router.GET("/api/follows/:id", [this](RequestContext &context)
+        {
+            return guarded(context, [&]
+            {
+                const auto actor = authentication_.authorizeRequest(context).user.id;
+                const auto target = unsignedValue(context.param("id"), "targetId");
+                if (target == actor || target > kMaxUserId)
+                    throw ApplicationError(ErrorCode::InvalidArgument, "invalid follow target");
+                const auto [contacts, canMessage] = runDatabase([this, actor, target]
+                {
+                    return std::pair(follows_->listFollows(actor, target - 1, 1),
+                                     follows_->directMessageAllowed(actor, target));
+                });
+                auto result = contacts.empty() || contacts.front().id != target
+                    ? std::string("{\"following\":false,\"follower\":false}") : followJson(contacts.front());
+                result.pop_back();
+                result += canMessage ? ",\"canMessage\":true}" : ",\"canMessage\":false}";
+                reply(context, 200, result);
+            });
+        });
+        const auto writeFollow = [this](RequestContext &context, bool follow)
+        {
+            return guarded(context, [&]
+            {
+                const auto actor = authentication_.authorizeRequest(context, true).user.id;
+                const auto target = unsignedValue(context.param("id"), "targetId");
+                if (target == actor || target > kMaxUserId)
+                    throw ApplicationError(ErrorCode::InvalidArgument, "invalid follow target");
+                const auto result = runDatabase([this, actor, target, follow]
+                {
+                    return follows_->setUserFollow(actor, target, follow);
+                });
+                if (result != FollowWrite::Applied)
+                    throw ApplicationError(ErrorCode::Forbidden, "account cannot be followed");
+                reply(context, 200, "{\"ok\":true}");
+            });
+        };
+        router.POST("/api/follows/:id", [writeFollow](RequestContext &context)
+        {
+            return writeFollow(context, true);
+        });
+        router.DEL("/api/follows/:id", [writeFollow](RequestContext &context)
+        {
+            return writeFollow(context, false);
+        });
+    }
+
     router.GET("/api/friends", [this](RequestContext &context)
     {
         return guarded(context, [&]

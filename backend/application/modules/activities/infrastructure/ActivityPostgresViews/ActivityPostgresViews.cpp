@@ -19,7 +19,7 @@ std::vector<Id> ActivityPostgresViews::page(Id user,Id before,std::size_t limit)
 }
 PublicProfile ActivityPostgresViews::profile(Id viewer,Id user)const {
     auto rows=sql_.query("SELECT u.username,u.display_name,u.biography,u.avatar_file_id,u.ai_account,COALESCE(s.show_biography,true),COALESCE(s.show_avatar,true),COALESCE(s.allow_tree_friend_requests,false),"
-        "EXISTS(SELECT 1 FROM friendships f WHERE f.user_low_id=LEAST($1::bigint,$2::bigint) AND f.user_high_id=GREATEST($1::bigint,$2::bigint)),"
+        "EXISTS(SELECT 1 FROM active_friendships f WHERE f.user_low_id=LEAST($1::bigint,$2::bigint) AND f.user_high_id=GREATEST($1::bigint,$2::bigint)),"
         "EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$1 AND b.blocked_id=$2) OR (b.blocker_id=$2 AND b.blocked_id=$1)),"
         "EXISTS(SELECT 1 FROM friend_requests r WHERE r.state='pending' AND ((r.sender_id=$1 AND r.receiver_id=$2) OR (r.sender_id=$2 AND r.receiver_id=$1))) FROM users u LEFT JOIN profile_display_settings s ON s.user_id=u.id WHERE u.id=$1 AND NOT u.disabled",{std::to_string(user),std::to_string(viewer)});
     if(rows.empty())throw BusinessError(Failure::NotFound,"profile not found");

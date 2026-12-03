@@ -1,15 +1,30 @@
-import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=17feb698eaffa78a';
-import { jobPlatforms } from './JobPlatforms.js?v=17feb698eaffa78a';
-import { evidenceLines, makeResumeDraft, modelLatexItems, parseModelLatex, redactForModel, renderLatex } from './ResumeDraft.js?v=17feb698eaffa78a';
-import { makeOverleafPackage } from './OverleafPackage.js?v=17feb698eaffa78a';
-import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=17feb698eaffa78a';
-import { privateAiApi } from '../ai/PrivateAiApi/PrivateAiApi.js?v=17feb698eaffa78a';
-import { assistantInference } from '../shared/PersonalAgent/AssistantInference.js?v=17feb698eaffa78a';
-import { buildJobLearningPlan } from './JobLearningPlan.js?v=17feb698eaffa78a';
-import { hasSubmissionAfterOpening, shareJobCounts } from './JobResponseSummary.js?v=17feb698eaffa78a';
+import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=1fc8b9d200d79382';
+import { jobPlatforms } from './JobPlatforms.js?v=1fc8b9d200d79382';
+import { evidenceLines, makeResumeDraft, modelLatexItems, parseModelLatex, redactForModel, renderLatex } from './ResumeDraft.js?v=1fc8b9d200d79382';
+import { makeOverleafPackage } from './OverleafPackage.js?v=1fc8b9d200d79382';
+import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=1fc8b9d200d79382';
+import { privateAiApi } from '../ai/PrivateAiApi/PrivateAiApi.js?v=1fc8b9d200d79382';
+import { assistantInference } from '../shared/PersonalAgent/AssistantInference.js?v=1fc8b9d200d79382';
+import { buildJobLearningPlan } from './JobLearningPlan.js?v=1fc8b9d200d79382';
+import { hasSubmissionAfterOpening, shareJobCounts } from './JobResponseSummary.js?v=1fc8b9d200d79382';
+import { enhanceSelect } from '../shared/DesignSystem/Dropdown.js?v=1fc8b9d200d79382';
+import { registerDialog } from '../shared/DesignSystem/DialogHistory.js?v=1fc8b9d200d79382';
+import { matchingJobs } from './JobBrowse.js?v=1fc8b9d200d79382';
 
 mountNavigation('jobs');
 const el = id => document.getElementById(id);
+const jobDetail = el('job-detail');
+registerDialog(jobDetail, {kind:'sheet'});
+el('job-detail-close').onclick = () => jobDetail.close();
+const optionalFields = ['city', 'experience', 'industry'];
+const filterElements = Object.fromEntries([...optionalFields, 'salary', 'submission', 'reply']
+  .map(name => [name, el('jobs-' + name + '-filter')]));
+const orderField = el('jobs-sort');
+const descriptions = Object.fromEntries(Object.entries(filterElements)
+  .map(([name, select]) => [name, select.labels[0].childNodes[0].textContent]));
+const refreshFilter = Object.fromEntries(Object.entries(filterElements)
+  .map(([name, select]) => [name, enhanceSelect(select, descriptions[name])]));
+const refreshOrder = enhanceSelect(orderField, '排序');
 function saveFile(filename, content, type) {
   const url = URL.createObjectURL(new Blob([content], {type}));
   const link = document.createElement('a'); link.href = url; link.download = filename;
@@ -71,18 +86,23 @@ function updateMetrics() {
 
 function renderJobs() {
   const term = el('jobs-filter').value.trim().toLocaleLowerCase();
-  const submission = el('jobs-submission-filter').value, reply = el('jobs-reply-filter').value;
-  const jobs = current.jobs.filter(job =>
-    [job.company,job.title,job.city].some(value => value.toLocaleLowerCase().includes(term)) &&
-    (!submission || job.activity?.submission === submission) &&
-    (!reply || (reply === 'manual_review' ? job.activity?.needsReview :
-      reply === 'automatic' ? job.activity?.automaticCount > 0 && !job.activity?.replyCount :
-      job.activity?.replyKind === reply)));
+  const values = Object.fromEntries(Object.entries(filterElements).map(([field, select]) => [field, select.value]));
+  orderField.querySelector('[value=salary]').disabled = !values.salary;
+  if (!values.salary && orderField.value === 'salary') orderField.value = '';
+  refreshOrder();
+  const jobs = matchingJobs(current.jobs, {...values, term, order:orderField.value, salaryUnit:values.salary});
   const list = el('jobs-list'); list.replaceChildren();
   if (!jobs.length) {
     const empty = document.createElement('p'); empty.className = 'empty';
     empty.textContent = current.jobs.length ? '没有符合筛选条件的岗位。' : '尚无可展示的岗位记录。';
-    list.append(empty); return;
+    list.append(empty);
+    if (current.jobs.length) {
+      const clear = document.createElement('button');
+      clear.type = 'button'; clear.textContent = '清除筛选';
+      clear.onclick = () => { resetJobFilters(); renderJobs(); };
+      list.append(clear);
+    }
+    return;
   }
   const count = document.createElement('p'); count.className = 'list-count';
   count.textContent = `显示 ${Math.min(jobs.length, 200)} / ${jobs.length} 条；只显示前 200 条以保持页面流畅。`;
@@ -91,52 +111,91 @@ function renderJobs() {
     const card = document.createElement('article'); card.className = 'job-card';
     const body = document.createElement('div');
     const title = document.createElement('h3'); title.textContent = job.title;
-    const meta = document.createElement('p'); meta.textContent = [job.company, job.city, labels[job.status] || '待核实',
+    const meta = document.createElement('p');
+    meta.textContent = [job.company, job.city, job.education, job.experience,
       job.score === null ? '' : `匹配分 ${job.score}`].filter(Boolean).join(' · ');
     const activity = document.createElement('p'); activity.className = 'job-activity';
     activity.textContent = [submissionLabels[job.activity?.submission] || submissionLabels.none,
       job.activity?.replyCount ? `${replyLabels[job.activity.replyKind]}（${job.activity.replyCount} 条）` :
         job.activity?.automaticCount ? replyLabels.automatic : replyLabels.none,
       job.activity?.needsReview ? '需人工复核' : ''].filter(Boolean).join(' · ');
-    body.append(title, meta, activity);
-    const applicationStatus = document.createElement('p');
-    applicationStatus.className = 'job-activity';
-    applicationStatus.setAttribute('role', 'status');
-    const openedAt = openedApplications.get(job.url);
-    if (openedAt !== undefined) {
-      applicationStatus.textContent = hasSubmissionAfterOpening(job.activity, openedAt)
-        ? '已匹配本次打开后的附件记录。'
-        : '已打开 BOSS。完成后可导入最新备份核对本次投递。';
+    const salary = document.createElement('strong');
+    salary.className = 'job-salary';
+    salary.textContent = job.salary || '薪资未记录';
+    body.append(title, salary, meta, activity);
+    if (job.tags.length) {
+      const tags = document.createElement('div');
+      tags.className = 'job-tags';
+      for (const tag of job.tags) {
+        const chip = document.createElement('span');
+        chip.textContent = tag;
+        tags.append(chip);
+      }
+      body.append(tags);
     }
-    if (job.url) body.append(applicationStatus);
-    const actions = document.createElement('div'); actions.className = 'job-actions';
-    const choose = document.createElement('button'); choose.type = 'button'; choose.textContent = '对照 JD';
-    choose.addEventListener('click', () => {el('jobs-jd').value = job.description.slice(0, 8000); showLearningPlan(job); el('jobs-jd').scrollIntoView({block:'center'});});
-    actions.append(choose);
-    const draft = document.createElement('button'); draft.type = 'button'; draft.textContent = '用此 JD 写简历';
-    draft.addEventListener('click', () => {
-      if (!job.description) { el('resume-status').textContent = '该岗位备份没有 JD，请先核对原岗位并手动填写。'; return; }
-      const description = job.description.slice(0, 8000);
-      if (el('resume-jd').value.trim() && el('resume-jd').value !== description &&
-          !confirm('将替换简历草稿中已有的 JD；姓名和经历事实不会改动。继续吗？')) return;
-      el('resume-jd').value = description; invalidateResume();
-      el('resume-status').textContent = `已填入该岗位 JD${job.description.length > 8000 ? '（仅前 8000 字）' : ''}；请核对原岗位、填写真实事实并重新生成草稿。`;
-      el('resume-jd').scrollIntoView({block:'center'});
-    });
-    actions.append(draft);
-    if (job.url) {
-      const link = document.createElement('a'); link.href = job.url; link.textContent = '前往 BOSS 处理 ↗';
-      link.target = '_blank'; link.rel = 'noopener noreferrer';
-      link.addEventListener('click', () => {
-        if (!openedApplications.has(job.url) || hasSubmissionAfterOpening(job.activity, openedApplications.get(job.url))) {
-          openedApplications.set(job.url, Date.now());
-        }
-        applicationStatus.textContent = '已打开 BOSS。完成后可导入最新备份核对本次投递。';
-      });
-      actions.append(link);
-    }
-    card.append(body, actions); list.append(card);
+    const detail = document.createElement('button'); detail.type = 'button'; detail.textContent = '查看岗位';
+    detail.onclick = () => showJobDetail(job);
+    card.append(body, detail); list.append(card);
   }
+}
+
+function showJobDetail(job) {
+  el('job-detail-title').textContent = job.title;
+  el('job-detail-company').textContent = [job.company, job.city, job.salary, job.education, job.experience, job.industry]
+    .filter(Boolean).join(' · ');
+  el('job-detail-description').textContent = job.description || '这份备份没有岗位描述。';
+  const applicationStatus = el('job-detail-activity');
+  const openedAt = openedApplications.get(job.url);
+  applicationStatus.textContent = [labels[job.status], submissionLabels[job.activity?.submission] || submissionLabels.none,
+    openedAt === undefined ? '' : hasSubmissionAfterOpening(job.activity, openedAt)
+      ? '已匹配本次打开后的附件记录' : '已打开 BOSS，待导入最新备份核对'].filter(Boolean).join(' · ');
+  const actions = el('job-detail-actions');
+  actions.replaceChildren();
+  const choose = document.createElement('button'); choose.type = 'button'; choose.textContent = '对照 JD';
+  choose.addEventListener('click', () => {jobDetail.close(); el('jobs-jd').value = job.description.slice(0, 8000); showLearningPlan(job); el('jobs-jd').scrollIntoView({block:'center'});});
+  actions.append(choose);
+  const draft = document.createElement('button'); draft.type = 'button'; draft.textContent = '用此 JD 写简历';
+  draft.addEventListener('click', () => {
+    if (!job.description) { applicationStatus.textContent = '该岗位备份没有 JD，请先核对原岗位。'; return; }
+    const description = job.description.slice(0, 8000);
+    if (el('resume-jd').value.trim() && el('resume-jd').value !== description &&
+        !confirm('将替换简历草稿中已有的 JD；姓名和经历事实不会改动。继续吗？')) return;
+    jobDetail.close(); el('resume-jd').value = description; invalidateResume();
+    el('resume-status').textContent = `已填入该岗位 JD${job.description.length > 8000 ? '（仅前 8000 字）' : ''}；请核对原岗位、填写真实事实并重新生成草稿。`;
+    el('resume-jd').scrollIntoView({block:'center'});
+  });
+  actions.append(draft);
+  if (job.url) {
+    const link = document.createElement('a'); link.href = job.url; link.textContent = '前往 BOSS 处理 ↗';
+    link.target = '_blank'; link.rel = 'noopener noreferrer';
+    link.addEventListener('click', () => {
+      if (!openedApplications.has(job.url) || hasSubmissionAfterOpening(job.activity, openedApplications.get(job.url))) {
+        openedApplications.set(job.url, Date.now());
+      }
+      applicationStatus.textContent = '已打开 BOSS。完成后可导入最新备份核对本次投递。';
+    });
+    actions.append(link);
+  }
+  jobDetail.showModal();
+}
+
+function resetJobFilters() {
+  const available = current.jobs.length > 0;
+  el('jobs-filter').value = '';
+  el('jobs-filter').disabled = !available;
+  for (const [field, select] of Object.entries(filterElements)) {
+    if (optionalFields.includes(field)) {
+      const entries = [...new Set(current.jobs.map(job => job[field]).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b, 'zh-CN'));
+      select.replaceChildren(select.options[0], ...entries.map(value => new Option(value, value)));
+      select.disabled = entries.length === 0;
+    } else select.disabled = !available;
+    select.value = '';
+    refreshFilter[field]();
+  }
+  orderField.disabled = !available;
+  orderField.value = '';
+  refreshOrder();
 }
 
 el('jobs-backup').addEventListener('change', async event => {
@@ -151,9 +210,7 @@ el('jobs-backup').addEventListener('change', async event => {
     const adapter = jobPlatforms.get('boss');
     current = adapter.importBackup(data);
     el('jobs-share-counts').disabled = false;
-    el('jobs-filter').disabled = false; el('jobs-filter').value = '';
-    el('jobs-submission-filter').disabled = false; el('jobs-submission-filter').value = '';
-    el('jobs-reply-filter').disabled = false; el('jobs-reply-filter').value = '';
+    resetJobFilters();
     status.textContent = `已在本页读取 ${current.jobs.length} 条 ${adapter.label} 岗位；未上传备份。${current.summary?.truncated ? '回复超过 50000 条，只分析前 50000 条；统计可能不完整。' : ''}`;
     updateMetrics(); renderJobs();
     if (!el('jobs-jd').value.trim()) {
@@ -169,9 +226,7 @@ el('jobs-backup').addEventListener('change', async event => {
   } catch (error) {
     current = {jobs: [], queues: {}, platform: '', summary: {}};
     el('jobs-share-counts').disabled = true;
-    el('jobs-filter').disabled = true; el('jobs-filter').value = '';
-    el('jobs-submission-filter').disabled = true; el('jobs-submission-filter').value = '';
-    el('jobs-reply-filter').disabled = true; el('jobs-reply-filter').value = '';
+    resetJobFilters();
     status.textContent = `导入失败：${error.message}`;
     updateMetrics(); renderJobs();
   } finally { if (input.files?.[0] === file) input.value = ''; }
@@ -181,8 +236,7 @@ el('jobs-share-counts').addEventListener('click', () => {
   saveFile('job-counts.json', JSON.stringify(shareJobCounts(current), null, 2), 'application/json');
 });
 el('jobs-filter').addEventListener('input', () => {clearTimeout(filterTimer);filterTimer=setTimeout(renderJobs,120);});
-el('jobs-submission-filter').addEventListener('change', renderJobs);
-el('jobs-reply-filter').addEventListener('change', renderJobs);
+for (const select of [...Object.values(filterElements), orderField]) select.addEventListener('change', renderJobs);
 el('jobs-platform-count').textContent = `${jobPlatforms.list().length} 个已实现平台适配器`;
 
 el('jobs-analyze').addEventListener('click', () => showLearningPlan());
@@ -313,7 +367,7 @@ pdfRender.addEventListener('click', async () => {
   pdfRender.disabled = true;
   pdfStatus.textContent = '正在读取本机 PDF…';
   try {
-    const {renderResumePages} = await import('./ResumePdf.js?v=17feb698eaffa78a');
+    const {renderResumePages} = await import('./ResumePdf.js?v=1fc8b9d200d79382');
     const pages = await renderResumePages(file, {signal:controller.signal,
       onProgress:(page, total) => { if (selection === pdfSelection) pdfStatus.textContent = `正在生成第 ${page} / ${total} 页`; }});
     if (selection !== pdfSelection) return;
@@ -347,7 +401,7 @@ pdfBundle.addEventListener('click', async () => {
   const selection = pdfSelection, file = pdfFile, pages = pageBlobs;
   pdfBundle.disabled = true;
   try {
-    const {compiledResumeZip} = await import('./ResumePdf.js?v=17feb698eaffa78a');
+    const {compiledResumeZip} = await import('./ResumePdf.js?v=1fc8b9d200d79382');
     const data = await compiledResumeZip(file, pages);
     if (selection === pdfSelection) saveFile('nebula-resume-compiled.zip', data, 'application/zip');
   } catch (error) {

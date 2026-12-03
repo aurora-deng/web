@@ -1,7 +1,7 @@
-import {mountNavigation} from '../shared/AppNavigation/AppNavigation.js?v=17feb698eaffa78a';
-import {mountLocalReader} from './LocalReader.js?v=17feb698eaffa78a';
-import {bookFormat, bookPrompt, renderBookDraft} from './BookDraft.js?v=17feb698eaffa78a';
-import {requestOwnModel} from '../shared/ModelConnection/ModelConnection.js?v=17feb698eaffa78a';
+import {mountNavigation} from '../shared/AppNavigation/AppNavigation.js?v=1fc8b9d200d79382';
+import {mountLocalReader} from './LocalReader.js?v=1fc8b9d200d79382';
+import {bookFormat, bookPrompt, renderBookDraft} from './BookDraft.js?v=1fc8b9d200d79382';
+import {requestOwnModel} from '../shared/ModelConnection/ModelConnection.js?v=1fc8b9d200d79382';
 
 mountNavigation('tools');
 const reader = mountLocalReader();

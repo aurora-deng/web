@@ -1,0 +1,115 @@
+.ds-button {
+  --ds-button-size: 40px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-block-size: var(--ds-button-size);
+  padding-inline: var(--sp-3);
+  border: 1px solid var(--control-border);
+  border-radius: var(--r-xs);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-weight: var(--fw-medium);
+  text-decoration: none;
+  cursor: pointer;
+  transition: filter var(--dur-fast), transform var(--dur-press);
+}
+.ds-button[data-size=small] { --ds-button-size: 32px; }
+.ds-button[data-size=large] { --ds-button-size: 48px; }
+.ds-button[data-variant=primary] { border-color: var(--accent-solid); background: var(--accent-solid); color: var(--on-accent); }
+.ds-button[data-variant=danger] { border-color: var(--danger-solid); background: var(--danger-solid); color: var(--on-accent); }
+.ds-button[data-variant=ghost] { border-color: transparent; background: transparent; color: var(--accent-text); }
+.ds-button[data-variant=pill] { border-color: transparent; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-text); }
+.ds-button.ds-icon-button {
+  inline-size: var(--ds-button-size);
+  flex: 0 0 var(--ds-button-size);
+  padding: 0;
+  border-color: transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-muted);
+}
+.ds-button:hover:not(:disabled) { filter: brightness(1.06); }
+.ds-button.ds-icon-button:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.ds-button:active:not(:disabled) { transform: scale(.97); }
+.ds-button:disabled { opacity: .45; cursor: not-allowed; }
+.ds-button[aria-busy=true] { opacity: 1; cursor: progress; }
+.ds-button[aria-busy=true]::before {
+  flex: 0 0 16px;
+  block-size: 16px;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: ds-spin 700ms linear infinite;
+  content: "";
+}
+.ds-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@keyframes ds-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .ds-button { transition: none; }
+  .ds-button:active:not(:disabled) { transform: none; }
+  .ds-button[aria-busy=true]::before { animation: none; }
+}
+
+dialog[data-ui-layer=dialog], dialog[data-ui-layer=sheet] { border-radius: var(--r-lg); }
+@media (max-width: 767px) {
+  dialog[data-ui-layer=sheet][open] {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 84dvh;
+    margin: 0;
+    border-radius: var(--r-xl) var(--r-xl) 0 0;
+    padding-block-end: max(var(--sp-4), env(safe-area-inset-bottom));
+  }
+}
+
+
+.ds-select { display: block; min-width: 0; }
+.ds-select-trigger { justify-content: space-between; width: 100%; }
+.ds-select-trigger > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ds-select-trigger > .ds-icon { transform: rotate(90deg); }
+.ds-select-popover {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 6px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-2);
+}
+.ds-select-popover input { box-sizing: border-box; display: block; width: 100%; margin-block-end: 4px; padding: 7px; }
+.ds-select-popover input[hidden] { display: none; }
+.ds-select-options { display: grid; gap: 2px; }
+.ds-select-options button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-height: 44px;
+  padding: 0 12px;
+  text-align: start;
+  border: 0;
+  border-inline-start: 3px solid transparent;
+  border-radius: var(--r-xs);
+  color: var(--text);
+  background: transparent;
+  cursor: pointer;
+}
+.ds-select-options button:is(:hover, :focus-visible, [aria-selected=true]) { background: var(--accent-soft); }
+.ds-select-options button[aria-selected=true] { border-inline-start-color: var(--accent); color: var(--accent-text); }
+.ds-select-options button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.ds-select-options button:disabled { opacity: .45; cursor: not-allowed; }
+
+::highlight(nebula-reading-sentence) { color: var(--on-accent); background-color: var(--accent-solid); }
+[data-read-scope="body"] [data-listening] { outline: 1px solid var(--accent); }
+.publisher-draft { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-block: var(--sp-3); }

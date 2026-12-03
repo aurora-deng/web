@@ -75,12 +75,34 @@ function updateActions() {
   $("plan").disabled = busy || unavailable;
   $("invoke").disabled = busy || unavailable;
   $("confirmed").disabled = busy || unavailable || spec.effect !== "external";
+  $("skill-search").disabled = !access || busy;
+  $("skill").disabled = !access || busy;
   $("invoke").textContent = spec?.effect === "external" ? "提交写入申请" : spec?.effect === "proposal" ? "生成人工提案" : "执行只读查询";
 }
 function select() {
   const spec = selected();
-  if (!spec) { updateActions(); return; }
-  $("parameters").value = JSON.stringify(parametersFor(spec.name), null, 2);
+  if (!spec) {
+    $("generated-parameters").replaceChildren();
+    $("status").textContent = "没有匹配的技能。";
+    $("description").textContent = "";
+    $("schema").textContent = "";
+    $("constraints").replaceChildren();
+    updateActions();
+    return;
+  }
+  const initial = parametersFor(spec.name);
+  $("parameters").value = JSON.stringify(initial, null, 2);
+  const mountParameters = data => globalThis.nebulaAgentSchemaForm.mount(
+    $("generated-parameters"), spec.parameters, data, value => {
+      $("parameters").value = JSON.stringify(value, null, 2);
+      $("confirmed").checked = false;
+    });
+  mountParameters(initial);
+  $("parameters").oninput = () => { $("confirmed").checked = false; };
+  $("parameters").onchange = () => {
+    try { mountParameters(JSON.parse($("parameters").value)); }
+    catch { /* Invalid JSON stays visible for correction. */ }
+  };
   $("description").textContent = descriptions[spec.name] || spec.description || "";
   $("schema").textContent = JSON.stringify(spec.parameters, null, 2);
   $("confirmed").checked = false;
@@ -90,6 +112,22 @@ function select() {
   }
   $("status").textContent = spec.availability === "unavailable" ? "该能力未配置，不能执行；不会返回虚构结果。" : "请填写当前账号可见的真实对象编号；空字符串是待填写项，不是演示数据。";
   updateActions();
+}
+function listSkills() {
+  const input = $("skill-search").value.trim().toLowerCase();
+  const selector = $("skill");
+  const previous = selector.value;
+  selector.replaceChildren();
+  for (const spec of catalog) {
+    const searchText = [spec.name, descriptions[spec.name], spec.description, effects[spec.effect]].join(" ").toLowerCase();
+    if (!searchText.includes(input)) continue;
+    const option = document.createElement("option");
+    option.value = spec.name;
+    option.textContent = `${spec.name} v${spec.version} · ${effects[spec.effect] || spec.effect}`;
+    selector.append(option);
+  }
+  if (previous && [...selector.children].some(option => option.value === previous)) selector.value = previous;
+  else select();
 }
 function button(text, handler, cls = "secondary") {
   const element = document.createElement("button"); element.textContent = text; element.className = cls;
@@ -182,9 +220,9 @@ async function load() {
     $("identity").textContent = `当前账号 ${access.id} · ${access.approver ? "可审批" : "申请者"}`;
     const data = await api("catalog"); catalog = data.skills;
     $("catalog-summary").textContent = `${catalog.length} 个已注册技能 · 规则 Planner · 车队仅模拟模式`;
-    const selector = $("skill"); selector.replaceChildren();
-    for (const spec of catalog) { const option = document.createElement("option"); option.value = spec.name; option.textContent = `${spec.name} v${spec.version} · ${effects[spec.effect] || spec.effect}`; selector.append(option); }
-    selector.onchange = select; select();
+    $("skill").onchange = select;
+    $("skill-search").oninput = listSkills;
+    listSkills();
     if (access.administrator) addAiPanel();
     await refresh();
   } catch (error) { access = null; fail(error); $("status").textContent = "控制中心未就绪，请检查 Nebula 登录、专属权限和网关连接。"; updateActions(); }
@@ -192,4 +230,9 @@ async function load() {
 $("plan").onclick = () => run(true);
 $("invoke").onclick = () => run(false);
 $("refresh").onclick = async () => { try { await refresh(); } catch (error) { fail(error); } };
+if (typeof window !== "undefined") window.addEventListener("keydown", event => {
+  if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.key.toLowerCase() !== "p" || !access) return;
+  event.preventDefault();
+  $("skill-search").focus();
+});
 load();

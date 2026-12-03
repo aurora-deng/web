@@ -44,6 +44,28 @@ UserId ChatService::directCallPeer(UserId actor, ConversationId conversation) co
     return peer->userId;
 }
 
+DirectCallPolicy ChatService::directCallPolicy(UserId actor, ConversationId conversation) const
+{
+    const auto peer = directCallPeer(actor, conversation);
+    if (!callConsent_)
+        throw ApplicationError(ErrorCode::Unavailable, "call preferences unavailable");
+    return callConsent_->callPolicy(conversation, actor, peer);
+}
+
+DirectCallPolicy ChatService::setDirectCallConsent(UserId actor, ConversationId conversation,
+                                                 DirectCallConsent consent)
+{
+    auto transaction = database_.beginTransaction();
+    const auto peer = directCallPeer(actor, conversation);
+    if (!callConsent_)
+        throw ApplicationError(ErrorCode::Unavailable, "call preferences unavailable");
+    if (!callConsent_->setCallConsent(conversation, actor, consent))
+        throw ApplicationError(ErrorCode::Conflict, "conversation membership changed");
+    const auto policy = callConsent_->callPolicy(conversation, actor, peer);
+    transaction->commit();
+    return policy;
+}
+
 ConversationMember ChatService::requireMember(
     UserId user, ConversationId conversation, bool *aiAccount) const
 {
@@ -71,6 +93,23 @@ Conversation ChatService::requireActiveGroup(ConversationId conversation) const
     return found;
 }
 
+void ChatService::requireDirectMessaging(UserId sender, bool senderIsAi, const User &recipient) const
+{
+    if (recipient.disabled)
+        throw ApplicationError(ErrorCode::Forbidden, "direct recipient is unavailable");
+    const bool human = !senderIsAi && !recipient.aiAccount;
+    if (human && privacy_)
+    {
+        if (!privacy_->directMessageAllowed(sender, recipient.id))
+            throw ApplicationError(ErrorCode::Forbidden, "对方的私信设置不允许发送。请核对关注或好友关系。");
+        return;
+    }
+    if (social_.blockedEitherDirection(sender, recipient.id))
+        throw ApplicationError(ErrorCode::Forbidden, "direct messages are blocked by a privacy rule");
+    if (human && !social_.areFriends(sender, recipient.id))
+        throw ApplicationError(ErrorCode::Forbidden, "direct messages require friendship");
+}
+
 Conversation ChatService::createDirectConversation(UserId requester,
                                                     UserId peer,
                                                     TimePoint now)
@@ -82,14 +121,9 @@ Conversation ChatService::createDirectConversation(UserId requester,
     const auto second = users_.findUser(peer);
     if (!first || !second)
         throw ApplicationError(ErrorCode::NotFound, "user not found");
-    // AI 账号像系统客服：用户可以直接发起私聊；普通用户之间必须先成为好友。
-    if (!first->aiAccount && !second->aiAccount &&
-        !social_.areFriends(requester, peer))
-        throw ApplicationError(ErrorCode::Forbidden,
-                               "direct messages require friendship");
-    if (social_.blockedEitherDirection(requester, peer))
-        throw ApplicationError(ErrorCode::Forbidden,
-                               "direct messages are blocked by a privacy rule");
+    if (first->disabled)
+        throw ApplicationError(ErrorCode::Forbidden, "active account required");
+    requireDirectMessaging(requester, first->aiAccount, *second);
     if (const auto existing =
             conversations_.findDirectConversation(requester, peer))
         return *existing;
@@ -383,19 +417,14 @@ AppendMessageResult ChatService::sendMessage(
         const auto peer = std::find_if(
             members.begin(), members.end(), [sender](const auto &member)
             { return member.userId != sender; });
-        if (peer == members.end() ||
-            social_.blockedEitherDirection(sender, peer->userId))
+        if (peer == members.end())
             throw ApplicationError(ErrorCode::Forbidden,
                                    "direct messages are blocked by a privacy rule");
         const auto peerUser = users_.findUser(peer->userId);
         if (!peerUser)
             throw ApplicationError(ErrorCode::NotFound, "direct user not found");
-        // 发送者状态已在本事务的 requireMember 中读取并验证；只复用其 AI 标记，
-        // 不跨请求缓存账号或权限，也不重复执行同一条用户查询。
-        if (!senderIsAi && !peerUser->aiAccount &&
-            !social_.areFriends(sender, peer->userId))
-            throw ApplicationError(ErrorCode::Forbidden,
-                                   "direct messages require friendship");
+        // requireMember already validated the sender inside this transaction.
+        requireDirectMessaging(sender, senderIsAi, *peerUser);
     }
     std::optional<FileObject> selectedFile;
     if (file)

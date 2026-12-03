@@ -49,6 +49,7 @@ void TreeHttp::registerRoutes(Router &router){
         auto until=input("until");if(!until.empty())q.until=http::number(until);
         if(q.since&&q.until&&*q.since>=*q.until)throw BusinessError(Failure::Invalid,"time range must be increasing");
         q.tag=input("tag");q.mood=input("mood");q.keyword=input("q");
+        q.followedAuthorsOnly=http::boolean(input("following","false"));
         auto kind=input("media");if(!kind.empty()){if(kind!="image"&&kind!="audio")throw BusinessError(Failure::Invalid,"unsupported media filter");q.mediaKind=kind=="image"?MediaKind::Image:MediaKind::Audio;}
         auto posts=tree_.list(user,q);
         http::reply(ctx,"{\"total\":"+http::id(tree_.count(user))+",\"posts\":"+http::array(posts,activityJson)+",\"next\":"+(posts.empty()?"null":http::id(posts.back().id))+"}");});});

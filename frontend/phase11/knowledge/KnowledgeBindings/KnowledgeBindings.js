@@ -1,5 +1,5 @@
-import { knowledgeApi } from "../KnowledgeApi/KnowledgeApi.js?v=17feb698eaffa78a";
-import { createChatScope } from '../../chat/ChatScope/ChatScope.js?v=17feb698eaffa78a';
+import { knowledgeApi } from "../KnowledgeApi/KnowledgeApi.js?v=1fc8b9d200d79382";
+import { createChatScope } from '../../chat/ChatScope/ChatScope.js?v=1fc8b9d200d79382';
 export const dependencies={"resources":["$","elements","state"],"commands":["setStatus","toast","conversationTitle","setButtonBusy","api","knowledgeScope","loadKnowledgeDocuments","updateKnowledgeScopeHint"],"types":[],"events":true};
 /** Knowledge UI subscriptions. All listeners belong to the page lifecycle. */
 export function bindKnowledge(context) {

@@ -1,5 +1,6 @@
 #include "backend/application/modules/tree/domain/TreeContentPolicy/TreeContentPolicy.h"
 #include "ChatWorkspaceHttp.h"
+#include "backend/application/modules/chat/application/ChatService/ChatService.h"
 #include "backend/application/modules/chat/transport/MessageJson/MessageJson.h"
 #include "backend/application/modules/files/application/FileService/FileService.h"
 namespace webserver::chat {
@@ -7,6 +8,13 @@ namespace webserver::chat {
         namespace http=webserver::function3::http;
         std::string preferenceJson(const ConversationPreference&p){
             return "{\"conversationId\":"+http::id(p.conversation)+",\"notificationsMuted\":"+(p.muted?"true":"false")+",\"version\":"+http::id(p.version)+"}";
+        }
+        std::string callPolicyJson(const phase11::DirectCallPolicy &policy){
+            const auto flags=[](phase11::DirectCallConsent consent){
+                return std::string("{\"audio\":")+(consent.audio?"true":"false")+
+                    ",\"video\":"+(consent.video?"true":"false")+"}";
+            };
+            return "{\"own\":"+flags(policy.own)+",\"mutual\":"+flags(policy.mutual)+"}";
         }
         std::string messageJson(const Message&m){
             return phase11::transport::serializeMessageJson(m);
@@ -21,6 +29,23 @@ namespace webserver::chat {
     }
     void ChatWorkspaceHttp::registerRoutes(Router&router){
         auto scope=http::executor(router,executor_);
+        if (calls_) {
+            router.GET("/api/conversations/:id/call-consent", [this](RequestContext &ctx){
+                return http::guarded(ctx, [&]{
+                    const auto actor=auth_.authorizeRequest(ctx).user.id;
+                    http::reply(ctx, callPolicyJson(calls_->directCallPolicy(actor,http::path(ctx,"id"))));
+                });
+            });
+            router.PATCH("/api/conversations/:id/call-consent", [this](RequestContext &ctx){
+                return http::guarded(ctx, [&]{
+                    const auto actor=auth_.authorizeRequest(ctx,true).user.id;
+                    const auto input=http::body(ctx);
+                    const phase11::DirectCallConsent consent{
+                        http::boolean(http::field(input,"audio")),http::boolean(http::field(input,"video"))};
+                    http::reply(ctx, callPolicyJson(calls_->setDirectCallConsent(actor,http::path(ctx,"id"),consent)));
+                });
+            });
+        }
         router.GET("/api/search/messages/page",[this](RequestContext&ctx){
             return http::guarded(ctx,[&]{
                 const auto actor=auth_.authorizeRequest(ctx).user.id;const auto page=service_.search(actor,MessageSearchQuery{http::number(http::query(ctx,"conversationId","0"),true),http::query(ctx,"q"),http::number(http::query(ctx,"before","0"),true),http::number(http::query(ctx,"limit","30"))});

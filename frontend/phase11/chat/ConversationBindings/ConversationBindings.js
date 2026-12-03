@@ -1,5 +1,5 @@
-import { chatApi } from "../ChatApi/ChatApi.js?v=17feb698eaffa78a";
-import { createChatScope } from '../ChatScope/ChatScope.js?v=17feb698eaffa78a';
+import { chatApi } from "../ChatApi/ChatApi.js?v=1fc8b9d200d79382";
+import { createChatScope } from '../ChatScope/ChatScope.js?v=1fc8b9d200d79382';
 export const dependencies={"resources":["$","elements","state"],"commands":["setStatus","toast","setButtonBusy","api","renderConversations","loadConversations","paintConversationChrome","openConversation","createDirectConversation","openConversationDialog","searchWorkspace"],"types":[],"events":true};
 /** Conversation UI subscriptions. All listeners belong to the page lifecycle. */
 export function bindConversation(context) {
@@ -43,16 +43,28 @@ listen($('#open-global-search'), 'click', () => {
   $('#search-messages').click();
 });
 
-listen($('#toggle-details'), 'click', () => elements.detailPane.classList.toggle('open'));
-listen($('#close-details'), 'click', () => elements.detailPane.classList.remove('open'));
-listen($('#mobile-back'), 'click', () => elements.chatPanel.classList.remove('conversation-open'));
+const detailsToggle = $('#toggle-details');
+function showDetails(open, restoreFocus = false) {
+  elements.detailPane.classList.toggle('open', open);
+  detailsToggle.setAttribute('aria-expanded', String(open));
+  if (open) $('#close-details').focus();
+  else if (restoreFocus) detailsToggle.focus();
+}
+listen(detailsToggle, 'click', () => showDetails(!elements.detailPane.classList.contains('open')));
+listen($('#close-details'), 'click', event => showDetails(false, event.isTrusted));
+listen($('#mobile-back'), 'click', () => {
+  showDetails(false);
+  elements.chatPanel.classList.remove('conversation-open');
+  elements.conversationList.querySelector('[aria-current=true]')?.focus({ preventScroll: true });
+});
 
 listen(document, 'keydown', event => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && state.me) {
     event.preventDefault();
     $('#conversation-filter-input').focus();
   }
-  if (event.key === 'Escape') elements.detailPane.classList.remove('open');
+  if (event.key === 'Escape' && elements.detailPane.classList.contains('open')
+      && !document.querySelector('dialog[open]')) showDetails(false, true);
   if (!state.me || !event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey
       || !['ArrowUp', 'ArrowDown'].includes(event.key) || event.repeat || event.isComposing
       || event.target?.closest?.('input,textarea,select,[contenteditable=true]')

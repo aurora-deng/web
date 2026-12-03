@@ -93,7 +93,7 @@ const server = http.createServer((req, res) => {
     await page.evaluate(t=>{document.documentElement.dataset.theme=t;},theme);await page.waitForTimeout(80);
     const b=await page.evaluate(()=>{const box=s=>{const r=document.querySelector(s).getBoundingClientRect();return{top:r.top,bottom:r.bottom,height:r.height};};return{pane:box('.conversation-pane'),list:box('#message-list'),input:box('#message-form'),width:document.documentElement.scrollWidth};});
     assert(Math.abs(b.pane.bottom-b.input.bottom)<2);assert(b.list.height>200);assert(b.width<=size.width+2);
-    (report.palette??=[]).push({size,theme,pairs:await assertPalette(page,['#conversation-title','.conversation-copy strong','.composer-context','.private-friend-entry strong','.composer textarea'])});
+    (report.palette??=[]).push({size,theme,pairs:await assertPalette(page,['#conversation-title','.conversation-copy strong','.composer .send-button','.private-friend-entry strong','.composer textarea'])});
     await page.screenshot({path:path.join(out,'chat-'+size.width+'-'+theme+'.png')});
    }report.viewports.push(size);
   }

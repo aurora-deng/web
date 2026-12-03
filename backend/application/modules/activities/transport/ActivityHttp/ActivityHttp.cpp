@@ -43,6 +43,7 @@ void ActivityHttp::registerRoutes(Router&router) {
         ",\"aiAccount\":"+(p.ai?"true":"false")+",\"showBiography\":"+(p.showBiography?"true":"false")+",\"showAvatar\":"+(p.showAvatar?"true":"false")+
         ",\"allowTreeFriendRequests\":"+(p.allowTreeFriendRequests?"true":"false")+",\"friendship\":"+(p.friendship&&!p.blocked?"true":"false")+
         ",\"canRequestFriendship\":"+(!p.self&&p.allowTreeFriendRequests&&!p.blocked&&!p.friendship&&!p.pendingRequest?"true":"false")+
+        ",\"canFollow\":"+(!p.self&&!p.blocked&&!p.ai?"true":"false")+
         ",\"pendingRequest\":"+(p.pendingRequest?"true":"false")+",\"audience\":"+http::quote(p.self?"self":p.friendship&&!p.blocked?"friends":"tree-only")+"}";};
     router.GET("/api/profiles/:user",[this,profileJson](RequestContext&ctx){return http::guarded(ctx,[&]{
         http::reply(ctx,profileJson(service_.profile(auth_.authorizeRequest(ctx).user.id,http::path(ctx,"user"))));

@@ -1,32 +1,36 @@
-import { TreePageNavigation } from '../TreePageNavigation/TreePageNavigation.js?v=17feb698eaffa78a';
-import { TreePageTransition } from '../TreePageTransition/TreePageTransition.js?v=17feb698eaffa78a';
-import { treeApi } from "../TreeApi/TreeApi.js?v=17feb698eaffa78a";
-import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=17feb698eaffa78a";
-import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=17feb698eaffa78a';
-import { openTreeAuthor } from '../../shared/TreeAuthorCard/TreeAuthorCard.js?v=17feb698eaffa78a';
-import { ActivityPublisher } from '../../shared/ActivityPublisher/ActivityPublisher.js?v=17feb698eaffa78a';
-import { CategoryRanking } from '../CategoryRanking/CategoryRanking.js?v=17feb698eaffa78a';
-import { trainingConsentControl } from '../TrainingConsent/TrainingConsent.js?v=17feb698eaffa78a';
-import { paintDiscussion } from '../../shared/DiscussionThreads/DiscussionThreads.js?v=17feb698eaffa78a';
-import { storyText } from '../StoryPreview/StoryPreview.js?v=17feb698eaffa78a';
-import { recordPublicCategoryView } from '../../shared/PersonalAgent/PersonalAgent.js?v=17feb698eaffa78a';
-import { preferenceSite } from '../../shared/PersonalAgent/PreferenceStore.js?v=17feb698eaffa78a';
-import { companionSession } from '../../shared/ClientBootstrap/ClientBootstrap.js?v=17feb698eaffa78a';
+import { TreePageNavigation } from '../TreePageNavigation/TreePageNavigation.js?v=1fc8b9d200d79382';
+import { TreePageTransition } from '../TreePageTransition/TreePageTransition.js?v=1fc8b9d200d79382';
+import { registerDialog } from '../../shared/DesignSystem/DialogHistory.js?v=1fc8b9d200d79382';
+import { enhanceSelect } from '../../shared/DesignSystem/Dropdown.js?v=1fc8b9d200d79382';
+import { readActions } from '../../shared/Reading/ReadActions.js?v=1fc8b9d200d79382';
+import { treeApi } from "../TreeApi/TreeApi.js?v=1fc8b9d200d79382";
+import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=1fc8b9d200d79382";
+import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=1fc8b9d200d79382';
+import { openTreeAuthor } from '../../shared/TreeAuthorCard/TreeAuthorCard.js?v=1fc8b9d200d79382';
+import { ActivityPublisher } from '../../shared/ActivityPublisher/ActivityPublisher.js?v=1fc8b9d200d79382';
+import { CategoryRanking } from '../CategoryRanking/CategoryRanking.js?v=1fc8b9d200d79382';
+import { trainingConsentControl } from '../TrainingConsent/TrainingConsent.js?v=1fc8b9d200d79382';
+import { paintDiscussion } from '../../shared/DiscussionThreads/DiscussionThreads.js?v=1fc8b9d200d79382';
+import { icon } from '../../shared/DesignSystem/Icon.js?v=1fc8b9d200d79382';
+import { storyText } from '../StoryPreview/StoryPreview.js?v=1fc8b9d200d79382';
+import { recordPublicCategoryView } from '../../shared/PersonalAgent/PersonalAgent.js?v=1fc8b9d200d79382';
+import { preferenceSite } from '../../shared/PersonalAgent/PreferenceStore.js?v=1fc8b9d200d79382';
+import { companionSession } from '../../shared/ClientBootstrap/ClientBootstrap.js?v=1fc8b9d200d79382';
 mountNavigation('tree');
-import { VoiceRecorder } from '../VoiceRecorder/VoiceRecorder.js?v=17feb698eaffa78a';
-import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=17feb698eaffa78a';
-import { AnnouncementPlayer } from '../../shared/AnnouncementPlayer/AnnouncementPlayer.js?v=17feb698eaffa78a';
-import { formatChatTime } from '../../shared/TimeFormat/TimeFormat.js?v=17feb698eaffa78a';
+import { VoiceRecorder } from '../VoiceRecorder/VoiceRecorder.js?v=1fc8b9d200d79382';
+import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=1fc8b9d200d79382';
+import { AnnouncementPlayer } from '../../shared/AnnouncementPlayer/AnnouncementPlayer.js?v=1fc8b9d200d79382';
+import { formatChatTime } from '../../shared/TimeFormat/TimeFormat.js?v=1fc8b9d200d79382';
 
 const randomId = () => globalThis.crypto?.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,'0')).join('');
 const $ = selector => document.querySelector(selector);
 const api = new BusinessApi();
 const discussionStyle = document.createElement('link');
 discussionStyle.rel = 'stylesheet';
-discussionStyle.href = '/phase11/shared/DiscussionThreads/DiscussionThreads.css?v=17feb698eaffa78a';
+discussionStyle.href = '/phase11/shared/DiscussionThreads/DiscussionThreads.css?v=1fc8b9d200d79382';
 document.head.append(discussionStyle);
 const state = { posts: [], ranks: [], rankedPosts: [], total: '0', before: '', previous: [], detail: null,
-  replyBefore: '', categories: [], recorded: null, since: '', keyword: '', replies: [], authorOnly: false, replyTarget: null, reportPost: null };
+  replyBefore: '', categories: [], recorded: null, since: '', keyword: '', following: false, replies: [], authorOnly: false, replyTarget: null, reportPost: null };
 let scene, sceneLoading, generation = 0, detailGeneration = 0, replyGeneration = 0, pendingReply, replyRequest;
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (cls) n.className = cls; return n; };
 const rankingView = new CategoryRanking(api, {
@@ -59,7 +63,7 @@ function updateScene(){
   scene?.update([...visible.values()],Number(state.total),state.ranks);
 }
 function ensureScene(){
-  sceneLoading??=import('../TreeScene/TreeScene.js?v=17feb698eaffa78a').then(({TreeScene})=>{
+  sceneLoading??=import('../TreeScene/TreeScene.js?v=1fc8b9d200d79382').then(({TreeScene})=>{
     scene=new TreeScene($('#scene'),openPost);
     scene.setVisible(document.body.dataset.treeView==='tree');updateScene();
   }).catch(()=>{
@@ -74,18 +78,36 @@ function render() {
   const list = $('#post-list'); list.replaceChildren();
   const filters = [state.keyword && `“${state.keyword}”`, $('#tag-filter').value && `# ${$('#tag-filter').value}`].filter(Boolean);
   $('#story-filter-summary').textContent = filters.join(' · ');
-  if (!state.posts.length) list.append(el('div', filters.length ? '没有符合条件的故事，试试其他关键词或筛选。' : '这里还没有故事。', 'empty-state'));
+  if (!state.posts.length) {
+    const empty = el('div', undefined, 'empty-state');
+    empty.append(el('p', filters.length ? '没有符合条件的故事。'
+      : state.following ? '你关注的人还没有发布可见的故事。' : '这里还没有故事。'));
+    if (state.following) empty.append(button('前往发现', () => chooseSource('discover')));
+    else empty.append(filters.length ? button('调整筛选', () => $('#open-filter').click())
+      : button('发布故事', () => $('#show-publish').click()));
+    list.append(empty);
+  }
   state.posts.forEach(post => {
     const card = el('article', undefined, 'post-card');
     const story = storyText(post);
     card.dataset.storyId=post.id;
-    card.classList.toggle('story-text-card',!story.image);
+    if (!story.image) card.classList.add(story.voice ? 'story-voice-card' : 'story-text-card');
     if (story.image) {
       const cover = button('', () => openPost(post.id));
       cover.className = 'story-cover';
       cover.setAttribute('aria-label', `查看 ${story.title}`);
       const img = el('img'); img.src = story.image.url; img.alt = ''; img.loading = 'lazy'; img.decoding='async';
+      if (Number(story.image.width) > 0 && Number(story.image.height) > 0) {
+        img.width = Number(story.image.width);
+        img.height = Number(story.image.height);
+      }
+      img.addEventListener('error', () => cover.remove(), { once:true });
       cover.append(img); card.append(cover);
+    } else if (story.voice) {
+      const voice = button('播放语音', () => openPost(post.id));
+      voice.className = 'story-voice-cover';
+      voice.insertAdjacentHTML('afterbegin', icon('play'));
+      card.append(voice);
     }
     const content=el('div',undefined,'story-card-content');
     const markers=el('div',undefined,'story-markers');
@@ -93,18 +115,18 @@ function render() {
       const sampleFilter=button('站内示例',()=>{$('#tag-filter').value='站内示例';return firstPage();});
       sampleFilter.className='story-example';markers.append(sampleFilter);
     }
-    if(story.voice)markers.append(el('span','语音','story-voice'));
+    if(story.voice && story.image)markers.append(el('span','含语音','story-voice'));
     if(markers.childElementCount)content.append(markers);
     const body = button(story.title, () => openPost(post.id));
     body.className = 'story-title-button';
     const heading=el('h2');heading.append(body);content.append(heading);
-    if(story.excerpt)content.append(el('p',story.excerpt,'story-excerpt'));
-    content.append(tags(post,true),author(post));
+    if(story.excerpt && !story.image)content.append(el('p',story.excerpt,'story-excerpt'));
     const footer=el('footer');
-    const heart=button(`${post.liked?'♥':'♡'} ${post.likes}`,()=>like(post));
-    heart.setAttribute('aria-label','点赞');heart.setAttribute('aria-pressed',String(post.liked));
-    const saved=button(post.favorited?'已收藏':'收藏',()=>favorite(post));saved.setAttribute('aria-pressed',String(Boolean(post.favorited)));
-    footer.append(heart,button(`${post.repliers} 人讨论`,()=>openPost(post.id)),saved);
+    const heart=button(String(post.likes ?? 0),()=>like(post));
+    heart.insertAdjacentHTML('afterbegin', icon('heart'));
+    heart.setAttribute('aria-label', post.liked ? '取消点赞' : '点赞');
+    heart.setAttribute('aria-pressed', String(Boolean(post.liked)));
+    footer.append(author(post), heart);
     content.append(footer);card.append(content);list.append(card);
   });
   $('#tree-count').textContent=`${Number(state.total).toLocaleString()} 枚果实正在生长`;
@@ -115,13 +137,29 @@ function render() {
 }
 async function load() {
   const version=++generation;$('#status').textContent='正在树下寻找新的故事…';$('#status').classList.remove('error');
-  $('#post-list').setAttribute('aria-busy','true');$('#previous-page').disabled=true;$('#next-page').disabled=true;
+  const list = $('#post-list');
+  list.setAttribute('aria-busy','true');$('#previous-page').disabled=true;$('#next-page').disabled=true;
+  if (!state.posts.length) {
+    const placeholders = Array.from({ length:4 }, () => {
+      const card = el('div', undefined, 'story-placeholder');
+      card.setAttribute('aria-hidden', 'true');
+      return card;
+    });
+    list.replaceChildren(...placeholders);
+  }
   const q=new URLSearchParams({limit:'24'});if(state.before)q.set('before',state.before);
   for(const [field,id] of [['category','category-filter'],['media','media-filter'],['mood','mood-filter'],['tag','tag-filter'],['author','author-filter']]){const value=$('#'+id)?.value.trim();if(value)q.set(field,value);}
   if(state.since)q.set('since',state.since);
   if(state.keyword)q.set('q',state.keyword);
+  if(state.following)q.set('following','true');
   try { const data=await api.request(treeApi.getTreePosts({}, String(q)));if(version!==generation)return;state.posts=data.posts;state.total=data.total;render();$('#status').textContent=''; }
-  catch(error){if(version===generation)showError(error);}
+  catch(error) {
+    if (version === generation) {
+      showError(error);
+      $('#status').append(document.createTextNode(' '), button('重试', load));
+      list.querySelectorAll('.story-placeholder').forEach(node => node.remove());
+    }
+  }
   finally{if(version===generation)$('#post-list').setAttribute('aria-busy','false');}
 }
 function ranking() { return rankingView.refresh().catch(showError); }
@@ -141,6 +179,8 @@ async function favorite(post) {
 }
 async function openPost(id) {
   const version=++detailGeneration;
+  const dialog = $('#post-dialog');
+  if (!dialog.open) detailReturn = { y: window.scrollY, trigger: document.activeElement };
   try {
     const post=await api.request(activitiesApi.getActivitiesPost({post:id}));
     if(version!==detailGeneration)return;
@@ -156,15 +196,102 @@ async function openPost(id) {
     await resetReplies();
   } catch(error){if(version===detailGeneration)showError(error);}
 }
-$('#post-dialog').addEventListener('close',()=>{++detailGeneration;++replyGeneration;state.detail=null;});
+let postReading, detailReturn;
+$('#post-dialog').addEventListener('close', () => {
+  ++detailGeneration;
+  ++replyGeneration;
+  state.detail = null;
+  postReading?.dispose();
+  postReading = null;
+  const media = $('#post-media');
+  media.replaceChildren();
+  delete media.dataset.postId;
+  detailReturn?.trigger?.focus({ preventScroll: true });
+  if (detailReturn) window.scrollTo({ top: detailReturn.y, behavior: 'instant' });
+  detailReturn = null;
+});
+function renderPostMedia(post) {
+  const panel = $('#post-media');
+  if (panel.dataset.postId === String(post.id)) return;
+  panel.dataset.postId = post.id;
+  panel.replaceChildren();
+  const images = post.media.filter(item => item.kind === 'image');
+  const recordings = post.media.filter(item => item.kind === 'audio');
+  panel.hidden = !images.length && !recordings.length;
+  if (images.length) {
+    const track = el('div', undefined, 'post-gallery-track');
+    track.tabIndex = images.length > 1 ? 0 : -1;
+    track.setAttribute('aria-label', '故事图片');
+    for (const [index, item] of images.entries()) {
+      const open = button('', () => {
+        const dialog = $('#image-dialog');
+        dialog.querySelector('img').src = item.url;
+        dialog.showModal();
+      });
+      open.className = 'post-gallery-item';
+      open.setAttribute('aria-label', `查看第 ${index + 1} 张原图`);
+      const image = el('img');
+      image.src = item.url;
+      image.alt = '';
+      image.decoding = 'async';
+      if (index) image.loading = 'lazy';
+      open.append(image);
+      track.append(open);
+    }
+    panel.append(track);
+    if (images.length > 1) {
+      const controls = el('div', undefined, 'post-gallery-controls');
+      const count = el('span', `1 / ${images.length}`);
+      count.setAttribute('aria-live', 'polite');
+      const index = () => Math.min(images.length - 1, Math.round(track.scrollLeft / (track.clientWidth || 1)));
+      const step = direction => track.scrollTo({ left: (index() + direction) * track.clientWidth });
+      const previous = button('上一张', () => step(-1));
+      const next = button('下一张', () => step(1));
+      previous.disabled = true;
+      track.addEventListener('scroll', () => {
+        const current = index();
+        count.textContent = `${current + 1} / ${images.length}`;
+        previous.disabled = current === 0;
+        next.disabled = current === images.length - 1;
+      }, { passive: true });
+      controls.append(previous, count, next);
+      panel.append(controls);
+    }
+  }
+  for (const item of recordings) {
+    const audio = el('audio');
+    audio.src = item.url;
+    audio.controls = true;
+    audio.preload = 'none';
+    panel.append(audio);
+  }
+}
 function renderDetail() {
-  const p=state.detail,detail=$('#post-detail');detail.replaceChildren(author(p),tags(p),el('p',p.body,'post-body'));const cardButton=button('查看作者 · 好友申请',()=>openTreeAuthor(api,p));cardButton.className='author-card-entry';detail.querySelector('header').append(cardButton);
-  const media=el('div',undefined,'detail-media');for(const m of p.media){const node=el(m.kind==='image'?'img':'audio');node.src=m.url;if(m.kind==='image'){node.alt='果实图片';node.loading='lazy';node.onclick=()=>{const dialog=$('#image-dialog');dialog.querySelector('img').src=m.url;dialog.showModal();};}else{node.controls=true;node.preload='none';}media.append(node);}detail.append(media);
-  const actions=el('div',undefined,'detail-actions');actions.append(button(`${p.liked?'♥':'♡'} ${p.likes}`,()=>like(p)),button('举报',()=>{state.reportPost=p.id;$('#report-form').reset();$('#report-status').textContent='';$('#report-dialog').showModal();}));
+  postReading?.dispose();
+  postReading = null;
+  const p=state.detail,detail=$('#post-content');
+  renderPostMedia(p);
+  const scope = el('article');
+  scope.dataset.readScope = 'body';
+  const body = el('p', p.body, 'post-body');
+  body.dataset.readBlock = '0';
+  scope.append(body);
+  detail.replaceChildren(author(p),tags(p),scope);
+  const cardButton=button('查看作者 · 好友申请',()=>openTreeAuthor(api,p));cardButton.className='author-card-entry';detail.querySelector('header').append(cardButton);
+  if (typeof p.body === 'string' && p.body.trim()) {
+    const owner = String(api.user?.id || '');
+    postReading = readActions(scope, { title:p.body.split('\n')[0].slice(0,80), owner,
+      source:'/phase11/tree/?post=' + encodeURIComponent(p.id),
+      allowSave:Boolean(owner && (p.visibility === 'public' || String(p.authorId) === owner)) });
+    detail.append(postReading.panel);
+  }
+  const actions=$('#post-actions');
+  actions.replaceChildren();
+  actions.append(button(`${p.liked?'♥':'♡'} ${p.likes}`,()=>like(p)),button('举报',()=>{state.reportPost=p.id;$('#report-form').reset();$('#report-status').textContent='';$('#report-dialog').showModal();}));
   actions.append(button(p.favorited?'★ 已收藏':'☆ 收藏',()=>favorite(p)),button('分享',async()=>{const result=await api.request(activitiesApi.getActivitiesPostShare({"post":(p.id)}));const url=new URL(result.path,location.origin).href;try{await navigator.clipboard.writeText(url);$('#detail-status').textContent='链接已复制';}catch{$('#detail-status').textContent=url;}}));
   const training = trainingConsentControl(api, p, text => { $('#detail-status').textContent = text; });
   if (training) actions.append(training);
-  if(p.capabilities?.delete)actions.append(button('删除果实',async()=>{const reason=await confirmDelete(p.capabilities.deleteReasonRequired);if(reason===null)return;await api.request(treeApi.deleteTreePostsPost({"post":(p.id)}),{method:'DELETE',data:{reason}});$('#post-dialog').close();await load();await ranking();}));detail.append(actions);
+  if(p.capabilities?.delete)actions.append(button('删除果实',async()=>{const reason=await confirmDelete(p.capabilities.deleteReasonRequired);if(reason===null)return;await api.request(treeApi.deleteTreePostsPost({"post":(p.id)}),{method:'DELETE',data:{reason}});$('#post-dialog').close();await load();await ranking();}));
 }
 function setReplyTarget(reply){
   state.replyTarget=reply;pendingReply=null;$('#reply-target').hidden=!reply;
@@ -234,19 +361,35 @@ const recorder = new VoiceRecorder($('#record-voice'),$('#record-state'),file=>{
 $('#publish-dialog').addEventListener('close',()=>recorder.stop());
 function applyView(view){
   if(!['tree','feed','rank'].includes(view))view='tree';document.body.dataset.treeView=view;document.body.classList.remove('list-mode');
-  const copy={tree:['神树全景','旋转神树，点亮果实阅读故事。'],feed:['故事广场','发现不同领域的故事与讨论。'],rank:['七日心动榜','查看各领域过去七天的热门故事。']}[view];
+  const copy={tree:['神树全景','旋转神树，点亮果实阅读故事。'],feed:['历代故事广场',''],rank:['七日心动榜','查看各领域过去七天的热门故事。']}[view];
   $('#view-title').textContent=copy[0];$('#view-description').textContent=copy[1];
   document.querySelectorAll('[data-tree-tab]').forEach(button=>{const active=button.dataset.treeTab===view;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));});
   scene?.setVisible(view==='tree');
   if(view==='tree')ensureScene().then(()=>requestAnimationFrame(()=>scene?.resize()));history.replaceState(null,'','#'+view);
+  window.dispatchEvent(new Event('nebula:tree-view'));
 }
 const pageTransition=new TreePageTransition({surface:$('.community-main'),current:()=>document.body.dataset.treeView,apply:applyView});
 $('#view-title').tabIndex=-1;
 function switchView(view,options){return pageTransition.navigate(view,options);}
 document.querySelectorAll('[data-tree-tab]').forEach(button=>button.onclick=()=>switchView(button.dataset.treeTab));
+const refreshStoryFilters = new Map();
 function firstPage(){state.before='';state.previous=[];const hours=Number($('#time-filter')?.value||0);state.since=hours?String(Date.now()-hours*3600000):'';
+  for (const refresh of refreshStoryFilters.values()) refresh();
   document.querySelectorAll('[data-story-media]').forEach(control=>control.setAttribute('aria-pressed',String(control.dataset.storyMedia===$('#media-filter').value)));
+  document.querySelectorAll('[data-story-source]').forEach(control =>
+    control.setAttribute('aria-pressed', String((control.dataset.storySource === 'following') === state.following)));
   $('#clear-keyword').hidden=!state.keyword;return load();}
+function chooseSource(source) {
+  state.following = source === 'following';
+  const url = new URL(location.href);
+  if (state.following) url.searchParams.set('source', 'following');
+  else url.searchParams.delete('source');
+  history.replaceState(history.state, '', url);
+  state.posts = [];
+  return firstPage();
+}
+document.querySelectorAll('[data-story-source]').forEach(control =>
+  control.onclick = () => chooseSource(control.dataset.storySource));
 function chooseCategory(id) {
   const category = state.categories.find(item => item.id === id);
   const selection = category?.id || '';
@@ -257,16 +400,17 @@ function chooseCategory(id) {
   const url = new URL(location.href);
   if (category) url.searchParams.set('topic', category.name);
   else url.searchParams.delete('topic');
-  history.replaceState(null, '', url);
+  history.replaceState(history.state, '', url);
   $('#rank-scope').textContent=category ? `${category.name}榜` : '全站榜';
-  return Promise.all([rankingView.setCategory(selection).catch(showError), firstPage()]);
+  const ranking = rankingView.setCategory(selection).catch(showError);
+  return Promise.all([ranking, firstPage()]);
 }
 $('#rank-category').onchange = event => chooseCategory(event.target.value);
 $('#apply-filter').onclick=()=>{switchView('feed');$('#filter-dialog').close();chooseCategory($('#category-filter').value);};$('#open-filter').onclick=()=>$('#filter-dialog').showModal();$('#refresh').onclick=()=>load();
 function searchStories(value){
   state.keyword=[...value.trim()].slice(0,64).join('');$('#story-keyword').value=state.keyword;
   const url=new URL(location.href);if(state.keyword)url.searchParams.set('q',state.keyword);else url.searchParams.delete('q');
-  history.replaceState(null,'',url);return firstPage();
+  history.replaceState(history.state,'',url);return firstPage();
 }
 $('#story-search').onsubmit=event=>{event.preventDefault();searchStories($('#story-keyword').value);};
 $('#clear-keyword').onclick=()=>searchStories('');
@@ -290,14 +434,27 @@ async function start(){
     // 故事广场与榜单不加载三维模块，进入神树时再初始化。
     const sceneReady=document.body.dataset.treeView==='tree'?ensureScene():Promise.resolve();
     const query = new URL(location.href).searchParams;
+    state.following = query.get('source') === 'following';
     state.keyword=[...(query.get('q')||'')].slice(0,64).join('');$('#story-keyword').value=state.keyword;
     const topic = query.get('topic');
     const selectedCategory = categories.find(category => category.name === topic)?.id || '';
     await Promise.all([chooseCategory(selectedCategory),sceneReady]);
+    if (query.get('compose') === '1') {
+      const current = new URL(location.href);
+      current.searchParams.delete('compose');
+      history.replaceState(history.state, '', current);
+      $('#show-publish').click();
+    }
     const selectedPost=new URL(location.href).searchParams.get('post');if(selectedPost)openPost(selectedPost);
     new AnnouncementPlayer(api,$('#announcements'),{connectEvents:true}).start();
     const timer=setInterval(()=>{if(!document.hidden)ranking().catch(()=>{});},30000);
     addEventListener('pagehide',()=>{clearInterval(timer);scene?.dispose();},{once:true});
   }catch(error){$('#identity').textContent='暂未登录';showError(error);$('#ranking').replaceChildren(el('li','登录后，和大家在树下相遇。'));}
+}
+for (const dialog of document.querySelectorAll('dialog[id]')) {
+  registerDialog(dialog, { kind:dialog.id === 'filter-dialog' || dialog.id === 'publish-dialog' ? 'sheet' : 'dialog' });
+}
+for (const [id,label] of [['category-filter','故事分类'], ['rank-category','榜单领域'], ['media-filter','内容形式']]) {
+  refreshStoryFilters.set(id, enhanceSelect(document.getElementById(id), label));
 }
 start();

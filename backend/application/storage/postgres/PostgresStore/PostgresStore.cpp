@@ -77,7 +77,69 @@ void PostgresStore::requireMigrations(std::size_t through) const
     const auto result=query(scope.connection,
         "SELECT count(*) FROM phase11_schema_migrations WHERE version BETWEEN 1 AND $1", {number(through)});
     if(std::stoull(result.value(0,0))!=through)
-        throw std::runtime_error("Business requires database migrations through 024; no automatic migrations performed");
+        throw std::runtime_error("Business requires database migrations through " +
+                                 std::to_string(through) + "; no automatic migrations performed");
+}
+
+std::vector<FollowContact> PostgresStore::listFollows(
+    UserId owner, UserId after, std::size_t limit) const
+{
+    const auto scope = connection();
+    return PostgresContactsRepository::listFollows(scope.connection, owner, after, limit);
+}
+
+FollowWrite PostgresStore::setUserFollow(UserId owner, UserId target, bool follow)
+{
+    const auto scope = connection();
+    return PostgresContactsRepository::setUserFollow(scope.connection, owner, target, follow);
+}
+
+DirectMessageAudience PostgresStore::directMessageAudience(UserId owner) const
+{
+    const auto scope = connection();
+    return PostgresContactsRepository::directMessageAudience(scope.connection, owner);
+}
+
+void PostgresStore::setDirectMessageAudience(UserId owner, DirectMessageAudience audience)
+{
+    const auto scope = connection();
+    PostgresContactsRepository::setDirectMessageAudience(scope.connection, owner, audience);
+}
+
+bool PostgresStore::directMessageAllowed(UserId sender, UserId recipient) const
+{
+    const auto scope = connection();
+    return PostgresContactsRepository::directMessageAllowed(scope.connection, sender, recipient);
+}
+
+DirectCallPolicy PostgresStore::callPolicy(ConversationId conversation, UserId actor, UserId peer) const
+{
+    const auto scope = connection();
+    const auto rows = query(scope.connection,
+        "SELECT user_id,audio,video FROM direct_call_consent "
+        "WHERE conversation_id=$1::bigint AND user_id IN ($2::bigint,$3::bigint)",
+        {number(conversation), number(actor), number(peer)});
+    DirectCallConsent own, other;
+    for (int row = 0; row < rows.rows(); ++row)
+    {
+        const DirectCallConsent consent{decodeBool(rows, row, 1), decodeBool(rows, row, 2)};
+        if (std::stoull(rows.value(row, 0)) == actor) own = consent;
+        else other = consent;
+    }
+    return {peer, own, {own.audio && other.audio, own.video && other.video}};
+}
+
+bool PostgresStore::setCallConsent(ConversationId conversation, UserId actor, DirectCallConsent consent)
+{
+    const auto scope = connection();
+    return query(scope.connection,
+        "INSERT INTO direct_call_consent(conversation_id,user_id,audio,video) "
+        "SELECT cm.conversation_id,cm.user_id,$3::boolean,$4::boolean FROM conversation_members cm "
+        "JOIN conversations c ON c.id=cm.conversation_id "
+        "WHERE cm.conversation_id=$1::bigint AND cm.user_id=$2::bigint AND c.kind='direct' AND c.state='active' "
+        "ON CONFLICT(conversation_id,user_id) DO UPDATE SET audio=EXCLUDED.audio,video=EXCLUDED.video "
+        "RETURNING 1",
+        {number(conversation), number(actor), consent.audio ? "true" : "false", consent.video ? "true" : "false"}).rows() == 1;
 }
 
 bool PostgresStore::healthy() const noexcept

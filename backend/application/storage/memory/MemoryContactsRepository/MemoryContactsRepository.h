@@ -1,10 +1,15 @@
 #pragma once
 #include "backend/application/storage/memory/MemoryState/MemoryState.h"
+#include "backend/application/modules/contacts/ports/IFollowRepository/IFollowRepository.h"
 #include "backend/application/modules/profiles/ports/IProfileOperations/IProfileOperations.h"
 namespace webserver::phase11 {
 /** Contacts in-memory adapter. Facade holds the shared lock during calls. */
 class MemoryContactsRepository final {
 public:
+    static std::vector<FollowContact> listFollows(const storage_detail::MemoryState &memory,
+                                                  UserId owner, UserId after, std::size_t limit);
+    static FollowWrite setUserFollow(storage_detail::MemoryState &memory,
+                                    UserId owner, UserId target, bool follow);
     static FriendRequest createFriendRequest(storage_detail::MemoryState &memory, FriendRequest request);
     static std::optional<FriendRequest> findFriendRequest(const storage_detail::MemoryState &memory, FriendRequestId id);
     static bool decideFriendRequest(storage_detail::MemoryState &memory, FriendRequestId id, UserId receiver, FriendRequestState decision, TimePoint now);

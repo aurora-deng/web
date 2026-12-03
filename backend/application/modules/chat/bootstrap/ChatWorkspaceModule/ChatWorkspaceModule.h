@@ -12,9 +12,10 @@ namespace webserver::chat {
         ChatWorkspaceModule(phase11::transport::Phase11AuthHttp& auth,
         phase11::DatabaseExecutor& executor, IDatabase& db, IUserRepository& users,
         IConversationRepository& conversations, IMessageRepository& messages,
-        IOutboxRepository& outbox, IWorkspaceRepository& workspace, std::function<void()> committed)
+        IOutboxRepository& outbox, IWorkspaceRepository& workspace, std::function<void()> committed,
+        phase11::ChatService *calls = nullptr)
         : service_(db,users,conversations,messages,outbox,workspace),
-        http_(auth,executor,service_,std::move(committed)) {
+        http_(auth,executor,service_,std::move(committed),calls) {
         }
         void registerRoutes(Router& router) {
             http_.registerRoutes(router);

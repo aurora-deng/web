@@ -1,6 +1,6 @@
-import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=17feb698eaffa78a';
-import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=17feb698eaffa78a';
-import { accountEntry } from '../../shared/AccountSession/AccountSession.js?v=17feb698eaffa78a';
+import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=1fc8b9d200d79382';
+import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=1fc8b9d200d79382';
+import { accountEntry } from '../../shared/AccountSession/AccountSession.js?v=1fc8b9d200d79382';
 
 const api = new BusinessApi();
 mountNavigation('study', { api });
@@ -10,6 +10,11 @@ const surface = element('study-surface');
 const entry = element('study-entry');
 const download = element('study-download-settings');
 const switchAccount = element('study-switch-account');
+const sections = element('study-sections');
+const views = new Map([
+  ['overview', '概览'], ['timeline', '时间线'], ['schools', '院校'], ['scores', '分数线'],
+  ['papers', '试卷'], ['resources', '资料'], ['mistakes', '错题'], ['review', '复习'],
+]);
 const scopePath = /^\/api\/study\/[a-f0-9]{32}\/$/;
 const accountId = /^[1-9][0-9]{0,19}$/;
 const current = () => location.pathname + location.search + location.hash;
@@ -20,11 +25,49 @@ let frame;
 let checking;
 let sessionRequest;
 
+function requestedView() {
+  const view = new URLSearchParams(location.search).get('view');
+  return views.has(view) ? view : 'overview';
+}
+
+function markView(view) {
+  for (const link of sections.querySelectorAll('a')) {
+    if (link.dataset.studyView === view) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+}
+
+function sendShell(view) {
+  if (!frame) return;
+  const theme = document.documentElement.dataset.theme;
+  frame.contentWindow?.postMessage({ type:'nebula-study-shell', theme, view }, location.origin);
+}
+
+for (const [view, name] of views) {
+  const link = document.createElement('a');
+  const url = new URL(location.href);
+  url.searchParams.set('view', view);
+  link.textContent = name;
+  link.dataset.studyView = view;
+  link.href = url;
+  link.addEventListener('click', event => {
+    if (!frame || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    if (requestedView() !== view) history.pushState(history.state, '', link.href);
+    markView(view);
+    sendShell(view);
+  });
+  sections.append(link);
+}
+window.addEventListener('popstate', () => { const view = requestedView(); markView(view); sendShell(view); });
+window.addEventListener('nebula:theme', () => sendShell());
+
 function detach() {
   frame?.remove();
   frame = undefined;
   scope = undefined;
   download.hidden = true;
+  sections.hidden = true;
 }
 
 function requireEntry(title, detail, needsLogin) {
@@ -49,9 +92,15 @@ function mountWorkspace(session) {
   frame = document.createElement('iframe');
   frame.title = '研途学习工作区';
   frame.src = session.url + (location.hash === '#download-settings' ? location.hash : '');
+  frame.addEventListener('load', () => {
+    const view = requestedView();
+    markView(view);
+    sendShell(view);
+  }, { once:true });
   frame.setAttribute('allow', 'clipboard-read; clipboard-write');
   surface.replaceChildren(frame);
   download.hidden = false;
+  sections.hidden = false;
   entry.hidden = true;
 }
 
@@ -105,9 +154,16 @@ function refreshIdentity() {
 download.onclick = () => frame?.contentWindow.postMessage({ type: 'nebula-study-download-settings' }, location.origin);
 element('study-retry').onclick = syncSession;
 window.addEventListener('message', event => {
-  if (event.origin === location.origin && event.source === frame?.contentWindow &&
-      event.data?.type === 'nebula-study-session-changed') {
-    refreshIdentity();
+  if (!frame || event.origin !== location.origin || event.source !== frame.contentWindow) return;
+  if (event.data?.type === 'nebula-study-session-changed') refreshIdentity();
+  if (event.data?.type === 'nebula-study-view' && views.has(event.data.view)) {
+    const view = event.data.view;
+    if (requestedView() !== view) {
+      const url = new URL(location.href);
+      url.searchParams.set('view', view);
+      history.replaceState(history.state, '', url);
+    }
+    markView(view);
   }
 });
 window.addEventListener('nebula:companion-identity', refreshIdentity);

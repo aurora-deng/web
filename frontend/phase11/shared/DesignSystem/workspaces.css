@@ -97,7 +97,7 @@ body[data-workspace=chat] .chat-app {
 /* ② 侧栏工具栏：56px 装不下 4 个汉字 + 徽标，加宽到 68px。
       注意必须限制在 ≥761px：否则会盖掉 ChatWorkbench 自带的移动端两栏网格，
       在 390px 下产生 68+288+1fr 的横向溢出（第一轮截图就是这样暴露出来的）。 */
-@media (min-width: 761px) {
+@media (min-width: 768px) {
   body[data-workspace=chat] .chat-app {
     grid-template-columns:var(--rail-w) var(--list-w) minmax(0, 1fr);
   }
@@ -176,9 +176,9 @@ body[data-workspace=chat] .message-footer { color:var(--text-3); }
 /* ⑥ 发送按钮：原为绿底白字，实测对比度 2.73:1（不达标）。
       改为强调色底 + 白字，实测 4.89:1。 */
 body[data-workspace=chat] .composer .send-button {
-  background:var(--accent);
+  background:var(--accent-solid);
   color:var(--on-accent);
-  border-color:var(--accent);
+  border-color:var(--accent-solid);
 }
 body[data-workspace=chat] .composer .send-button:hover { background:var(--accent-hover); }
 
@@ -197,9 +197,9 @@ body[data-workspace=chat] .conversation-filters button.active {
 }
 body[data-workspace=chat] .sidebar .primary-soft:hover { background:var(--accent-soft); }
 body[data-workspace=chat] .sidebar .primary-soft {
-  background:var(--accent);
+  background:var(--accent-solid);
   color:var(--on-accent);
-  border-color:var(--accent);
+  border-color:var(--accent-solid);
 }
 body[data-workspace=chat] .private-friend-entry {
   border-color:var(--accent-soft);
@@ -282,10 +282,10 @@ body[data-workspace=chat] .dialog-card {
   box-shadow:var(--shadow-3);
 }
 body[data-workspace=chat] .dialog-section { background:var(--surface-2); border-color:var(--line); }
-body[data-workspace=chat] .step-number { background:var(--accent); color:var(--on-accent); }
+body[data-workspace=chat] .step-number { background:var(--accent-solid); color:var(--on-accent); }
 body[data-workspace=chat] .primary-button {
-  background:var(--accent);
-  border-color:var(--accent);
+  background:var(--accent-solid);
+  border-color:var(--accent-solid);
   color:var(--on-accent);
 }
 body[data-workspace=chat] .primary-button:hover:not(:disabled) { background:var(--accent-hover); }
@@ -369,10 +369,10 @@ body[data-workspace=chat] .auth-dialog input {
 body[data-workspace=chat] .auth-card input::placeholder,
 body[data-workspace=chat] .auth-dialog input::placeholder { color:var(--text-3); }
 body[data-workspace=chat] .auth-submit {
-  background:var(--accent);
-  border-color:var(--accent);
+  background:var(--accent-solid);
+  border-color:var(--accent-solid);
   color:var(--on-accent);
-  box-shadow:0 10px 24px -8px color-mix(in srgb, var(--accent) 50%, transparent);
+  box-shadow:0 10px 24px -8px color-mix(in srgb, var(--accent-solid) 50%, transparent);
 }
 body[data-workspace=chat] .auth-submit:hover:not(:disabled) { background:var(--accent-hover); }
 body[data-workspace=chat] #auth-status { min-height:0; margin:0; }
@@ -430,8 +430,8 @@ body[data-workspace=tree] {
 /* 社区主操作沿用全站主题色。 */
 body[data-workspace=tree] button.primary,
 body[data-workspace=tree] .publish-entry {
-  background:var(--accent);
-  border-color:var(--accent);
+  background:var(--accent-solid);
+  border-color:var(--accent-solid);
   color:var(--on-accent);
   font-weight:var(--fw-semibold);
 }
@@ -596,7 +596,7 @@ body[data-workspace=profile] .profile-summary nav button.active {
   color:var(--accent-text);
 }
 body[data-workspace=profile] #publish-activity {
-  background:var(--accent);
+  background:var(--accent-solid);
   color:var(--on-accent);
 }
 body[data-workspace=profile] .timeline-filters button.active {
@@ -693,15 +693,15 @@ body[data-workspace=admin] .empty { color:var(--text-3); }
 .private-assistant a { color:var(--accent-text); }
 .private-assistant input[type=checkbox] { accent-color:var(--accent); }
 .assistant-orb {
-  background:radial-gradient(circle at 35% 30%, var(--n-violet-200), var(--accent), var(--surface-3));
+  background:radial-gradient(circle at 35% 30%, var(--accent-text), var(--accent), var(--surface-3));
 }
 .assistant-tabs .active { background:var(--accent-soft); color:var(--accent-text); }
 .assistant-bubble { background:var(--surface-2); border-color:var(--line); }
 .assistant-bubble.user { background:var(--accent-soft); border-color:var(--accent-soft); }
 .assistant-bubble small { color:var(--text-3); }
 .assistant-composer button[type=submit] {
-  background:var(--accent);
-  border-color:var(--accent);
+  background:var(--accent-solid);
+  border-color:var(--accent-solid);
   color:var(--on-accent);
 }
 .assistant-status { color:var(--text-3); }

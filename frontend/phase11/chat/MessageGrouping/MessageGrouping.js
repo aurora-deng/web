@@ -1,4 +1,4 @@
-import { formatDayKey } from '../../shared/TimeFormat/TimeFormat.js?v=17feb698eaffa78a';
+import { formatDayKey } from '../../shared/TimeFormat/TimeFormat.js?v=1fc8b9d200d79382';
 /** One data row per message; neither DOM adjacency nor an extra divider row drives grouping. */
 export function groupMessages(rows) {
   let previous = null;

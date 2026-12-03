@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>求职 · NEBULA</title>
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=17feb698eaffa78a">
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=17feb698eaffa78a">
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/workspaces.css?v=17feb698eaffa78a">
-  <link rel="stylesheet" href="/phase11/jobs/JobsWorkspace.css?v=17feb698eaffa78a">
-  <script type="module" src="/phase11/jobs/JobsWorkspace.js?v=17feb698eaffa78a"></script>
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=1fc8b9d200d79382">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=1fc8b9d200d79382">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/workspaces.css?v=1fc8b9d200d79382">
+  <link rel="stylesheet" href="/phase11/jobs/JobsWorkspace.css?v=1fc8b9d200d79382">
+  <script type="module" src="/phase11/jobs/JobsWorkspace.js?v=1fc8b9d200d79382"></script>
 </head>
 <body data-workspace="jobs">
   <main class="jobs-workspace">
@@ -20,7 +20,7 @@
     <section class="jobs-panel" aria-labelledby="platforms-title">
       <div class="panel-heading"><div><h2 id="platforms-title">平台接入</h2><p>当前只有 BOSS 适配器可用。其他平台通过相同接口扩展，尚未声称兼容。</p></div><span class="badge">BOSS · 已接入</span></div>
       <div class="platform-actions">
-        <a class="primary-action" href="/phase11/jobs/boss-helper.user.js?v=17feb698eaffa78a">安装 / 查看脱敏版 BOSS 脚本</a>
+        <a class="primary-action" href="/phase11/jobs/boss-helper.user.js?v=1fc8b9d200d79382">安装 / 查看脱敏版 BOSS 脚本</a>
         <a href="https://www.zhipin.com/" target="_blank" rel="noopener noreferrer">打开 BOSS 直聘 ↗</a>
         <label class="file-action" for="jobs-backup">导入脚本完整备份 JSON</label>
         <input id="jobs-backup" type="file" accept=".json,application/json">
@@ -43,6 +43,13 @@
       <button id="jobs-share-counts" type="button" title="仅含岗位、投递和回复数量" disabled>导出匿名统计</button>
       <div class="metrics" aria-live="polite"><div><strong id="jobs-total">0</strong><span>岗位记录</span></div><div><strong id="jobs-contacted">0</strong><span>脚本标记已沟通 / 已投递</span></div><div><strong id="jobs-submitted">0</strong><span>有附件投递证据</span></div><div><strong id="jobs-replied">0</strong><span>记录了非自动回复</span></div><div><strong id="jobs-response-review">0</strong><span>回复或投递需复核</span></div><div><strong id="jobs-review">0</strong><span>脚本标记待核实</span></div><div><strong id="jobs-queues">0</strong><span>队列项目</span></div></div>
       <label for="jobs-filter">搜索公司、岗位或城市</label><input id="jobs-filter" type="search" placeholder="导入备份后筛选" disabled>
+      <div class="job-filters" aria-label="岗位属性">
+        <label for="jobs-city-filter">城市<select id="jobs-city-filter" disabled><option value="">全部城市</option></select></label>
+        <label for="jobs-experience-filter">经验<select id="jobs-experience-filter" disabled><option value="">全部经验</option></select></label>
+        <label for="jobs-industry-filter">行业<select id="jobs-industry-filter" disabled><option value="">全部行业</option></select></label>
+        <label for="jobs-salary-filter">薪资单位<select id="jobs-salary-filter" disabled><option value="">全部薪资</option><option value="day">按日</option><option value="month">按月</option><option value="hour">按时</option></select></label>
+        <label for="jobs-sort">排序<select id="jobs-sort" disabled><option value="">备份顺序</option><option value="match">匹配分</option><option value="recent">最近更新</option><option value="salary" disabled>薪资下限（先选单位）</option></select></label>
+      </div>
       <div class="job-filters"><label for="jobs-submission-filter">投递记录<select id="jobs-submission-filter" disabled><option value="">全部</option><option value="evidenced">有附件投递证据</option><option value="contacted">仅沟通</option><option value="unverified">状态待核实</option><option value="none">无投递证据</option></select></label><label for="jobs-reply-filter">招聘方回复线索<select id="jobs-reply-filter" disabled><option value="">全部</option><option value="interview">疑似面试邀约</option><option value="resume">疑似索取简历</option><option value="conversation">有沟通意向线索</option><option value="rejected">疑似拒绝</option><option value="review">内容待复核</option><option value="manual_review">所有需人工复核</option><option value="automatic">仅自动回执</option><option value="none">未记录回复</option></select></label></div>
       <p class="privacy-note">分类只从你导入的本地备份临时计算，按脚本岗位键关联；页面不保存或显示聊天原文、消息 ID、附件名及密钥。“意向”只是规则线索，不代表真人身份、录用结果或实际附件送达。敏感、矛盾、面试与拒绝消息均需回到平台人工核对。</p>
       <div id="jobs-list" class="jobs-list"><p class="empty">导入 BOSS 脚本导出的完整备份后，这里显示岗位。原始简历、聊天记录和密钥不会显示。</p></div>
@@ -102,5 +109,14 @@
     </section>
     <footer>真实投递前，请在招聘平台核对岗位和附件。</footer>
   </main>
+  <dialog id="job-detail" aria-labelledby="job-detail-title">
+    <article>
+      <header><h2 id="job-detail-title">岗位详情</h2><button id="job-detail-close" type="button" class="ds-button">关闭</button></header>
+      <p id="job-detail-company"></p>
+      <p id="job-detail-activity" role="status"></p>
+      <details open><summary>岗位描述</summary><p id="job-detail-description"></p></details>
+      <div class="job-actions" id="job-detail-actions"></div>
+    </article>
+  </dialog>
 </body>
 </html>

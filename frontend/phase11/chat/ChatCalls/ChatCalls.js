@@ -1,8 +1,14 @@
+import { mountCallConsent } from './CallConsentControls.js?v=1fc8b9d200d79382';
+
 const failureLabels = {
   busy: '通话双方至少有一方正忙。',
   closed: '这通电话已结束。',
   forbidden: '当前会话或账号无权继续通话。',
   offline: '对方当前无法接收通话。',
+  'call-consent-own': '请先在通话设置中开启此类型。',
+  'call-consent-peer': '对方尚未为这段会话开启此类型。',
+  'call-consent-revoked': '通话权限已关闭。',
+  'call-media': '媒体类型与双方同意的通话类型不符。',
 };
 
 function mediaFailure(error, device) {
@@ -36,18 +42,26 @@ export function mountChatCalls(context) {
     && typeof navigator.mediaDevices?.getUserMedia === 'function' && typeof crypto.randomUUID === 'function';
   const tab = supported ? crypto.randomUUID() : '';
   const start = $('#chat-call-start'), panel = $('#chat-call-panel'), status = $('#chat-call-status');
+  const startVideo = $('#chat-call-start-video'), settings = $('#chat-call-settings');
   const title = $('#chat-call-title'), accept = $('#chat-call-accept'), hangup = $('#chat-call-hangup');
   const mute = $('#chat-call-mute'), camera = $('#chat-call-camera'), play = $('#chat-call-play');
   const remote = $('#chat-call-remote'), local = $('#chat-call-local');
   let call;
+  const permissions = mountCallConsent(context, refresh);
 
   function refresh() {
     const conversation = state.conversation;
-    start.hidden = conversation?.kind !== 'direct' || !!conversation.containsAi;
-    start.disabled = !supported || !!call || state.socket?.readyState !== WebSocket.OPEN;
-    start.title = supported ? '' : '通话需要受信任的 HTTPS 和支持 WebRTC 的浏览器';
+    permissions.select(conversation);
+    settings.hidden = start.hidden = startVideo.hidden = conversation?.kind !== 'direct' || !!conversation.containsAi;
+    for (const [kind, button] of [['audio', start], ['video', startVideo]]) {
+      button.disabled = !supported || !!call || state.socket?.readyState !== WebSocket.OPEN;
+      const allowed = permissions.available(kind);
+      button.setAttribute('aria-disabled', String(button.disabled || !allowed));
+      button.title = supported ? (allowed ? '' : permissions.reason(kind)) : '通话需要受信任的 HTTPS 和支持 WebRTC 的浏览器';
+    }
     const connected = call?.connection?.connectionState === 'connected';
-    mute.hidden = camera.hidden = !connected;
+    mute.hidden = !connected;
+    camera.hidden = !connected || call.kind !== 'video';
     accept.hidden = call?.phase !== 'incoming';
     hangup.hidden = !call;
     hangup.textContent = ['incoming', 'permission'].includes(call?.phase) ? '拒绝' : '挂断';
@@ -177,7 +191,8 @@ export function mountChatCalls(context) {
         if (!await microphone(item)) return;
         const peer = createPeer(item);
         peer.addTransceiver(item.mic, {direction:'sendrecv'});
-        item.videoSender = peer.addTransceiver('video', {direction:'sendrecv'}).sender;
+        if (item.kind === 'video')
+          item.videoSender = peer.addTransceiver('video', {direction:'sendrecv'}).sender;
         await sendDescription(item, await peer.createOffer());
       } else if (event.status === 'offer' && item.phase === 'connecting' && !item.connection && item.mic) {
         const peer = createPeer(item);
@@ -196,13 +211,25 @@ export function mountChatCalls(context) {
     }
   }
 
-  start.addEventListener('click', () => {
+  async function startCall(kind, control) {
     const id = state.conversation?.id;
-    if (!supported || call || !id || start.disabled || start.hidden) return;
-    const item = {id:crypto.randomUUID(), conversationId:id, outgoing:true, cancellation:new AbortController()};
+    const account = state.me?.id;
+    if (!supported || call || !id || control.disabled || control.hidden) return;
+    if (!permissions.available(kind)) await permissions.load();
+    if (call || state.me?.id !== account || state.conversation?.id !== id || control.disabled) return;
+    if (!permissions.available(kind)) {
+      actions.toast(permissions.reason(kind));
+      permissions.open();
+      return;
+    }
+    const item = {id:crypto.randomUUID(), conversationId:id, kind, outgoing:true, cancellation:new AbortController()};
     show(item, 'outgoing', '等待对方接听…');
-    if (!send(item, 'invite')) end('实时连接未就绪，请稍后再试。', false);
-  });
+    if (!send(item, 'invite', kind)) end('实时连接未就绪，请稍后再试。', false);
+  }
+
+  start.addEventListener('click', () => startCall('audio', start));
+  startVideo.addEventListener('click', () => startCall('video', startVideo));
+  settings.addEventListener('click', () => permissions.open());
   accept.addEventListener('click', async () => {
     const item = call;
     if (item?.phase !== 'incoming') return;
@@ -269,8 +296,9 @@ export function mountChatCalls(context) {
     receive(event) {
       if (!supported || !state.me) return;
       if (event.status === 'invite' && event.type === 'chat.call.event' && !call) {
-        show({id:event.id, conversationId:event.conversationId, cancellation:new AbortController()},
-          'incoming', '对方发起了语音通话');
+        if (event.content !== 'audio' && event.content !== 'video') return;
+        show({id:event.id, conversationId:event.conversationId, kind:event.content, cancellation:new AbortController()},
+          'incoming', event.content === 'audio' ? '对方发起了语音通话' : '对方发起了视频通话');
         return;
       }
       const item = call;
@@ -282,6 +310,7 @@ export function mountChatCalls(context) {
       if (event.replyTo && event.replyTo !== tab) return;
       if (event.type === 'chat.call.error') {
         end(failureLabels[event.status] || '通话请求未完成，请重试。', false);
+        if (event.status?.startsWith('call-consent-')) void permissions.load();
       } else if (event.status === 'end' || event.status === 'expired') {
         end(event.status === 'expired' ? '通话等待超时。' : '对方已结束通话。', false);
       } else {

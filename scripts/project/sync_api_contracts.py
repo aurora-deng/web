@@ -21,10 +21,12 @@ def domain(path):
     if path.startswith('/api/me/speech'):return 'speech'
     if path.startswith('/api/me/profile-display'):return 'profiles'
     if path.startswith('/api/me/notification-settings'):return 'notifications'
+    if path == '/api/me/direct-message-privacy':return 'contacts'
     if path.startswith(('/api/auth/','/api/me')):return 'accounts'
-    if path.startswith(('/api/friends','/api/friend-requests','/api/blocks','/api/users/search')):return 'contacts'
+    if path.startswith(('/api/friends','/api/friend-requests','/api/follows','/api/blocks','/api/users/search')):return 'contacts'
     if path.startswith('/api/files') or path.endswith('/file-messages'):return 'files'
     if path.startswith(('/api/conversations','/api/search/messages','/api/threads/')):return 'chat'
+    if path.startswith('/api/search/'):return 'tree'
     if path.startswith('/api/ai/private'):return 'privateAi'
     if path.startswith('/api/ai/web'):return 'webAi'
     first=path.split('/')[2]

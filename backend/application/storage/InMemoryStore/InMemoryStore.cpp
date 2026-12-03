@@ -198,6 +198,67 @@ bool InMemoryStore::areFriends(UserId first, UserId second) const
     return MemoryContactsRepository::areFriends(state_, std::move(first), std::move(second));
 }
 
+std::vector<FollowContact> InMemoryStore::listFollows(
+    UserId owner, UserId after, std::size_t limit) const
+{
+    std::lock_guard lock(mutex_);
+    return MemoryContactsRepository::listFollows(state_, owner, after, limit);
+}
+
+FollowWrite InMemoryStore::setUserFollow(UserId owner, UserId target, bool follow)
+{
+    std::lock_guard lock(mutex_);
+    return MemoryContactsRepository::setUserFollow(state_, owner, target, follow);
+}
+
+DirectMessageAudience InMemoryStore::directMessageAudience(UserId owner) const
+{
+    std::lock_guard lock(mutex_);
+    const auto audience = state_.directMessageAudiences.find(owner);
+    return audience == state_.directMessageAudiences.end() ? DirectMessageAudience::Friends : audience->second;
+}
+
+void InMemoryStore::setDirectMessageAudience(UserId owner, DirectMessageAudience audience)
+{
+    std::lock_guard lock(mutex_);
+    state_.directMessageAudiences.insert_or_assign(owner, audience);
+}
+
+bool InMemoryStore::directMessageAllowed(UserId sender, UserId recipient) const
+{
+    std::lock_guard lock(mutex_);
+    if (MemoryContactsRepository::blockedEitherDirection(state_, sender, recipient)) return false;
+    const auto audience = directMessageAudience(recipient);
+    return audience == DirectMessageAudience::Everyone ||
+           MemoryContactsRepository::areFriends(state_, sender, recipient) ||
+           (audience == DirectMessageAudience::Followers && state_.follows.contains({sender, recipient}));
+}
+
+DirectCallPolicy InMemoryStore::callPolicy(ConversationId conversation, UserId actor, UserId peer) const
+{
+    const std::lock_guard lock(mutex_);
+    const auto consent = [&](UserId user)
+    {
+        if (!state_.members.contains({conversation, user})) return DirectCallConsent{};
+        const auto found = state_.callConsents.find({conversation, user});
+        return found == state_.callConsents.end() ? DirectCallConsent{} : found->second;
+    };
+    const auto own = consent(actor);
+    const auto other = consent(peer);
+    return {peer, own, {own.audio && other.audio, own.video && other.video}};
+}
+
+bool InMemoryStore::setCallConsent(ConversationId conversation, UserId actor, DirectCallConsent consent)
+{
+    const std::lock_guard lock(mutex_);
+    const auto room = state_.conversations.find(conversation);
+    if (room == state_.conversations.end() || room->second.kind != ConversationKind::Direct ||
+        room->second.state != ConversationState::Active || !state_.members.contains({conversation, actor}))
+        return false;
+    state_.callConsents.insert_or_assign({conversation, actor}, consent);
+    return true;
+}
+
 std::vector<UserId> InMemoryStore::listFriendIds(UserId user) const
 {
     std::lock_guard lock(mutex_);

@@ -432,6 +432,24 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/conversations/:id/call-consent",
+      "domain": "chat",
+      "operation": "getConversationsIdCallConsent",
+      "sources": [
+        "backend/application/modules/chat/transport/ChatWorkspaceHttp/ChatWorkspaceHttp.cpp"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/conversations/:id/call-consent",
+      "domain": "chat",
+      "operation": "patchConversationsIdCallConsent",
+      "sources": [
+        "backend/application/modules/chat/transport/ChatWorkspaceHttp/ChatWorkspaceHttp.cpp"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/conversations/:id/dissolve",
       "domain": "chat",
@@ -640,6 +658,42 @@
     },
     {
       "method": "GET",
+      "path": "/api/follows",
+      "domain": "contacts",
+      "operation": "getFollows",
+      "sources": [
+        "backend/application/modules/contacts/transport/ContactsHttp/ContactsHttp.cpp"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/follows/:id",
+      "domain": "contacts",
+      "operation": "deleteFollowsId",
+      "sources": [
+        "backend/application/modules/contacts/transport/ContactsHttp/ContactsHttp.cpp"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/follows/:id",
+      "domain": "contacts",
+      "operation": "getFollowsId",
+      "sources": [
+        "backend/application/modules/contacts/transport/ContactsHttp/ContactsHttp.cpp"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/follows/:id",
+      "domain": "contacts",
+      "operation": "postFollowsId",
+      "sources": [
+        "backend/application/modules/contacts/transport/ContactsHttp/ContactsHttp.cpp"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/friend-requests",
       "domain": "contacts",
       "operation": "getFriendRequests",
@@ -697,6 +751,24 @@
       "path": "/api/friends/:id",
       "domain": "contacts",
       "operation": "patchFriendsId",
+      "sources": [
+        "backend/application/modules/contacts/transport/ContactsHttp/ContactsHttp.cpp"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/me/direct-message-privacy",
+      "domain": "contacts",
+      "operation": "getMeDirectMessagePrivacy",
+      "sources": [
+        "backend/application/modules/contacts/transport/ContactsHttp/ContactsHttp.cpp"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/me/direct-message-privacy",
+      "domain": "contacts",
+      "operation": "patchMeDirectMessagePrivacy",
       "sources": [
         "backend/application/modules/contacts/transport/ContactsHttp/ContactsHttp.cpp"
       ]
@@ -978,6 +1050,33 @@
       "operation": "postTrainingCandidatesCandidateRevoke",
       "sources": [
         "backend/application/modules/ai/transport/Phase11TrainingHttp/Phase11TrainingHttp.cpp"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/search/hot",
+      "domain": "tree",
+      "operation": "getSearchHot",
+      "sources": [
+        "backend/application/modules/ranking/transport/HotTopicHttp/HotTopicHttp.cpp"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/negative",
+      "domain": "tree",
+      "operation": "postSearchNegative",
+      "sources": [
+        "backend/application/modules/ranking/transport/HotTopicHttp/HotTopicHttp.cpp"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/topic-click",
+      "domain": "tree",
+      "operation": "postSearchTopicClick",
+      "sources": [
+        "backend/application/modules/ranking/transport/HotTopicHttp/HotTopicHttp.cpp"
       ]
     },
     {

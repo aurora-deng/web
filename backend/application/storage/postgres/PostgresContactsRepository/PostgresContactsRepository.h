@@ -1,11 +1,17 @@
 #pragma once
 #include "backend/application/modules/contacts/domain/SocialTypes/SocialTypes.h"
+#include "backend/application/modules/contacts/ports/IFollowRepository/IFollowRepository.h"
 #include "backend/application/modules/profiles/ports/IProfileOperations/IProfileOperations.h"
 #include "backend/application/storage/postgres/PostgresOutboxWriter/PostgresOutboxWriter.h"
 namespace webserver::phase11 {
 /** Contacts SQL adapter. Uses the caller's connection; never borrows another lease. */
 class PostgresContactsRepository final {
 public:
+    static std::vector<FollowContact> listFollows(PGconn *connection, UserId owner, UserId after, std::size_t limit);
+    static FollowWrite setUserFollow(PGconn *connection, UserId owner, UserId target, bool follow);
+    static DirectMessageAudience directMessageAudience(PGconn *connection, UserId owner);
+    static void setDirectMessageAudience(PGconn *connection, UserId owner, DirectMessageAudience audience);
+    static bool directMessageAllowed(PGconn *connection, UserId sender, UserId recipient);
     static FriendRequest createFriendRequest(PGconn *connection, FriendRequest request);
     static std::optional<FriendRequest> findFriendRequest(PGconn *connection, FriendRequestId id);
     static bool decideFriendRequest(PGconn *connection, FriendRequestId id, UserId receiver, FriendRequestState decision, TimePoint now);

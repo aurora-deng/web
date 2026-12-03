@@ -1,7 +1,7 @@
 {
-  "version": "17feb698eaffa78a",
-  "nativeFiles": 164,
+  "version": "1fc8b9d200d79382",
+  "nativeFiles": 189,
   "vendor": "three-r186, pdfjs-6.5.438",
   "includesDynamicReferences": true,
-  "binaryImages": 2
+  "binaryImages": 3
 }

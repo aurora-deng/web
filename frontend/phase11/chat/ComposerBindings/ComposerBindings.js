@@ -1,12 +1,45 @@
-import { filesApi } from "../../files/FilesApi/FilesApi.js?v=17feb698eaffa78a";
-import { createChatScope } from '../ChatScope/ChatScope.js?v=17feb698eaffa78a';
+import { filesApi } from "../../files/FilesApi/FilesApi.js?v=1fc8b9d200d79382";
+import { createChatScope } from '../ChatScope/ChatScope.js?v=1fc8b9d200d79382';
+import { clearSubmittedDraft, writeConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=1fc8b9d200d79382';
 export const dependencies={"resources":["$","elements","state","sender"],"commands":["setStatus","toast","createClientId","setButtonBusy","api","declaredMediaType","uploadFile","formatBytes","appendMessage","failPendingMessage","sendSocket","readAiTarget","refreshCancelButton","showSelectedFile"],"types":[],"events":true};
 /** Composer UI subscriptions. All listeners belong to the page lifecycle. */
 export function bindComposer(context) {
   const scope=createChatScope(context,dependencies);
   const {$,elements,state,sender,listen}=scope;
   const {setStatus,toast,createClientId,setButtonBusy,api,declaredMediaType,uploadFile,formatBytes,appendMessage,failPendingMessage,sendSocket,readAiTarget,refreshCancelButton,showSelectedFile}=scope.actions;
-listen($('#message-file'), 'change', event => {
+const fileInput = $('#message-file');
+const tools = $('#composer-tools');
+const input = elements.messageForm.elements.message;
+const acceptAll = fileInput.accept;
+for (const button of tools.querySelectorAll('[data-attachment]')) {
+  listen(button, 'click', () => {
+    fileInput.accept = button.dataset.attachment === 'image' ? '.png,.jpg,.jpeg,.gif,.webp' : acceptAll;
+    fileInput.click();
+    tools.open = false;
+    tools.querySelector('summary').focus();
+  });
+}
+for (const button of tools.querySelectorAll('[data-emoji]')) {
+  listen(button, 'click', () => {
+    const emoji = button.dataset.emoji;
+    const remaining = input.maxLength - input.value.length + input.selectionEnd - input.selectionStart;
+    if (emoji.length > remaining) return;
+    input.setRangeText(emoji, input.selectionStart, input.selectionEnd, 'end');
+    input.dispatchEvent(new Event('input'));
+    tools.open = false;
+    input.focus();
+  });
+}
+listen(document, 'pointerdown', event => {
+  if (tools.open && !tools.contains(event.target)) tools.open = false;
+});
+listen(tools, 'keydown', event => {
+  if (event.key !== 'Escape' || !tools.open) return;
+  tools.open = false;
+  tools.querySelector('summary').focus();
+});
+
+listen(fileInput, 'change', event => {
   const file = event.currentTarget.files?.[0] || null;
   if (file && file.size > (state.capabilities?.uploads.chat.maxBytes || 25 * 1024 * 1024)) {
     toast(`文件不能超过 ${formatBytes(state.capabilities?.uploads.chat.maxBytes || 25 * 1024 * 1024)}`, 'error');
@@ -27,7 +60,8 @@ listen(elements.messageForm, 'submit', async event => {
   if (!state.conversation || state.uploadingFile) return;
   const form = event.currentTarget;
   const input = form.elements.message;
-  const content = input.value.trim();
+  const draft = input.value;
+  const content = draft.trim();
   const selectedFile = state.selectedFile;
   if (!content && !selectedFile) return;
   let aiMode = $('#toggle-ai').getAttribute('aria-pressed') === 'true';
@@ -50,6 +84,15 @@ listen(elements.messageForm, 'submit', async event => {
   }
   const messageId = createClientId();
   const conversationId = Number(state.conversation.id);
+  const accountId = state.me.id;
+  const sameComposer = () => state.me?.id === accountId && Number(state.conversation?.id) === conversationId;
+  const finishDraft = () => {
+    clearSubmittedDraft(accountId, conversationId, draft);
+    if (sameComposer() && input.value === draft) {
+      input.value = '';
+      input.style.height = '';
+    }
+  };
   if (selectedFile) {
     const sendButton = form.querySelector('.send-button');
     state.uploadingFile = true;
@@ -67,7 +110,7 @@ listen(elements.messageForm, 'submit', async event => {
     });
     try {
       const uploaded = await uploadFile(selectedFile, progress => {
-        showSelectedFile(selectedFile, progress);
+        if (sameComposer()) showSelectedFile(selectedFile, progress);
         sendButton.textContent = `上传 ${Math.round(progress * 100)}%`;
       });
       const result = await api(filesApi.postConversationsConversationFileMessages({"conversation":(conversationId)}), {
@@ -76,14 +119,15 @@ listen(elements.messageForm, 'submit', async event => {
           clientMessageId: messageId, caption: content }),
       });
       appendMessage(result.message);
-      setStatus(elements.chatStatus, '文件已保存并作为消息发送。', 'success');
-      input.value = '';
-      input.style.height = '';
-      $('#message-file').value = '';
-      showSelectedFile(null);
+      finishDraft();
+      if (sameComposer()) {
+        setStatus(elements.chatStatus, '文件已发送。', 'success');
+        fileInput.value = '';
+        showSelectedFile(null);
+      }
     } catch (error) {
       failPendingMessage(messageId);
-      setStatus(elements.chatStatus, error.message, 'error');
+      if (sameComposer()) setStatus(elements.chatStatus, error.message, 'error');
     } finally {
       state.uploadingFile = false;
       setButtonBusy(sendButton, false);
@@ -111,8 +155,7 @@ listen(elements.messageForm, 'submit', async event => {
     catch (error) { setStatus(elements.chatStatus, error.message, 'error'); return; }
     setStatus(elements.chatStatus);
   }
-  input.value = '';
-  input.style.height = '';
+  finishDraft();
   delete form.dataset.aiReply;
 });
 
@@ -123,6 +166,7 @@ listen(elements.messageForm.elements.message, 'keydown', event => {
   }
 });
 listen(elements.messageForm.elements.message, 'input', event => {
+  writeConversationDraft(state.me?.id, state.conversation?.id, event.target.value);
   event.target.style.height = 'auto';
   event.target.style.height = `${Math.min(event.target.scrollHeight, 150)}px`;
 });

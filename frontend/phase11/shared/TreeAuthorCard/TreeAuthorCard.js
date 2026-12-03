@@ -1,9 +1,10 @@
-import { treeApi } from "../../tree/TreeApi/TreeApi.js?v=17feb698eaffa78a";
+import { treeApi } from "../../tree/TreeApi/TreeApi.js?v=1fc8b9d200d79382";
+import { contactsApi } from "../../contacts/ContactsApi/ContactsApi.js?v=1fc8b9d200d79382";
 const node=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
 /** 果实只提供作者入口；是否允许申请、是否已是好友都由服务端返回。 */
 export async function openTreeAuthor(api,post){
   const author=await api.request(treeApi.getTreePostsPostAuthor({"post":(post.id)}));
-  if(!document.querySelector('[data-author-card-css]')){const css=node('link');css.rel='stylesheet';css.href='/phase11/shared/TreeAuthorCard/TreeAuthorCard.css?v=17feb698eaffa78a';css.dataset.authorCardCss='';document.head.append(css);}
+  if(!document.querySelector('[data-author-card-css]')){const css=node('link');css.rel='stylesheet';css.href='/phase11/shared/TreeAuthorCard/TreeAuthorCard.css?v=1fc8b9d200d79382';css.dataset.authorCardCss='';document.head.append(css);}
   const dialog=node('dialog');dialog.className='tree-author-card';
   const close=node('button','×');close.type='button';close.className='author-close';close.setAttribute('aria-label','关闭作者卡');close.onclick=()=>dialog.close();
   const avatar=node('div',[...author.displayName][0]||'友');avatar.className='author-avatar';
@@ -14,5 +15,46 @@ export async function openTreeAuthor(api,post){
   const status=node('p');status.setAttribute('role','status');
   request.onclick=async()=>{request.disabled=true;try{await api.request(treeApi.postTreePostsPostFriendRequest({"post":(post.id)}),{method:'POST',data:{}});request.textContent='申请已发送';status.textContent='请等待对方接受，尚未成为好友。';}catch(e){status.textContent=e.message;request.disabled=false;}};
   dialog.append(close,avatar,node('h2',author.displayName),node('small','@'+author.username),node('p',author.biography||'把故事留在花开处。'),hint,link,request,status);
+  if (!author.self) {
+    const follow = node('button');
+    follow.type = 'button';
+    const controller = new AbortController();
+    const id = author.id;
+    const loadFollow = async () => {
+      follow.disabled = true;
+      try {
+        const relation = await api.request(contactsApi.getFollowsId({ id }), { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        follow.hidden = false;
+        follow.textContent = relation.following ? '取消关注' : relation.follower ? '回关' : '关注';
+        follow.onclick = async () => {
+          follow.disabled = true;
+          try {
+            const endpoint = relation.following
+              ? contactsApi.deleteFollowsId({ id }) : contactsApi.postFollowsId({ id });
+            await api.request(endpoint, { signal: controller.signal });
+            if (controller.signal.aborted) return;
+            status.textContent = relation.following ? '已取消关注。'
+              : relation.follower ? '已互相关注，可以在消息页私聊。' : '已关注。';
+            await loadFollow();
+          } catch (error) {
+            if (controller.signal.aborted) return;
+            status.textContent = error.message;
+            follow.disabled = false;
+          }
+        };
+        follow.disabled = false;
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          follow.hidden = true;
+          status.textContent = error.message;
+        }
+      }
+    };
+    follow.hidden = true;
+    dialog.insertBefore(follow, request);
+    dialog.addEventListener('close', () => controller.abort(), { once: true });
+    void loadFollow();
+  }
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});document.body.append(dialog);dialog.showModal();
 }

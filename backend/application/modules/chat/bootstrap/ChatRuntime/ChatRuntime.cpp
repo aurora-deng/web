@@ -21,13 +21,13 @@ struct ChatRuntime::Impl {
          messages(i.http(),chat,s.executor(),committed,[&chat](auto sender,auto conversation,auto root,auto key,auto body,auto now){
              return chat.sendThreadReply(sender,conversation,root,std::move(key),std::move(body),now);
          }),groups(i.http(),chat,s.executor(),committed),
-         workspace(i.http(),s.executor(),s.store(),s.store(),s.store(),s.store(),s.store(),s.store(),std::move(committed)){}
+         workspace(i.http(),s.executor(),s.store(),s.store(),s.store(),s.store(),s.store(),s.store(),std::move(committed),&chat){}
     };
     StorageRuntime& storage;
     phase11::ChatService chat;
     std::unique_ptr<Transport> transport;
     explicit Impl(StorageRuntime&s):storage(s),
-      chat(s.store(),s.store(),s.store(),s.store(),s.store(),s.store(),s.store()){}
+      chat(s.store(),s.store(),s.store(),s.store(),s.store(),s.store(),s.store(),&s.store(),&s.store()){}
 };
 ChatRuntime::ChatRuntime(StorageRuntime&s):impl_(std::make_unique<Impl>(s)){}
 ChatRuntime::~ChatRuntime()=default;

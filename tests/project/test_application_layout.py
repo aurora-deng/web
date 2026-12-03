@@ -47,13 +47,14 @@ class ApplicationLayout(unittest.TestCase):
                 data = (ROOT / name).read_bytes()
                 if name == 'frontend/phase11/asset-manifest.json':
                     for record in ('frontend-lazy-assistant-evolution.json', 'frontend-dag-deadline-evolution.json',
-                                   'frontend-xiaoyan-output-evolution.json', 'frontend-function3-7-expansion-evolution.json'):
+                                   'frontend-xiaoyan-output-evolution.json', 'frontend-function3-7-expansion-evolution.json',
+                                   'frontend-ux-v2-evolution.json'):
                         evolution = json.loads((ROOT / 'docs/function3' / record).read_text(encoding='utf-8'))
                         original = subprocess.check_output(['git', 'show', evolution['baseCommit'] + ':' + name], cwd=ROOT)
                         self.assertTrue(matches_text_digest(original, expected), 'reviewed manifest baseline changed')
                         expected = reviewed_frontend_manifest_digest(expected, evolution)
                 if name == 'docs/contracts/business-routes.json':
-                    # Permit precisely the reviewed additive chat routes and still verify the old catalog digest.
+                    # Permit reviewed additive routes and still verify the old catalog digest.
                     payload = json.loads(data)
                     additions = {
                         ('GET', '/api/conversations/:id/messages/:messageId/thread'): 'getConversationsIdMessagesMessageIdThread',
@@ -61,13 +62,35 @@ class ApplicationLayout(unittest.TestCase):
                         ('GET', '/api/conversations/:id/threads/followed'): 'getConversationsIdThreadsFollowed',
                         ('GET', '/api/threads/followed'): 'getThreadsFollowed',
                         ('POST', '/api/conversations/:id/messages/:messageId/thread/read'): 'postConversationsIdMessagesMessageIdThreadRead',
+                        ('GET', '/api/conversations/:id/call-consent'): 'getConversationsIdCallConsent',
+                        ('PATCH', '/api/conversations/:id/call-consent'): 'patchConversationsIdCallConsent',
                     }
+                    contact_additions = {
+                        ('GET', '/api/follows'): 'getFollows',
+                        ('GET', '/api/follows/:id'): 'getFollowsId',
+                        ('POST', '/api/follows/:id'): 'postFollowsId',
+                        ('DELETE', '/api/follows/:id'): 'deleteFollowsId',
+                        ('GET', '/api/me/direct-message-privacy'): 'getMeDirectMessagePrivacy',
+                        ('PATCH', '/api/me/direct-message-privacy'): 'patchMeDirectMessagePrivacy',
+                    }
+                    hot_topic_additions = {
+                        ('GET', '/api/search/hot'): 'getSearchHot',
+                        ('POST', '/api/search/topic-click'): 'postSearchTopicClick',
+                        ('POST', '/api/search/negative'): 'postSearchNegative',
+                    }
+                    additions.update(contact_additions)
+                    additions.update(hot_topic_additions)
                     new_routes = {(route['method'], route['path']): route for route in payload['routes']
                                   if (route['method'], route['path']) in additions}
                     self.assertEqual(set(new_routes), set(additions))
                     for key, route in new_routes.items():
-                        self.assertEqual((route['domain'], route['operation']), ('chat', additions[key]))
-                        self.assertEqual(route['sources'], ['backend/application/modules/chat/transport/ChatWorkspaceHttp/ChatWorkspaceHttp.cpp'])
+                        domain, adapter = ('contacts', 'ContactsHttp') if key in contact_additions else ('chat', 'ChatWorkspaceHttp')
+                        source = f'backend/application/modules/{domain}/transport/{adapter}/{adapter}.cpp'
+                        if key in hot_topic_additions:
+                            domain = 'tree'
+                            source = 'backend/application/modules/ranking/transport/HotTopicHttp/HotTopicHttp.cpp'
+                        self.assertEqual((route['domain'], route['operation']), (domain, additions[key]))
+                        self.assertEqual(route['sources'], [source])
                     payload['routes'] = [route for route in payload['routes'] if (route['method'], route['path']) not in additions]
                     text = json.dumps(payload, ensure_ascii=False, indent=2) + '\n'
                     for old, new in sorted(migration.MOVES, key=lambda item: -len(item[1])):

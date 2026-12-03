@@ -82,6 +82,7 @@ std::vector<TreePost> InMemoryTreeRepository::posts(const PostQuery &q, Id viewe
     const auto matches = [&](const std::string &value) { return fold(value).find(keyword) != std::string::npos; };
     for (auto it = state_.posts.rbegin(); it != state_.posts.rend() && result.size() < q.limit; ++it) {
         const auto &p = it->second;
+        if (q.followedAuthorsOnly && !state_.follows.contains({viewer, p.author})) continue;
         if(!q.ids.empty()&&std::find(q.ids.begin(),q.ids.end(),p.id)==q.ids.end())continue;
         if (!q.allChannels && (q.profileOnly ? !p.content.profileChannel : !p.content.treeChannel)) continue;
         if (p.author!=viewer && !(p.content.treeChannel && p.content.visibility=="members") &&
@@ -97,6 +98,10 @@ std::vector<TreePost> InMemoryTreeRepository::posts(const PostQuery &q, Id viewe
         result.push_back(*post(p.id, viewer));
     }
     return result;
+}
+void InMemoryTreeRepository::seedFollow(Id owner, Id target) {
+    std::lock_guard lock(mutex_);
+    state_.follows.emplace(owner, target);
 }
 std::uint64_t InMemoryTreeRepository::publishedCount() const {
     std::lock_guard lock(mutex_);

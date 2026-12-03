@@ -1,6 +1,8 @@
 #pragma once
 #include "backend/application/modules/shared/compatibility/Ports/Ports.h"
 #include "backend/application/modules/chat/domain/WorkspaceTypes/WorkspaceTypes.h"
+#include "backend/application/modules/chat/ports/ICallConsentRepository/ICallConsentRepository.h"
+#include "backend/application/modules/contacts/ports/IFollowRepository/IFollowRepository.h"
 #include <map>
 #include <set>
 #include <tuple>
@@ -37,11 +39,14 @@ struct MemoryState {
         std::unordered_map<std::string, std::string> sessionIdByTokenHash;
         std::unordered_map<FriendRequestId, FriendRequest> friendRequests;
         std::set<UserPair> friendships;
+        std::set<UserPair> follows;
+        std::unordered_map<UserId, DirectMessageAudience> directMessageAudiences;
         std::map<UserPair, ContactSettings> contactSettings;
         std::set<UserPair> blocks;
         std::unordered_map<UserId, TimePoint> lastActive;
         std::unordered_map<ConversationId, Conversation> conversations;
         std::map<MemberKey, ConversationMember> members;
+        std::map<MemberKey, DirectCallConsent> callConsents;
         std::map<MemberKey,webserver::chat::ConversationPreference> conversationPreferences;
         std::map<MemberKey, std::map<MessageId,std::uint64_t>> threadFollows;
         std::unordered_map<MessageId, Message> messages;

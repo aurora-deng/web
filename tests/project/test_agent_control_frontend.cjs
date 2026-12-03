@@ -8,6 +8,7 @@ const crypto = require("node:crypto");
 const root = path.resolve(__dirname, "../..");
 const assetRoot = process.argv[2] || path.join(root, "frontend/phase11/agent-control");
 const source = fs.readFileSync(path.join(assetRoot, "app.js"), "utf8");
+const schemaFormScript = fs.readFileSync(path.join(assetRoot, "SchemaForm/SchemaForm.js"), "utf8");
 const html = fs.readFileSync(path.join(assetRoot, "index.html"), "utf8");
 const schema = {type: "object", additionalProperties: false, properties: {taskId: {type: "string"}}};
 const skills = [
@@ -49,6 +50,7 @@ function environment(options = {}) {
       return {ok: true, status: 200, json: async () => body === undefined ? results[route] || {} : {ok: true}};
     }
   });
+  vm.runInContext(schemaFormScript, context, {filename: "agent-control/SchemaForm.js"});
   vm.runInContext(source, context, {filename: "agent-control/app.js"});
   return {ids, calls, context, evaluate: value => vm.runInContext(value, context)};
 }
@@ -73,6 +75,20 @@ async function test(name, callback) { await callback(); ++passed; console.log("P
   await test("failed authentication keeps actions disabled", async () => {
     const env = environment({handle: async route => route === "access" ? {ok: false, status: 403, json: async () => ({error: {code: "denied"}})} : null});
     await settle(); assert.equal(env.ids.get("invoke").disabled, true); assert.equal(env.calls.length, 1);
+  });
+  await test("schema input changes the existing invocation, and search only filters the server catalog", async () => {
+    const env = environment(); await settle();
+    const object = env.ids.get("generated-parameters").children[0];
+    const enable = object.children[1].children[0];
+    const input = object.children[2].children[1];
+    enable.checked = true; enable.onchange();
+    input.value = "selected-task"; input.oninput();
+    await env.evaluate("run(false)");
+    assert.deepEqual(env.calls.find(call => call.route === "invoke").body.parameters, {taskId: "selected-task"});
+    env.ids.get("skill-search").value = "未注册的技能";
+    env.ids.get("skill-search").oninput();
+    assert.equal(env.ids.get("skill").children.length, 0);
+    assert.equal(env.ids.get("invoke").disabled, true);
   });
   await test("unavailable skill cannot issue invocation", async () => {
     const env = environment(); await settle(); choose(env, "metrics.query");

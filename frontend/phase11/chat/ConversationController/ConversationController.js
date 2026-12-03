@@ -1,5 +1,7 @@
-import { sharedApi } from "../../shared/SharedApi/SharedApi.js?v=17feb698eaffa78a";
-import { chatApi } from "../ChatApi/ChatApi.js?v=17feb698eaffa78a";
+import { sharedApi } from "../../shared/SharedApi/SharedApi.js?v=1fc8b9d200d79382";
+import { chatApi } from "../ChatApi/ChatApi.js?v=1fc8b9d200d79382";
+import { readConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=1fc8b9d200d79382';
+import { icon } from '../../shared/DesignSystem/Icon.js?v=1fc8b9d200d79382';
 export const dependencies={"resources":["$","userPickers","unreadWatermarks","elements","state","messageView","history","sender","runtime"],"commands":["savePendingMessages","settleHistoryPending","setStatus","toast","initials","api","paintAvatar","renderConversationMembers","renderGroupGovernance","renderCurrentMessages","acknowledge","applyAiModels","loadAiModels","refreshCancelButton","connectRealtime","refreshPendingBadge","loadFriendsPreview"],"types":["UserPicker","BusinessApi","AnnouncementPlayer","formatChatTime"]};
 /** ConversationController: explicit use cases; shared state/other controllers arrive through context. */
 export function createConversationController(context) {
@@ -62,6 +64,14 @@ function clearConversationView() {
   history.reset();
   messageView.clear();
   state.conversation = null;
+  const input = elements.messageForm.elements.message;
+  input.value = '';
+  input.style.height = '';
+  elements.chatPanel.classList.remove('conversation-open');
+  $('#close-details').click();
+  $('#toggle-details').disabled = true;
+  actions.showSelectedFile(null);
+  $('#message-file').value = '';
   runtime.calls?.refresh();
   runtime.threads?.refresh();
   state.members = [];
@@ -97,19 +107,36 @@ async function showChat(me) {
   // 只有在「确实换了账号」时才清视图：同一个账号重新进入时不能把用户正在看的会话清掉。
   const switched = state.me && String(state.me.id) !== String(me?.id);
   window.dispatchEvent(new CustomEvent('nebula:user',{detail:me}));
+  if (switched) clearConversationView();
   state.me = me;
   await loadWorkspaceCapabilities();
   if (state.me !== me || runtime.lifecycle.signal.aborted) return;
   state.leaving = false;
-  if (switched) clearConversationView();
   sender.clear();
   try { sender.restore(JSON.parse(sessionStorage.getItem(`phase11:pending:${me.id}`) || '[]')); }
   catch { /* 不信任损坏的缓存；恢复方法还会逐项验证载荷。 */ }
   updateProfileView();
   runtime.accountView.show('chat');
+  const start = new URL(location.href);
+  if (start.searchParams.get('panel') === 'friends') {
+    start.searchParams.delete('panel');
+    window.history.replaceState(window.history.state, '', start);
+    $('#show-friends').click();
+  }
   connectRealtime();
   startAnnouncements();
   await Promise.allSettled([loadConversations(), loadFriendsPreview(), refreshPendingBadge()]);
+  if (state.me !== me) return;
+  const requested = start.searchParams.get('conversation');
+  if (requested) {
+    const conversation = state.conversations.find(item => String(item.id) === requested);
+    if (conversation) {
+      start.searchParams.delete('conversation');
+      window.history.replaceState(window.history.state, '', start);
+      await openConversation(conversation);
+    }
+    else setStatus(elements.chatStatus, '当前账号无法打开这个会话。', 'error');
+  }
 }
 
 function stopChatSession() {
@@ -177,11 +204,13 @@ function renderConversations() {
   $('#total-unread').textContent = totalUnread > 99 ? '99+' : String(totalUnread);
   $('#total-unread').classList.toggle('hidden', totalUnread === 0);
   elements.conversationEmpty.classList.toggle('hidden', visible.length !== 0);
+  const previousScroll = elements.conversationList.scrollTop;
   elements.conversationList.replaceChildren(...visible.map(conversation => {
     const item = document.createElement('li');
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'conversation-item';
+    button.dataset.conversationId = conversation.id;
     const active = Number(conversation.id) === Number(state.conversation?.id);
     button.classList.toggle('active', active);
     if (active) button.setAttribute('aria-current', 'true');
@@ -211,7 +240,8 @@ function renderConversations() {
     if (conversation.notificationsMuted) {
       const muted = document.createElement('span');
       muted.className = 'muted-mark';
-      muted.textContent = '♩';
+      muted.innerHTML = icon('bell');
+      muted.setAttribute('aria-label', '已免打扰');
       muted.title = '已免打扰';
       button.append(muted);
     }
@@ -227,6 +257,7 @@ function renderConversations() {
     item.append(button);
     return item;
   }));
+  elements.conversationList.scrollTop = previousScroll;
 }
 
 async function loadConversations() {
@@ -286,14 +317,26 @@ function paintConversationChrome(conversation) {
 }
 
 async function openConversation(conversation) {
+  const changing = String(state.conversation?.id) !== String(conversation.id);
+  if (changing) {
+    $('#close-details').click();
+    $('#composer-tools').removeAttribute('open');
+    $('#message-file').value = '';
+    actions.showSelectedFile(null);
+    const input = elements.messageForm.elements.message;
+    input.value = readConversationDraft(state.me?.id, conversation.id);
+    input.style.height = '';
+  }
   runtime.threads?.close();
   const version = ++state.viewVersion;
   state.conversation = conversation;
+  $('#toggle-details').disabled = false;
   runtime.threads?.refresh();
   renderConversations();
 
   paintConversationChrome(conversation);
   $('#search-messages').disabled = false;
+  setStatus(elements.chatStatus, '正在加载消息…');
   $('#add-member').classList.add('hidden');
   $('#group-governance').classList.toggle('hidden', conversation.kind !== 'group');
   $('#edit-group-profile').classList.add('hidden');

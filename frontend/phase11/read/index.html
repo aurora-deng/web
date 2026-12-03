@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>书架 · NEBULA</title>
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=1fc8b9d200d79382">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=1fc8b9d200d79382">
+  <link rel="stylesheet" href="/phase11/read/ReaderWorkspace.css?v=1fc8b9d200d79382">
+  <script type="module" src="/phase11/read/ReaderWorkspace.js?v=1fc8b9d200d79382"></script>
+</head>
+<body data-workspace="read">
+  <main class="reader-workspace">
+    <header class="reader-heading">
+      <div>
+        <h1>书架</h1>
+        <p>电子书和进度保存在当前浏览器的账号空间。</p>
+      </div>
+      <label class="reader-import-label" hidden>导入电子书
+        <input id="reader-import" type="file" accept=".md,.txt,text/plain,text/markdown">
+      </label>
+    </header>
+    <p id="reader-state" class="reader-state" role="status">正在核对账号…</p>
+    <a id="reader-login" class="ds-button" href="/phase11/" hidden>登录后打开书架</a>
+    <div id="reader-content" class="reader-grid" hidden>
+      <section class="reader-shelf" aria-label="本机书架">
+        <label for="reader-state-filter">阅读状态</label>
+        <select id="reader-state-filter">
+          <option value="">全部</option>
+          <option value="planned">想读</option>
+          <option value="reading">在读</option>
+          <option value="finished">读完</option>
+        </select>
+        <ul id="reader-books"></ul>
+      </section>
+      <section id="reader-document" class="reader-document" aria-labelledby="reader-title" hidden>
+        <header class="reader-document-header">
+          <h2 id="reader-title"></h2>
+          <div class="reader-actions">
+            <label for="reader-font">字号</label>
+            <input id="reader-font" type="range" min="14" max="26" step="2" value="18">
+            <button type="button" class="ds-button" id="reader-night" aria-pressed="false">夜间阅读</button>
+          </div>
+        </header>
+        <div class="reader-body">
+          <details class="reader-directory" open>
+            <summary>目录</summary>
+            <ol id="reader-contents"></ol>
+          </details>
+          <article id="reader-article" class="reader-article" data-read-scope="body"></article>
+        </div>
+        <section class="reader-listening" aria-label="听书进度">
+          <div class="reader-actions">
+            <button class="ds-button" type="button" id="reader-previous">上一章</button>
+            <button class="ds-button" type="button" id="reader-next">下一章</button>
+            <button class="ds-button" data-variant="primary" type="button" id="reader-listen">听书</button>
+            <button class="ds-button" type="button" id="reader-stop" disabled>停止</button>
+            <label for="reader-speed">倍速</label>
+            <select id="reader-speed"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+            <label for="reader-timer">定时停止</label>
+            <select id="reader-timer"><option value="0">关闭</option><option value="15">15 分钟</option><option value="30">30 分钟</option><option value="60">60 分钟</option></select>
+          </div>
+          <p id="reader-progress" role="status"></p>
+        </section>
+        <details class="reader-marks">
+          <summary>书签与笔记</summary>
+          <form id="reader-mark-form">
+            <label for="reader-note">当前段落的笔记</label>
+            <input id="reader-note" maxlength="400" autocomplete="off">
+            <button class="ds-button" type="submit">保存书签</button>
+          </form>
+          <ul id="reader-notes"></ul>
+        </details>
+        <footer class="reader-actions">
+          <button type="button" class="ds-button" id="reader-finish">标为读完</button>
+          <button type="button" class="ds-button" data-variant="ghost" id="reader-remove">移出书架</button>
+        </footer>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
+

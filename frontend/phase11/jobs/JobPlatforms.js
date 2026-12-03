@@ -1,6 +1,6 @@
 // Platform adapters own URL validation and backup translation. The workbench
 // never assumes that another site uses BOSS selectors, IDs or status names.
-import {summarizeBossBackup} from './JobResponseSummary.js?v=17feb698eaffa78a';
+import {summarizeBossBackup} from './JobResponseSummary.js?v=1fc8b9d200d79382';
 const MAX_JOBS = 20000;
 const text = (value, limit = 2000) => String(value ?? '').trim().slice(0, limit)
   .replace(/(?<!\d)1[3-9]\d{9}(?!\d)/g, '[手机号已移除]')
@@ -51,7 +51,13 @@ export const bossAdapter = Object.freeze({
       if (seen.has(key)) continue;
       seen.add(key);
       const score = Number(source.assessment?.score);
+      const tags = text(source.tags, 240).split(/[；;、|\n]+/u).map(part => part.trim()).filter(Boolean).slice(0, 4);
       jobs.push({platform: this.id, key, company, title, city: text(source.city, 80),
+        salary: text(source.salary, 48),
+        education: text(source.education, 48),
+        experience: text(source.experience, 48) || tags.find(tag => /^(?:应届生|经验不限|应届\/在校|\d+(?:[-–至]\d+)?年(?:经验)?|\d+年以内)$/.test(tag)) || '',
+        industry: text(source.industry, 64),
+        tags,
         url: id ? `https://www.zhipin.com/job_detail/${id}.html` : '', description: text(source.description, 12000),
         status: states.has(source.status) ? source.status : 'uncertain',
         score: Number.isFinite(score) ? Math.max(0, Math.min(100, score)) : null,

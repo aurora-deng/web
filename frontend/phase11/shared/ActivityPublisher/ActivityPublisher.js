@@ -1,6 +1,7 @@
-import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=17feb698eaffa78a";
-import { MediaUploader } from '../MediaUploader/MediaUploader.js?v=17feb698eaffa78a';
-import { paintUploadCapabilities } from '../UploadCapabilities/UploadCapabilities.js?v=17feb698eaffa78a';
+import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=1fc8b9d200d79382";
+import { MediaUploader } from '../MediaUploader/MediaUploader.js?v=1fc8b9d200d79382';
+import { paintUploadCapabilities } from '../UploadCapabilities/UploadCapabilities.js?v=1fc8b9d200d79382';
+import { attachActivityDraft, activityDraftValues } from './ActivityDraft.js?v=1fc8b9d200d79382';
 /** 树和主页共用一条发布链路；公开范围确认进入服务器契约，不能只改 UI 提示。 */
 export class ActivityPublisher {
   constructor(form,api,{initialDestination='profile',files=()=>[],status,onPublished}) {
@@ -20,10 +21,16 @@ export class ActivityPublisher {
     };
     form.elements.destination.addEventListener('change',()=>{form.elements.publicConfirmed.checked=false;if(form.elements.destination.value==='profile')form.elements.visibility.value='friends';change();});
     this.updateAudience=change;change();form.addEventListener('submit',event=>{event.preventDefault();this.submit();});
+    this.draft = attachActivityDraft(form, {
+      account: () => api.user?.id, scope: initialDestination, status,
+      updateAudience: change, busy: () => this.busy,
+    });
   }
   async submit() {
     if(this.busy||!this.form.reportValidity())return;
     const form=this.form,values=new FormData(form),body=String(values.get('body')||'').trim();
+    const draftOwner = this.api.user?.id;
+    const submittedDraft = activityDraftValues(form);
     const destination=form.elements.destination.value,visibility=form.elements.visibility.value;
     if([...body].length>2000){this.status.textContent='正文最多 2,000 字。';return;}
     const data={body,destination,visibility,categoryId:String(values.get('categoryId')||'0'),mood:String(values.get('mood')||''),
@@ -36,6 +43,7 @@ export class ActivityPublisher {
       data.fileIds=ids.join(',');const signature=JSON.stringify(data);
       if(this.signature!==signature){this.signature=signature;this.requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');}data.requestId=this.requestId;
       const post=await this.api.request(activitiesApi.postActivities({}),{method:'POST',data});
+      this.draft.published(draftOwner, submittedDraft);
       this.signature='';this.status.textContent='已发布';form.reset();
       form.elements.destination.value=destination;form.elements.visibility.value=visibility;this.updateAudience();
       form.dispatchEvent(new CustomEvent('activity:published',{detail:post}));await this.onPublished(post);

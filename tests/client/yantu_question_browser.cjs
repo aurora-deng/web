@@ -29,6 +29,11 @@ async function verifyHostedDraft(root, run, photoPath, draftPath) {
     await browser.command('Page.navigate', {url:url + '/phase11/study/'});
     const inStudy = code => browser.evaluate(`document.querySelector('#study-surface iframe')?.contentWindow.eval(${JSON.stringify(code)})`);
     await until(() => inStudy("Boolean(document.querySelector('#questionImportDialog'))"), 'authenticated account workspace');
+    await browser.evaluate(`document.querySelector('[data-study-view=resources]').click()`);
+    await until(() => inStudy("document.body.dataset.view === 'resources'"), 'hosted section navigation');
+    assert.equal(await browser.evaluate("new URL(location.href).searchParams.get('view')"), 'resources');
+    await browser.evaluate(`document.querySelector('[data-theme-toggle]').click()`);
+    await until(() => inStudy("document.documentElement.dataset.wxTheme === 'light'"), 'hosted theme bridge');
     await inStudy(`(async () => {
       await Workspace.put('subjects', {id:'photo-test-subject', name:'合成题库', maximum:100});
       window.fixtureRequests = [];

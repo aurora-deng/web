@@ -14,6 +14,8 @@
     let prefs = {...defaults}, initialized = false, current = 'overview', generation = 0, refreshQueued = false;
     let lastInteraction, draftTail = Promise.resolve(), prefTail = Promise.resolve(), transfer = null, editingSummary = false;
     let baseline = null, noticeTimer, keyboardFrame, preferenceRevision = 0;
+    let shellTheme, shellView;
+    const hostedViews = new Set(['overview','timeline','schools','scores','papers','resources','mistakes','review']);
     const data = () => typeof state === 'object' ? state : {};
     const viewRoot = id => el('view-' + id);
     const date = () => window.PrepLocal?.dateText(PrepLocal.nowDate()) || new Date().toISOString().slice(0,10);
@@ -34,7 +36,7 @@
         const root = document.documentElement;
         root.style.setProperty('--wx-reading-size', prefs.fontSize + 'px');
         root.style.setProperty('--wx-reading-leading', String(prefs.lineHeight));
-        root.dataset.wxTheme = prefs.theme === 'system' ? dark.matches ? 'dark' : 'light' : prefs.theme;
+        root.dataset.wxTheme = prefs.theme === 'system' ? (shellTheme || (dark.matches ? 'dark' : 'light')) : prefs.theme;
         root.dataset.wxMotion = prefs.reducedMotion || motion.matches ? 'reduce' : 'normal';
         root.dataset.wxPet = String(prefs.showPet);
         if (!prefs.celebrations) dismissCelebration();
@@ -107,6 +109,23 @@
         const nav = [...document.querySelectorAll('.sidebar .nav-item[data-view]')].find(item => item.dataset.view === id);
         if (nav) nav.click(); else if (window.Workspace) Workspace.navigate(id); else return false;
         return true;
+    }
+    if (YantuEnvironment.hosted && window.parent !== window) {
+        addEventListener('message', event => {
+            if (event.source !== window.parent || event.origin !== location.origin || event.data?.type !== 'nebula-study-shell') return;
+            if (event.data.theme === 'light' || event.data.theme === 'dark') {
+                shellTheme = event.data.theme;
+                applyPreferences();
+            }
+            if (hostedViews.has(event.data.view)) {
+                if (initialized) navigate(event.data.view);
+                else shellView = event.data.view;
+            }
+        });
+        document.addEventListener('click', event => {
+            const view = event.target.closest?.('.nav-item[data-view]')?.dataset.view;
+            if (hostedViews.has(view)) window.parent.postMessage({ type:'nebula-study-view', view }, location.origin);
+        });
     }
     function mountPrimary() {
         const host = document.querySelector('.workspace-header'); if (!host) return;
@@ -355,6 +374,7 @@
         document.addEventListener('change',() => setTimeout(refresh,0));
         document.addEventListener('click',event => {if (event.target.closest?.('#toggleSidebar,#sidebarOverlay')) queueMicrotask(markNavigation);});
         keyboard(); refresh();
+        if (shellView) { navigate(shellView); shellView = undefined; }
         dispatchEvent(new CustomEvent('workbench-ready'));
     }
     window.WorkbenchExperience = {

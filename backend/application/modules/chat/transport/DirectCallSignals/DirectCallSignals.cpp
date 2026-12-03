@@ -1,6 +1,7 @@
 #include "backend/application/modules/chat/transport/DirectCallSignals/DirectCallSignals.h"
 
 #include "backend/application/modules/chat/application/ChatService/ChatService.h"
+#include "backend/application/modules/chat/domain/DirectCallMedia/DirectCallMedia.h"
 #include "backend/server/websocket/WebSocketCodec/WebSocketCodec.h"
 #include "backend/server/websocket/WebSocketDispatcher/WebSocketDispatcher.h"
 #include "backend/server/websocket/WebSocketDispatcher/WsMessageContext.h"
@@ -77,20 +78,22 @@ void DirectCallSignals::handle(WsMessageContext &context)
     const auto &id = message.replyTo;
     const auto &action = message.status;
     const auto &sdp = message.text;
+    const bool inviting = action == "invite";
     const bool negotiation = action == "offer" || action == "answer";
     const bool ending = action == "end" || action == "decline";
-    const bool validAction = negotiation || ending || action == "invite" ||
+    const bool validAction = negotiation || ending || inviting ||
                              action == "accept" || action == "keepalive";
     if (message.version != 1 || !actor || !conversation || !context.manager || message.toUserId || !validAction ||
         !validToken(tab) || !validToken(id) ||
-        (negotiation ? (sdp.size() > 16384 || !sdp.starts_with("v=0\r\n")) : !sdp.empty()))
+        (negotiation ? (sdp.size() > 16384 || !sdp.starts_with("v=0\r\n"))
+                     : inviting ? sdp != "audio" && sdp != "video" : !sdp.empty()))
         return reject(context, "invalid");
 
     // User identity and the recipient come from authentication and conversation membership.
     // The client never supplies the recipient.
-    UserId allowedPeer = 0;
+    DirectCallPolicy policy;
     if (!ending)
-        allowedPeer = chat_.directCallPeer(actor, conversation);
+        policy = chat_.directCallPolicy(actor, conversation);
     if (context.stopRequested()) return;
 
     auto &manager = *context.manager;
@@ -107,7 +110,11 @@ void DirectCallSignals::handle(WsMessageContext &context)
         it = calls_.erase(it);
     }
 
-    if (action == "invite") {
+    if (inviting) {
+        const auto kind = sdp == "video" ? DirectCallKind::Video : DirectCallKind::Audio;
+        if (!policy.own.allows(kind)) return reject(context, "call-consent-own");
+        if (!policy.mutual.allows(kind)) return reject(context, "call-consent-peer");
+        const auto allowedPeer = policy.peer;
         if (calls_.size() >= 256) return reject(context, "unavailable");
         const auto busy = [actor, allowedPeer](const auto &entry) {
             const auto &call = entry.second;
@@ -117,9 +124,9 @@ void DirectCallSignals::handle(WsMessageContext &context)
         if (std::any_of(calls_.begin(), calls_.end(), busy)) return reject(context, "busy");
         const auto expiry = now + 45s;
         const auto [it, inserted] = calls_.try_emplace(conversation,
-            Call{id, actor, allowedPeer, tab, {}, Phase::Ringing, expiry, expiry});
+            Call{id, actor, allowedPeer, tab, {}, Phase::Ringing, kind, expiry, expiry});
         if (!inserted) return reject(context, "busy");
-        if (!publish(manager, allowedPeer, actor, conversation, id, {}, "invite")) {
+        if (!publish(manager, allowedPeer, actor, conversation, id, {}, "invite", sdp)) {
             calls_.erase(it);
             return reject(context, "offline");
         }
@@ -134,8 +141,16 @@ void DirectCallSignals::handle(WsMessageContext &context)
     const UserId peer = fromCaller ? call.callee : call.caller;
     auto &ownTab = fromCaller ? call.callerTab : call.calleeTab;
     const auto &peerTab = fromCaller ? call.calleeTab : call.callerTab;
-    if ((!ownTab.empty() && ownTab != tab) || (allowedPeer && allowedPeer != peer))
+    if ((!ownTab.empty() && ownTab != tab) || (policy.peer && policy.peer != peer))
         return reject(context, "forbidden");
+    if (!ending && !policy.mutual.allows(call.kind)) {
+        publish(manager, peer, actor, conversation, id, peerTab, "end");
+        publish(manager, actor, peer, conversation, id, ownTab, "end");
+        calls_.erase(it);
+        return reject(context, "call-consent-revoked");
+    }
+    if (negotiation && !acceptsDirectCallMedia(sdp, call.kind))
+        return reject(context, "call-media");
 
     if (action == "accept" && !fromCaller && call.phase == Phase::Ringing) {
         call.calleeTab = tab;

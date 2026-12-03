@@ -1,11 +1,13 @@
-import { contactsApi } from "../ContactsApi/ContactsApi.js?v=17feb698eaffa78a";
-import { createChatScope } from '../../chat/ChatScope/ChatScope.js?v=17feb698eaffa78a';
-export const dependencies={"resources":["$","elements"],"commands":["setStatus","setButtonBusy","api","loadContacts"],"types":[],"events":true};
+import { contactsApi } from "../ContactsApi/ContactsApi.js?v=1fc8b9d200d79382";
+import { createChatScope } from '../../chat/ChatScope/ChatScope.js?v=1fc8b9d200d79382';
+export const dependencies={"resources":["$","elements"],"commands":["setStatus","setButtonBusy","api","loadContacts","loadMoreFollows","submitFollow"],"types":[],"events":true};
 /** Contacts UI subscriptions. All listeners belong to the page lifecycle. */
 export function bindContacts(context) {
   const scope=createChatScope(context,dependencies);
   const {$,elements,listen}=scope;
-  const {setStatus,setButtonBusy,api,loadContacts}=scope.actions;
+  const {setStatus,setButtonBusy,api,loadContacts,loadMoreFollows,submitFollow}=scope.actions;
+listen($('#follow-form'), 'submit', submitFollow);
+listen($('#follow-more'), 'click', loadMoreFollows);
 listen($('#show-friends'), 'click', async () => {
   elements.friendDialog.showModal();
   await loadContacts();

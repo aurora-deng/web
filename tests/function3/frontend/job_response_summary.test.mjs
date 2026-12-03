@@ -67,6 +67,21 @@ test('backup keeps only keyed, deduplicated, lossy activity; contacted is not su
     assert.equal(serialized.includes(secret), false, secret);
 });
 
+test('job salary filtering and sorting use only comparable recorded units', () => {
+  const {jobs} = bossAdapter.importBackup({version:1, jobs:[
+    {...job('a', 'ready'), salary:'12-17K·13薪', city:'成都'},
+    {...job('b', 'ready'), salary:'300-450元/天', city:'成都'},
+    {...job('c', 'ready'), salary:'18-20K', city:'成都'},
+    {...job('d', 'ready'), salary:'面议', city:'南京'},
+  ]});
+  assert.deepEqual(salaryRange('25-40元/小时'), {unit:'hour', low:25, high:40});
+  assert.equal(salaryRange('20-10K'), null);
+  assert.deepEqual(matchingJobs(jobs, {city:'成都', salaryUnit:'month', order:'salary'}).map(item => item.key),
+    ['boss:c', 'boss:a']);
+  assert.deepEqual(matchingJobs(jobs, {salaryUnit:'day'}).map(item => item.key), ['boss:b']);
+  assert.equal(matchingJobs(jobs, {city:'南京'})[0]?.salary, '面议');
+});
+
 test('ambiguous source keys cannot attach a reply to the wrong job', () => {
   const data = {version:1, jobs:[job('a', 'contacted', {key:'duplicate'}), job('b', 'contacted', {key:'duplicate'})],
     replies:[reply('duplicate', 'one', '请发送附件简历')]};
@@ -105,3 +120,4 @@ test('reply category follows the newest observation even if backup array is unor
   assert.equal(result.jobs[0].activity.replyKind, 'resume');
   assert.equal(result.jobs[0].activity.replyAt, '2026-12-01T08:00:00.000Z');
 });
+import { matchingJobs, salaryRange } from '../../../frontend/phase11/jobs/JobBrowse.js';

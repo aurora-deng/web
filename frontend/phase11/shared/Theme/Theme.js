@@ -1,3 +1,5 @@
+import { icon } from '../DesignSystem/Icon.js?v=1fc8b9d200d79382';
+
 const key = 'nebula:theme';
 /** 主题只保存展示偏好；隐私模式下存储不可用也不影响消息。 */
 export function applyTheme(value) {
@@ -6,7 +8,7 @@ export function applyTheme(value) {
   document.documentElement.style.colorScheme = theme;
   try { if (localStorage.getItem(key) !== theme) localStorage.setItem(key, theme); } catch {}
   document.querySelectorAll('[data-theme-toggle]').forEach(button => {
-    button.textContent = theme === 'dark' ? '☀' : '☾';
+    button.innerHTML = icon(theme === 'dark' ? 'sun' : 'moon');
     button.setAttribute('aria-label', `切换${theme === 'dark' ? '浅' : '深'}色主题`);
     button.setAttribute('aria-pressed', String(theme === 'light'));
   });

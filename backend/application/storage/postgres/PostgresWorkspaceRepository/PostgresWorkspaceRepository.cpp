@@ -6,7 +6,7 @@ namespace webserver::phase11 {
     std::vector<chat::UserCard>PostgresWorkspaceRepository::users(PGconn*c,UserId viewer,std::string_view prefix,UserId after,std::size_t limit){
         // Directory cards deliberately omit profile media: profile display consent belongs to its own module.
         auto rows=pg::query(c,"SELECT u.id,u.username,u.display_name,NULL::bigint,u.ai_account,"
-        "EXISTS(SELECT 1 FROM friendships f WHERE f.user_low_id=LEAST(u.id,$1::bigint) AND f.user_high_id=GREATEST(u.id,$1::bigint)),"
+        "EXISTS(SELECT 1 FROM active_friendships f WHERE f.user_low_id=LEAST(u.id,$1::bigint) AND f.user_high_id=GREATEST(u.id,$1::bigint)),"
         "EXISTS(SELECT 1 FROM friend_requests r WHERE r.state='pending' AND ((r.sender_id=$1 AND r.receiver_id=u.id) OR (r.receiver_id=$1 AND r.sender_id=u.id))) "
         "FROM users u WHERE NOT u.disabled AND u.id<>$1 AND u.id>$3 AND (lower(u.username) LIKE lower($2) ESCAPE '!' OR lower(u.display_name) LIKE lower($2) ESCAPE '!') "
         "AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$1 AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=$1)) ORDER BY u.id LIMIT $4",

@@ -15,6 +15,7 @@ void registerFrontendAssets(Router &router) {
         else if(extension==".css") mime="text/css; charset=utf-8";
         else if(extension==".html") mime="text/html; charset=utf-8";
         else if(extension==".png") mime="image/png";
+        else if(relative=="shared/DesignSystem/icons.svg") mime="image/svg+xml";
         else if(extension==".jpg" || extension==".jpeg") mime="image/jpeg";
         else if(entry.path().filename()=="asset-manifest.json") mime="application/json; charset=utf-8";
         else if(relative.starts_with("vendor/pdfjs-6.5.438/")) {
@@ -26,7 +27,7 @@ void registerFrontendAssets(Router &router) {
         if(relative.starts_with("agent-control/") || relative.starts_with("admin/permissions/"))continue;
         auto handler=[path=entry.path().string(),mime,extension](RequestContext &ctx){
             const bool immutable = ctx.request.querryParams.contains("v") &&
-                                   (extension==".js" || extension==".css" || extension==".jpg" || extension==".jpeg" || extension==".png");
+                                   (extension==".js" || extension==".css" || extension==".jpg" || extension==".jpeg" || extension==".png" || extension==".svg");
             ctx.response->setHeader("Content-Type",mime);ctx.response->setHeader("Cache-Control",immutable ? "public,max-age=31536000,immutable" : "no-cache");ctx.response->setHeader("X-Content-Type-Options","nosniff");
             if(!ctx.response->sendfile(path,ctx.request,ctx.request.range)){ctx.response->status=404;ctx.response->statusText="Not Found";ctx.response->text("Not Found");return true;}
             // Keep the frozen HTTP core unchanged: its legacy typo misses the

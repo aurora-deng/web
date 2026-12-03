@@ -13,6 +13,8 @@
 #include "backend/application/modules/assistant/transport/PrivateArchiveHttp/PrivateArchiveHttp.h"
 #include "backend/application/modules/cache/infrastructure/RedisReadCache/RedisReadCache.h"
 #include "backend/application/modules/ranking/infrastructure/RankingPostgresRepository/RankingPostgresRepository.h"
+#include "backend/application/modules/ranking/infrastructure/HotTopicPostgres/HotTopicPostgres.h"
+#include "backend/application/modules/ranking/transport/HotTopicHttp/HotTopicHttp.h"
 #include "backend/application/modules/shared/infrastructure/Phase11Bridge/Phase11Bridge.h"
 #include "backend/application/modules/agentcontrol/transport/AgentControlHttp/AgentControlHttp.h"
 #include "backend/application/modules/tree/infrastructure/TreeRankingSource/TreeRankingSource.h"
@@ -32,8 +34,8 @@
 namespace webserver::function3 {
 namespace {
 bool requireSchema(SqlContext& sql) {
-    if (sql.query("SELECT 1 WHERE (SELECT count(*) FROM phase11_schema_migrations WHERE version BETWEEN 1 AND 28)=28").empty())
-        throw std::runtime_error("Function3 requires database migrations through 028; no automatic migrations performed");
+    if (sql.query("SELECT 1 WHERE (SELECT count(*) FROM phase11_schema_migrations WHERE version BETWEEN 1 AND 31)=31").empty())
+        throw std::runtime_error("Function3 requires database migrations through 031; no automatic migrations performed");
     return true;
 }
 
@@ -59,6 +61,8 @@ struct Function3Runtime::Impl {
 
     TreeRankingSource rankSource;
     RankingPostgresRepository rankRepository;
+    HotTopicPostgres hotTopics;
+    HotTopicHttp hotTopicHttp;
     AnnouncementPostgresRepository announcementRepository;
     AnnouncementService announcements;
     RankingService ranking;
@@ -103,7 +107,8 @@ struct Function3Runtime::Impl {
           schemaReady(requireSchema(sql)), bridge(sql), cache(buildCache()),
           delivery(sql, bridge, authorization, executor),
           content(sql, bridge, delivery.writer(), authorization, executor, files, social),
-          rankSource(sql), rankRepository(sql), announcementRepository(sql),
+          rankSource(sql), rankRepository(sql), hotTopics(sql), hotTopicHttp(authorization, executor, hotTopics),
+          announcementRepository(sql),
           announcements(sql, bridge, announcementRepository, delivery.writer()),
           ranking(sql, rankRepository, rankSource, announcements),
           announcementHttp(authorization, executor, announcements, ranking),
@@ -125,10 +130,17 @@ struct Function3Runtime::Impl {
         announcementHttp.setCache(cache.get());
         rankWorker = std::thread([this] {
             std::unique_lock lock(rankMutex);
+            auto nextTopicsCheck = std::chrono::steady_clock::time_point::min();
             while (!stopping) {
                 lock.unlock();
                 try { if (ranking.settle() && cache) cache->invalidate("ranking"); }
                 catch (const std::exception&) { /* The next slot can retry safely. */ }
+                const auto now = std::chrono::steady_clock::now();
+                if (now >= nextTopicsCheck) {
+                    nextTopicsCheck = now + std::chrono::minutes(1);
+                    try { hotTopics.refresh(); }
+                    catch (const std::exception&) { /* Keep serving the last complete snapshot. */ }
+                }
                 lock.lock();
                 rankWake.wait_for(lock, std::chrono::seconds(5), [this]{return stopping;});
             }
@@ -164,6 +176,7 @@ void Function3Runtime::stopMessaging() noexcept { impl_->delivery.stop(); }
 std::function<void()> Function3Runtime::commitNotifier() const { return impl_->delivery.commitNotifier(); }
 
 void Function3Runtime::registerRoutes(Router& router) {
+    impl_->hotTopicHttp.registerRoutes(router);
     impl_->privateArchiveHttp.registerRoutes(router);
     impl_->assistantModelsHttp.registerRoutes(router);
     {

@@ -264,6 +264,62 @@ void verifyReusableRepositoryContract(TimePoint now)
         {store, store, store, store, store, store, store}, now);
 }
 
+void verifyDirectionalFollows(TimePoint now)
+{
+    Fixture fixture;
+    auto &store = fixture.store;
+    const auto sender = fixture.auth.registerUser("follow-sender", "fixture-password", "Sender", now).id;
+    const auto recipient = fixture.auth.registerUser("follow-recipient", "fixture-password", "Recipient", now).id;
+    ChatService chat(store, store, store, store, store, store, store, &store);
+    CHECK(store.setUserFollow(sender, recipient, true) == FollowWrite::Applied);
+    CHECK(store.setUserFollow(sender, recipient, true) == FollowWrite::Applied);
+    CHECK(store.listFollows(sender, 0, 5).size() == 1);
+    CHECK(!store.areFriends(sender, recipient));
+    expectError(ErrorCode::Forbidden, [&] { chat.createDirectConversation(sender, recipient, now); });
+    store.setDirectMessageAudience(recipient, DirectMessageAudience::Followers);
+    const auto room = chat.createDirectConversation(sender, recipient, now);
+    expectError(ErrorCode::Forbidden, [&] { chat.createDirectConversation(recipient, sender, now); });
+    CHECK(store.setUserFollow(recipient, sender, true) == FollowWrite::Applied);
+    CHECK(store.areFriends(sender, recipient));
+    CHECK(store.listFollows(sender, recipient, 5).empty());
+    store.setDirectMessageAudience(recipient, DirectMessageAudience::Friends);
+    CHECK(chat.sendText(sender, room.id, "before-unfollow", "fixture", now).inserted);
+    CHECK(store.setUserFollow(sender, recipient, false) == FollowWrite::Applied);
+    expectError(ErrorCode::Forbidden, [&] { chat.sendText(sender, room.id, "after-unfollow", "fixture", now); });
+    store.setDirectMessageAudience(recipient, DirectMessageAudience::Everyone);
+    fixture.social.block(recipient, sender, now);
+    expectError(ErrorCode::Forbidden, [&] { chat.sendText(sender, room.id, "after-block", "fixture", now); });
+    CHECK(store.setUserFollow(sender, recipient, true) == FollowWrite::Unavailable);
+    fixture.social.unblock(recipient, sender, now);
+    CHECK(store.listFollows(sender, 0, 5).empty());
+}
+
+void verifyDirectCallConsent(TimePoint now)
+{
+    Fixture fixture;
+    auto &store = fixture.store;
+    const auto caller = fixture.auth.registerUser("call-user-a", "fixture-password", "Caller", now).id;
+    const auto peer = fixture.auth.registerUser("call-user-b", "fixture-password", "Peer", now).id;
+    const auto outsider = fixture.auth.registerUser("call-user-c", "fixture-password", "Outsider", now).id;
+    auto request = fixture.social.requestFriendship(caller, peer, now);
+    fixture.social.decideFriendship(request.id, peer, true, now);
+    ChatService chat(store, store, store, store, store, store, store, &store, &store);
+    const auto room = chat.createDirectConversation(caller, peer, now);
+    CHECK(!chat.directCallPolicy(caller, room.id).mutual.audio);
+    CHECK(chat.setDirectCallConsent(caller, room.id, {true, true}).own.video);
+    CHECK(!chat.directCallPolicy(caller, room.id).mutual.video);
+    CHECK(chat.setDirectCallConsent(peer, room.id, {true, false}).mutual.audio);
+    CHECK(!chat.directCallPolicy(caller, room.id).mutual.video);
+    expectError(ErrorCode::Forbidden, [&] { chat.setDirectCallConsent(outsider, room.id, {true, true}); });
+    CHECK(!chat.setDirectCallConsent(peer, room.id, {false, true}).mutual.audio);
+    CHECK(chat.directCallPolicy(caller, room.id).mutual.video);
+    CHECK(acceptsDirectCallMedia("v=0\r\nm=audio 9 proto 111\r\n", DirectCallKind::Audio));
+    CHECK(!acceptsDirectCallMedia("v=0\r\nm=audio 9 proto 111\r\nm=video 9 proto 96\r\n", DirectCallKind::Audio));
+    CHECK(acceptsDirectCallMedia("v=0\r\nm=audio 9 proto 111\r\nm=video 9 proto 96\r\n", DirectCallKind::Video));
+    fixture.social.block(peer, caller, now);
+    expectError(ErrorCode::Forbidden, [&] { chat.directCallPolicy(caller, room.id); });
+}
+
 void verifyOutboxRetry(TimePoint now)
 {
     InMemoryStore store;
@@ -894,6 +950,8 @@ int main()
     const auto now = TimePoint{std::chrono::seconds{1'000}};
     verifyLoginRateLimit(now);
     verifyReusableRepositoryContract(now);
+    verifyDirectionalFollows(now);
+    verifyDirectCallConsent(now);
     verifyOutboxRetry(now);
     Fixture fixture;
     User alice;

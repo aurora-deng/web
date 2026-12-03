@@ -8,6 +8,52 @@ using storage_detail::orderedUsers;
 using storage_detail::UserPair;
 using storage_detail::MemberKey;
 using storage_detail::IdempotencyKey;
+
+std::vector<FollowContact> MemoryContactsRepository::listFollows(
+    const storage_detail::MemoryState &memory, UserId owner, UserId after, std::size_t limit)
+{
+    std::set<UserId> peers;
+    for (const auto &[from, to] : memory.follows)
+    {
+        if (from == owner && to > after) peers.insert(to);
+        if (to == owner && from > after) peers.insert(from);
+    }
+
+    std::vector<FollowContact> contacts;
+    for (const auto peer : peers)
+    {
+        if (contacts.size() == limit) break;
+        const auto user = memory.users.find(peer);
+        if (user == memory.users.end() || user->second.disabled) continue;
+        contacts.push_back({peer, user->second.username, user->second.displayName,
+            memory.follows.contains({owner, peer}), memory.follows.contains({peer, owner}),
+            areFriends(memory, owner, peer)});
+    }
+    return contacts;
+}
+
+FollowWrite MemoryContactsRepository::setUserFollow(
+    storage_detail::MemoryState &memory, UserId owner, UserId target, bool follow)
+{
+    if (owner == target) return FollowWrite::Unavailable;
+    if (follow)
+    {
+        const auto source = memory.users.find(owner);
+        const auto peer = memory.users.find(target);
+        if (source == memory.users.end() || source->second.disabled || source->second.aiAccount ||
+            peer == memory.users.end() || peer->second.disabled || peer->second.aiAccount ||
+            blockedEitherDirection(memory, owner, target))
+            return FollowWrite::Unavailable;
+        memory.follows.emplace(owner, target);
+    }
+    else if (memory.follows.erase({owner, target}) && !areFriends(memory, owner, target))
+    {
+        memory.contactSettings.erase({owner, target});
+        memory.contactSettings.erase({target, owner});
+    }
+    return FollowWrite::Applied;
+}
+
 FriendRequest MemoryContactsRepository::createFriendRequest(storage_detail::MemoryState &memory, FriendRequest request)
 {
     if (!memory.users.contains(request.senderId) ||
@@ -45,20 +91,24 @@ bool MemoryContactsRepository::decideFriendRequest(storage_detail::MemoryState &
 
 bool MemoryContactsRepository::areFriends(const storage_detail::MemoryState &memory, UserId first, UserId second)
 {
-    return memory.friendships.contains(orderedUsers(first, second));
+    return memory.friendships.contains(orderedUsers(first, second)) ||
+        (memory.follows.contains({first, second}) && memory.follows.contains({second, first}));
 }
 
 std::vector<UserId> MemoryContactsRepository::listFriendIds(const storage_detail::MemoryState &memory, UserId user)
 {
-    std::vector<UserId> result;
+    std::set<UserId> result;
     for (const auto &[low, high] : memory.friendships)
     {
         if (low == user)
-            result.push_back(high);
+            result.insert(high);
         else if (high == user)
-            result.push_back(low);
+            result.insert(low);
     }
-    return result;
+    for (auto edge = memory.follows.lower_bound({user, 0});
+         edge != memory.follows.end() && edge->first == user; ++edge)
+        if (memory.follows.contains({edge->second, user})) result.insert(edge->second);
+    return {result.begin(), result.end()};
 }
 
 std::vector<FriendRequest> MemoryContactsRepository::pendingRequests(const storage_detail::MemoryState &memory, UserId receiver)
@@ -73,9 +123,11 @@ std::vector<FriendRequest> MemoryContactsRepository::pendingRequests(const stora
 
 bool MemoryContactsRepository::removeFriendship(storage_detail::MemoryState &memory, UserId first, UserId second)
 {
-    const auto removed = memory.friendships.erase(orderedUsers(first, second)) != 0;
+    const auto removed = areFriends(memory, first, second);
     if (removed)
     {
+        memory.friendships.erase(orderedUsers(first, second));
+        memory.follows.erase({first, second});
         memory.contactSettings.erase({first, second});
         memory.contactSettings.erase({second, first});
     }
@@ -92,7 +144,7 @@ ContactSettings MemoryContactsRepository::contactSettings(const storage_detail::
 
 bool MemoryContactsRepository::updateContactSettings(storage_detail::MemoryState &memory, UserId owner, UserId contact, std::string remark, bool notificationsMuted)
 {
-    if (!memory.friendships.contains(orderedUsers(owner, contact)))
+    if (!areFriends(memory, owner, contact))
         return false;
     memory.contactSettings[{owner, contact}] =
         ContactSettings{owner, contact, std::move(remark), notificationsMuted};
@@ -109,6 +161,8 @@ bool MemoryContactsRepository::blockUser(storage_detail::MemoryState &memory, Us
         return false;
 
     memory.friendships.erase(orderedUsers(blocker, blocked));
+    memory.follows.erase({blocker, blocked});
+    memory.follows.erase({blocked, blocker});
     memory.contactSettings.erase({blocker, blocked});
     memory.contactSettings.erase({blocked, blocker});
     for (auto &[_, request] : memory.friendRequests)

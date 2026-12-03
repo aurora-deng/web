@@ -12,7 +12,7 @@ import re
 ROOT=Path(__file__).resolve().parents[2];FRONT=ROOT/'frontend/phase11'
 # Literal native module/CSS/HTML/PNG references only, never APIs or external URLs.
 # Hash-named JPEG artwork keeps its own generator-managed content version.
-REF=re.compile(r'''(?P<quote>["'])(?P<url>(?:/phase11/|\./|\.\./)[^"'<>\s]*?\.(?:js|css|html|png))(?:\?v=[^"'<>\s]*)?(?P=quote)''')
+REF=re.compile(r'''(?P<quote>["'])(?P<url>(?:/phase11/|\./|\.\./)[^"'<>\s]*?\.(?:js|css|html|png|svg))(?:\?v=[^"'<>\s]*)?(?P=quote)''')
 def main():
     p=argparse.ArgumentParser();p.add_argument('--check',action='store_true');a=p.parse_args()
     files=[p for p in FRONT.rglob('*') if p.suffix in ('.html','.js','.css') and 'vendor' not in p.relative_to(FRONT).parts]
@@ -27,7 +27,7 @@ def main():
     payload='\n'.join(p.relative_to(FRONT).as_posix()+':'+hashlib.sha256(s.encode()).hexdigest() for p,s in texts.items())
     # Version binary images too: immutable cached thumbnails must change URL
     # when bytes change, even if their JS/HTML reference stays the same.
-    images=sorted((p for p in FRONT.rglob('*') if p.suffix.lower() in ('.png','.jpg','.jpeg') and 'vendor' not in p.relative_to(FRONT).parts),key=asset_order)
+    images=sorted((p for p in FRONT.rglob('*') if p.suffix.lower() in ('.png','.jpg','.jpeg','.svg') and 'vendor' not in p.relative_to(FRONT).parts),key=asset_order)
     if images:
         payload+='\n'+'\n'.join(p.relative_to(FRONT).as_posix()+':'+hashlib.sha256(p.read_bytes()).hexdigest() for p in images)
     pdfjs=FRONT/'vendor/pdfjs-6.5.438/SOURCE.json'

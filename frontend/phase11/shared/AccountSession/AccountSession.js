@@ -1,4 +1,4 @@
-const workspacePaths = new Set(['/phase11/', '/phase11/tree/', '/phase11/study/', '/phase11/jobs/', '/phase11/tools/',
+const workspacePaths = new Set(['/phase11/', '/phase11/tree/', '/phase11/study/', '/phase11/jobs/', '/phase11/tools/', '/phase11/read/', '/phase11/search/',
   '/phase11/profile/', '/phase11/assistant/', '/phase11/admin/',
   '/phase11/admin/permissions/', '/phase11/agent-control/']);
 

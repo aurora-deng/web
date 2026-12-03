@@ -1,6 +1,8 @@
 #pragma once
 #include "backend/application/modules/chat/ports/IWorkspaceRepository/IWorkspaceRepository.h"
+#include "backend/application/modules/chat/ports/ICallConsentRepository/ICallConsentRepository.h"
 #include "backend/application/modules/chat/ports/IRealtimeRelayRepository/IRealtimeRelayRepository.h"
+#include "backend/application/modules/contacts/ports/IFollowRepository/IFollowRepository.h"
 
 #include "backend/application/modules/shared/compatibility/Ports/Ports.h"
 #include "backend/application/modules/profiles/ports/IProfileOperations/IProfileOperations.h"
@@ -24,6 +26,8 @@ class PostgresStore final : public IDatabase,
                             public IUserRepository,
                             public ISessionRepository,
                             public ISocialRepository,
+                            public IFollowRepository,
+                            public ICallConsentRepository,
                             public IConversationRepository,
                             public IMessageRepository,
                             public IFileRepository,
@@ -44,6 +48,13 @@ public:
 
     std::unique_ptr<ITransaction> beginTransaction() override;
     bool healthy() const noexcept override;
+    std::vector<FollowContact> listFollows(UserId owner, UserId after, std::size_t limit) const override;
+    FollowWrite setUserFollow(UserId owner, UserId target, bool follow) override;
+    DirectMessageAudience directMessageAudience(UserId owner) const override;
+    void setDirectMessageAudience(UserId owner, DirectMessageAudience audience) override;
+    bool directMessageAllowed(UserId sender, UserId recipient) const override;
+    DirectCallPolicy callPolicy(ConversationId conversation, UserId actor, UserId peer) const override;
+    bool setCallConsent(ConversationId conversation, UserId actor, DirectCallConsent consent) override;
     /** Read-only startup guard; migrations are never applied by the server. */
     void requireMigrations(std::size_t through) const;
     /** 仅装配阶段配置，开始服务后冻结；业务服务仍只调用 IOutboxRepository。 */

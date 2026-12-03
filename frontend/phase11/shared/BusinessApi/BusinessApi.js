@@ -1,6 +1,6 @@
-import { accountsApi } from "../../accounts/AccountsApi/AccountsApi.js?v=17feb698eaffa78a";
-import { normalizeApplicationRequest } from '../ApiContracts/ApiContracts.js?v=17feb698eaffa78a';
-import { readAccountSession } from '../AccountSession/AccountSession.js?v=17feb698eaffa78a';
+import { accountsApi } from "../../accounts/AccountsApi/AccountsApi.js?v=1fc8b9d200d79382";
+import { normalizeApplicationRequest } from '../ApiContracts/ApiContracts.js?v=1fc8b9d200d79382';
+import { readAccountSession } from '../AccountSession/AccountSession.js?v=1fc8b9d200d79382';
 /** Cookie 仍由浏览器保管；这里只缓存当前页面的 CSRF，不持久化密码和 Session。 */
 export class BusinessApi {
   constructor({validateContracts=true}={}) { this.csrf = ''; this.user = null; this.validateContracts=validateContracts; }

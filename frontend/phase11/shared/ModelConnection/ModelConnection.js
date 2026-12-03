@@ -1,3 +1,5 @@
+import { enhanceSelect } from '../DesignSystem/Dropdown.js?v=1fc8b9d200d79382';
+
 // Key 仅保存在当前页面模块内存；不进入 Cookie、Web Storage、URL 或本站服务器。
 let connection={provider:'server',endpoint:'',model:'',key:''};
 export function modelConnection(){return {...connection};}
@@ -191,12 +193,15 @@ export function openModelConnection({testServer,onChange=()=>{},serverModels=[],
   presetSelect.append(new Option('手动填写',''));
   for(const [id,preset] of Object.entries(externalPresets))presetSelect.append(new Option(preset.label,id));
   dialog.querySelector('[data-custom]').prepend(presetLabel);
-  const style=document.querySelector('[data-model-connection-css]');if(!style){const css=document.createElement('link');css.rel='stylesheet';css.href='/phase11/shared/ModelConnection/ModelConnection.css?v=17feb698eaffa78a';css.dataset.modelConnectionCss='';document.head.append(css);}
+  const style=document.querySelector('[data-model-connection-css]');if(!style){const css=document.createElement('link');css.rel='stylesheet';css.href='/phase11/shared/ModelConnection/ModelConnection.css?v=1fc8b9d200d79382';css.dataset.modelConnectionCss='';document.head.append(css);}
   document.body.append(dialog);const form=dialog.querySelector('form'),status=dialog.querySelector('[role=status]'),f=name=>form.elements.namedItem(name);let tested='',controller;
   for(const name of ['provider','endpoint','model','key'])f(name).value=connection[name];
   for(const model of serverModels)f('serverModel').append(new Option(`${model.name} · ${model.runtime}`,String(model.accountId)));
   if(!serverModels.length)f('serverModel').append(new Option('未发现可用的本站模型',''));
   if(serverModels.some(model=>String(model.accountId)===serverModel))f('serverModel').value=serverModel;
+  enhanceSelect(f('provider'), '连接方式');
+  enhanceSelect(f('serverModel'), '本站模型');
+  const refreshPreset = enhanceSelect(presetSelect, '接口预设');
   const payload=()=>({provider:f('provider').value,endpoint:f('endpoint').value.trim(),model:f('model').value.trim(),
     key:f('provider').value==='custom'?f('key').value:'',serverModel:f('serverModel').value});
   const signature=v=>JSON.stringify(v);
@@ -207,6 +212,7 @@ export function openModelConnection({testServer,onChange=()=>{},serverModels=[],
     dialog.querySelector('[data-key]').hidden=mode!=='custom';
     presetLabel.hidden=mode!=='custom';
     presetSelect.value=Object.keys(externalPresets).find(id=>externalPresets[id].endpoint===f('endpoint').value.trim())||'';
+    refreshPreset();
     const preset=mode==='custom'?externalPresets[presetSelect.value]:null;
     f('endpoint').placeholder=mode==='ollama'?'http://127.0.0.1:11434':'https://provider.example/v1/chat/completions';
     f('model').placeholder=mode==='ollama'?'填写 ollama list 中的模型 ID':preset?.modelHint||'填写服务商提供的 model ID';

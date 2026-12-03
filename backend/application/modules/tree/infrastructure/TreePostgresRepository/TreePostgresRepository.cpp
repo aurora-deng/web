@@ -25,7 +25,7 @@ bool TreePostgresRepository::categoryActive(Id id) const {
     return !sql_.query("SELECT 1 FROM tree_categories WHERE id=$1 AND active",{str(id)}).empty();
 }
 bool TreePostgresRepository::friendsCanView(Id author,Id viewer)const {
-    return !sql_.query("SELECT 1 FROM friendships WHERE user_low_id=LEAST($1::bigint,$2::bigint) AND user_high_id=GREATEST($1::bigint,$2::bigint) "
+    return !sql_.query("SELECT 1 FROM active_friendships WHERE user_low_id=LEAST($1::bigint,$2::bigint) AND user_high_id=GREATEST($1::bigint,$2::bigint) "
         "AND NOT EXISTS(SELECT 1 FROM user_blocks WHERE (blocker_id=$1 AND blocked_id=$2) OR (blocker_id=$2 AND blocked_id=$1))",
         {str(author),str(viewer)}).empty();
 }
@@ -88,8 +88,10 @@ std::vector<TreePost> TreePostgresRepository::posts(const PostQuery &q,Id viewer
     std::string sql=postSelect("$3")+"WHERE p.state='published' AND ($1::bigint=0 OR p.id<$1)";
     if(!q.allChannels)sql+=q.profileOnly?" AND p.profile_channel":" AND p.tree_channel";
     sql+=" AND (p.author_id=$3 OR (p.tree_channel AND p.visibility='members') OR (p.visibility<>'private' "
-        "AND EXISTS(SELECT 1 FROM friendships f WHERE f.user_low_id=LEAST(p.author_id,$3::bigint) AND f.user_high_id=GREATEST(p.author_id,$3::bigint)) "
+        "AND EXISTS(SELECT 1 FROM active_friendships f WHERE f.user_low_id=LEAST(p.author_id,$3::bigint) AND f.user_high_id=GREATEST(p.author_id,$3::bigint)) "
         "AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=p.author_id AND b.blocked_id=$3) OR (b.blocker_id=$3 AND b.blocked_id=p.author_id))))";
+    if(q.followedAuthorsOnly)
+        sql+=" AND EXISTS(SELECT 1 FROM user_follows f WHERE f.owner_id=$3 AND f.target_id=p.author_id)";
     auto filter=[&](std::string clause,std::string value){args.push_back(std::move(value)); sql+=" AND "+clause+"$"+str(args.size());};
     if(q.author) filter("p.author_id=",str(*q.author));
     if(q.category) filter("p.category_id=",str(*q.category));

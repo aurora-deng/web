@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>NEBULA · Agent 执行工作台</title>
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=17feb698eaffa78a">
-  <link rel="stylesheet" href="/phase11/agent-control/style.css?v=17feb698eaffa78a">
-  <script src="/phase11/agent-control/app.js?v=17feb698eaffa78a" defer></script>
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=1fc8b9d200d79382">
+  <link rel="stylesheet" href="/phase11/agent-control/style.css?v=1fc8b9d200d79382">
+  <script src="/phase11/agent-control/SchemaForm/SchemaForm.js?v=1fc8b9d200d79382" defer></script>
+  <script src="/phase11/agent-control/app.js?v=1fc8b9d200d79382" defer></script>
 </head>
 <body>
 <header>
@@ -18,9 +19,11 @@
   <aside class="notice"><strong>真实账号数据边界</strong> · 聊天与学习内容来自当前登录账号，不是合成演示库。写入申请须明确确认并由另一位有权限的审批者批准，再由申请者执行。改派、隔离、提醒仅保存提案；模拟重排审批可创建模拟任务，不控制真实机器人。</aside>
   <section class="layout">
     <article class="panel">
-      <h2>1. 选择技能</h2><label for="skill">技能 / 精确版本</label><select id="skill"></select>
+      <h2>选择技能</h2><label for="skill-search">搜索技能</label><input id="skill-search" type="search" placeholder="名称、说明或领域" autocomplete="off" disabled>
+      <label for="skill">技能与版本</label><select id="skill"></select>
       <p id="description" class="muted"></p><div id="constraints" class="chips"></div>
-      <label for="parameters">2. 填写真实对象与参数</label><textarea id="parameters" spellcheck="false" rows="15"></textarea>
+      <div id="generated-parameters"></div>
+      <details id="advanced-parameters"><summary>编辑 JSON 参数</summary><label for="parameters">请求参数</label><textarea id="parameters" spellcheck="false" rows="12"></textarea></details>
       <details><summary>查看参数约束（JSON Schema）</summary><pre id="schema"></pre></details>
       <label class="confirmation"><input type="checkbox" id="confirmed" disabled> 我确认提交对当前真实账号的写入申请；重复同一写入保留原幂等键</label>
       <div class="actions"><button id="plan" class="secondary" disabled>仅规划，不执行</button><button id="invoke" disabled>等待身份与技能核验</button></div>

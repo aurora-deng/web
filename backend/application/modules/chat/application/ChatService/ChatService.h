@@ -6,6 +6,8 @@
 #include "backend/application/modules/shared/ports/IDatabase/IDatabase.h"
 #include "backend/application/modules/accounts/ports/IUserRepository/IUserRepository.h"
 #include "backend/application/modules/contacts/ports/ISocialRepository/ISocialRepository.h"
+#include "backend/application/modules/contacts/ports/IFollowRepository/IFollowRepository.h"
+#include "backend/application/modules/chat/ports/ICallConsentRepository/ICallConsentRepository.h"
 #include "backend/application/modules/chat/ports/IConversationRepository/IConversationRepository.h"
 #include "backend/application/modules/chat/ports/IMessageRepository/IMessageRepository.h"
 #include "backend/application/modules/files/ports/IFileRepository/IFileRepository.h"
@@ -25,10 +27,12 @@ public:
                 IConversationRepository &conversations,
                 IMessageRepository &messages,
                 IOutboxRepository &outbox,
-                IFileRepository &files)
+                IFileRepository &files,
+                const IFollowRepository *privacy = nullptr,
+                ICallConsentRepository *callConsent = nullptr)
         : database_(database), users_(users), social_(social),
           conversations_(conversations), messages_(messages), outbox_(outbox),
-          files_(files)
+          files_(files), privacy_(privacy), callConsent_(callConsent)
     {
     }
 
@@ -86,6 +90,9 @@ public:
                                       std::string_view clientMessageId) const override;
     Message visibleMessage(UserId user,ConversationId conversation,MessageId message)const;
     UserId directCallPeer(UserId actor, ConversationId conversation) const;
+    DirectCallPolicy directCallPolicy(UserId actor, ConversationId conversation) const;
+    DirectCallPolicy setDirectCallConsent(UserId actor, ConversationId conversation,
+                                         DirectCallConsent consent);
     std::vector<Message> search(UserId user, ConversationId conversation,
                                 std::string_view query,
                                 std::size_t limit) const override;
@@ -96,6 +103,7 @@ private:
                                      bool *aiAccount = nullptr) const;
     Conversation requireConversation(ConversationId conversation) const;
     Conversation requireActiveGroup(ConversationId conversation) const;
+    void requireDirectMessaging(UserId sender, bool senderIsAi, const User &recipient) const;
     AppendMessageResult sendMessage(UserId sender,
                                     ConversationId conversation,
                                     std::string clientMessageId,
@@ -112,6 +120,8 @@ private:
     IMessageRepository &messages_;
     IOutboxRepository &outbox_;
     IFileRepository &files_;
+    const IFollowRepository *privacy_;
+    ICallConsentRepository *callConsent_;
 };
 
 } // namespace webserver::phase11
