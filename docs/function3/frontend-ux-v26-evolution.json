@@ -3,8 +3,8 @@
   "path": "frontend/phase11/asset-manifest.json",
   "baseCommit": "51421d759a6e6b2244a22184ece3f43cdbed479b",
   "migrationSha256": "e4a343bee93a617d0c2bff149a223afd329819acf53e7fb8c2b3828bec4c512a",
-  "implementationSha256": "52dc095957cdf6d38d0a9cf5171ebced0734766c8e4105944fcaff9735eadf36",
-  "version": "8d89f246b703d393",
+  "implementationSha256": "d49281401c14629e9b1162adbf6bbcb0308af6687022ebbfec9c481bace70880",
+  "version": "74eb42af2b9b3227",
   "nativeFiles": 224,
   "reason": "登记 UX v2.6、模型注册与抽卡公示及共享控件。"
 }

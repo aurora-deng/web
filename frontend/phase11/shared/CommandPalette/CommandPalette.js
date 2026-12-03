@@ -1,5 +1,5 @@
-import {localToolLabels} from '../../tools/LocalTools/LocalToolLabels.js?v=8d89f246b703d393';
-import {LocalAssistantApi} from '../LocalAssistantApi/LocalAssistantApi.js?v=8d89f246b703d393';
+import {localToolLabels} from '../../tools/LocalTools/LocalToolLabels.js?v=74eb42af2b9b3227';
+import {LocalAssistantApi} from '../LocalAssistantApi/LocalAssistantApi.js?v=74eb42af2b9b3227';
 
 const navigation = [
   ['升学','/study'],['求职','/career'],['历代故事广场','/community/feed'],['七日心动榜','/community/rank'],

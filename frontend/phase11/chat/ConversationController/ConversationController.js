@@ -1,8 +1,8 @@
-import { mergeConversationView } from '../ConversationView/ConversationView.js?v=8d89f246b703d393';
-import { sharedApi } from "../../shared/SharedApi/SharedApi.js?v=8d89f246b703d393";
-import { chatApi } from "../ChatApi/ChatApi.js?v=8d89f246b703d393";
-import { readConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=8d89f246b703d393';
-import { icon } from '../../shared/DesignSystem/Icon.js?v=8d89f246b703d393';
+import { mergeConversationView } from '../ConversationView/ConversationView.js?v=74eb42af2b9b3227';
+import { sharedApi } from "../../shared/SharedApi/SharedApi.js?v=74eb42af2b9b3227";
+import { chatApi } from "../ChatApi/ChatApi.js?v=74eb42af2b9b3227";
+import { readConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=74eb42af2b9b3227';
+import { icon } from '../../shared/DesignSystem/Icon.js?v=74eb42af2b9b3227';
 export const dependencies={"resources":["$","userPickers","unreadWatermarks","elements","state","messageView","history","sender","runtime"],"commands":["savePendingMessages","settleHistoryPending","setStatus","toast","initials","api","paintAvatar","renderConversationMembers","renderGroupGovernance","renderCurrentMessages","acknowledge","applyAiModels","loadAiModels","refreshCancelButton","connectRealtime","refreshPendingBadge","loadFriendsPreview"],"types":["UserPicker","BusinessApi","AnnouncementPlayer","formatChatTime"]};
 /** ConversationController: explicit use cases; shared state/other controllers arrive through context. */
 export function createConversationController(context) {

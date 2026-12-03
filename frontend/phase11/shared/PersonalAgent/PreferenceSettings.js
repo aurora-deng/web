@@ -1,4 +1,4 @@
-import { activePreferences, preferences } from './PreferenceProfile.js?v=8d89f246b703d393';
+import { activePreferences, preferences } from './PreferenceProfile.js?v=74eb42af2b9b3227';
 
 function element(tag, content = '') {
   const node = document.createElement(tag);
@@ -10,7 +10,7 @@ export function openPreferenceSettings(agent, { local = false } = {}) {
   if (!document.querySelector('[data-model-connection-css]')) {
     const css = element('link');
     css.rel = 'stylesheet';
-    css.href = '/phase11/shared/ModelConnection/ModelConnection.css?v=8d89f246b703d393';
+    css.href = '/phase11/shared/ModelConnection/ModelConnection.css?v=74eb42af2b9b3227';
     css.dataset.modelConnectionCss = '';
     document.head.append(css);
   }

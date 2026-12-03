@@ -1,8 +1,8 @@
-import { treeApi } from "../../tree/TreeApi/TreeApi.js?v=8d89f246b703d393";
-import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=8d89f246b703d393";
-import { openTreeAuthor } from '../TreeAuthorCard/TreeAuthorCard.js?v=8d89f246b703d393';
-import { paintDiscussion } from '../DiscussionThreads/DiscussionThreads.js?v=8d89f246b703d393';
-import { trainingConsentControl } from '../../tree/TrainingConsent/TrainingConsent.js?v=8d89f246b703d393';
+import { treeApi } from "../../tree/TreeApi/TreeApi.js?v=74eb42af2b9b3227";
+import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=74eb42af2b9b3227";
+import { openTreeAuthor } from '../TreeAuthorCard/TreeAuthorCard.js?v=74eb42af2b9b3227';
+import { paintDiscussion } from '../DiscussionThreads/DiscussionThreads.js?v=74eb42af2b9b3227';
+import { trainingConsentControl } from '../../tree/TrainingConsent/TrainingConsent.js?v=74eb42af2b9b3227';
 const node=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;};
 const key=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
 export class ActivityDetail {

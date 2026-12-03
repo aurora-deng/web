@@ -1,7 +1,7 @@
-import { treeApi } from '../TreeApi/TreeApi.js?v=8d89f246b703d393';
-import { wishesApi } from '../../wishes/WishesApi/WishesApi.js?v=8d89f246b703d393';
-import { treeCard, playTreeCard } from '../../wishes/TreeCard/TreeCard.js?v=8d89f246b703d393';
-import { storyText } from '../StoryPreview/StoryPreview.js?v=8d89f246b703d393';
+import { treeApi } from '../TreeApi/TreeApi.js?v=74eb42af2b9b3227';
+import { wishesApi } from '../../wishes/WishesApi/WishesApi.js?v=74eb42af2b9b3227';
+import { treeCard, playTreeCard } from '../../wishes/TreeCard/TreeCard.js?v=74eb42af2b9b3227';
+import { storyText } from '../StoryPreview/StoryPreview.js?v=74eb42af2b9b3227';
 
 const clusters = [{
   left: 18, top: 38, phase: 1,

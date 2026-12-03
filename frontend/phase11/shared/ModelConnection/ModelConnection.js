@@ -1,4 +1,4 @@
-import { enhanceSelect } from '../DesignSystem/Dropdown.js?v=8d89f246b703d393';
+import { enhanceSelect } from '../DesignSystem/Dropdown.js?v=74eb42af2b9b3227';
 
 // Key 仅保存在当前页面模块内存；不进入 Cookie、Web Storage、URL 或本站服务器。
 let connection={provider:'server',endpoint:'',model:'',key:''};
@@ -211,7 +211,7 @@ export function openModelConnection({testServer,onChange=()=>{},serverModels=[],
   presetSelect.append(new Option('手动填写',''));
   for(const [id,preset] of Object.entries(externalPresets))presetSelect.append(new Option(preset.label,id));
   dialog.querySelector('[data-custom]').prepend(presetLabel);
-  const style=document.querySelector('[data-model-connection-css]');if(!style){const css=document.createElement('link');css.rel='stylesheet';css.href='/phase11/shared/ModelConnection/ModelConnection.css?v=8d89f246b703d393';css.dataset.modelConnectionCss='';document.head.append(css);}
+  const style=document.querySelector('[data-model-connection-css]');if(!style){const css=document.createElement('link');css.rel='stylesheet';css.href='/phase11/shared/ModelConnection/ModelConnection.css?v=74eb42af2b9b3227';css.dataset.modelConnectionCss='';document.head.append(css);}
   document.body.append(dialog);const form=dialog.querySelector('form'),status=dialog.querySelector('[role=status]'),f=name=>form.elements.namedItem(name);let tested='',controller;
   for(const name of ['provider','endpoint','model','key'])f(name).value=connection[name];
   for(const model of serverModels)f('serverModel').append(new Option(`${model.display_name || model.name} · ${model.runtime}`,String(model.accountId)));

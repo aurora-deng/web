@@ -14,6 +14,23 @@ release=importlib.util.module_from_spec(spec);spec.loader.exec_module(release)
 
 
 class ReleaseAssets(unittest.TestCase):
+    def test_svg_checkout_newlines_keep_release_version(self):
+        base=ROOT/'build-function3/frontend-release-assets';base.mkdir(parents=True,exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=base) as temporary:
+            front=Path(temporary)
+            (front/'index.html').write_text('<svg><use href="./icons.svg"></use></svg>',encoding='utf-8')
+            icon=front/'icons.svg'
+            vector=b'<svg xmlns="http://www.w3.org/2000/svg">\n<path d="M0 0"/>\n</svg>\n'
+            icon.write_bytes(vector.replace(b'\n',b'\r\n'))
+            with patch.object(release,'FRONT',front),patch.object(release,'ROOT',front),patch.object(sys,'argv',['release']),patch('builtins.print'):
+                release.main()
+                icon.write_bytes(vector)
+                with patch.object(sys,'argv',['release','--check']):
+                    release.main()
+                icon.write_bytes(vector.replace(b'M0 0',b'M1 1'))
+                with patch.object(sys,'argv',['release','--check']),self.assertRaises(SystemExit):
+                    release.main()
+
     def test_image_bytes_invalidate_immutable_urls_and_check_is_read_only(self):
         base=ROOT/'build-function3/frontend-release-assets';base.mkdir(parents=True,exist_ok=True)
         with tempfile.TemporaryDirectory(dir=base) as temporary:

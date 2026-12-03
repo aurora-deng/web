@@ -1024,6 +1024,12 @@
       "kind": "document"
     },
     {
+      "path": "docs/function3/companion-mcp.md",
+      "title": "Companion MCP 工具",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
       "path": "docs/function3/crawler-toolbox.md",
       "title": "受限网页采集工具库",
       "category": "function3",
@@ -1092,6 +1098,12 @@
     {
       "path": "docs/function3/ux-v2-implementation.md",
       "title": "NEBULA UX v2 实施记录",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
+      "path": "docs/function3/ux-v26-implementation.md",
+      "title": "NEBULA UX v2.6 实施记录",
       "category": "function3",
       "kind": "document"
     },
