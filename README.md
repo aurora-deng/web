@@ -12,7 +12,7 @@ A C++20 web server, business workbench, and approval-gated agent playground.
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue)](https://github.com/aurora-deng/web/blob/Function3.7/LICENSE)
 ![Status](https://img.shields.io/badge/Function3.7-source_preview-d99a28)
 
-[快速开始](#快速开始) · [核心能力](#核心能力) · [架构](#架构一览) · [文档](#文档导航) · [版本与验证](#版本与验证)
+[项目截图](#项目截图) · [快速开始](#快速开始) · [核心能力](#核心能力) · [架构](#架构一览) · [文档](#文档导航) · [版本与验证](#版本与验证)
 
 </div>
 
@@ -23,6 +23,18 @@ NEBULA 把网络编程放进一个可以持续演进的真实工程：底层是 
 项目面向 **C++ 后端、Linux 系统与 AI 工程化学习和实践**。它不是“下载即上生产”的通用平台，也不以尚未验证的压测数字或机器人能力作为卖点。
 
 > **当前源码：`Function3.7` 分支 / 同名标签。** 本版是源码验证预览，新增 Agent 工具与技能运行时、私有执行工作台及恢复契约。`main` 保持项目介绍入口，不等于最新业务代码；请检出指定版本。现有 `Function3.6` 离线交付包仍属于该旧版本，不能当作 3.7 二进制使用。详见 [3.7 说明](https://github.com/aurora-deng/web/blob/Function3.7/docs/releases/function3.7.md)。
+
+## 项目截图
+
+以下画面来自 Windows Edge 访问 Linux 上的 [Function3.8 预览](https://github.com/aurora-deng/web/tree/function3.8)，使用合成演示账号和故事。
+
+| 历代故事广场 | 公开神树 |
+| --- | --- |
+| ![历代故事广场的四列故事卡片](docs/assets/screenshots/nebula-community.webp) | ![挂有公开故事的神树](docs/assets/screenshots/nebula-public-tree.webp) |
+
+| 研途学习工作区 | 小研助手 |
+| --- | --- |
+| ![研途的学习导航和今日总览](docs/assets/screenshots/nebula-study.webp) | ![小研的对话与模型入口](docs/assets/screenshots/nebula-assistant.webp) |
 
 ## 核心能力
 
