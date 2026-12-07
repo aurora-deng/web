@@ -39,5 +39,9 @@ async function world(disk){
   const transition=packaged.slice(packaged.indexOf('async function nextPhase(r) {'),packaged.indexOf('async function tick() {'));
   let stopped=0,published=0;const pipeline=vm.createContext({stop:async()=>stopped++,globalThis:{NebulaManagedRecruitment:{hooks:{publishPreview:()=>published++}}}});
   vm.runInContext(transition,pipeline);await vm.runInContext("nextPhase({pipeline:true,mode:'review'})",pipeline);assert.equal(stopped,1);assert.equal(published,1);checks.push('the original search/review pipeline stops and publishes a preview before its apply transition');
+  const background=vm.createContext({});
+  vm.runInContext(packaged.slice(packaged.indexOf('async function maybeStartDailyStatusSync('),packaged.indexOf('function cleanupStaleRecords(')),background);
+  vm.runInContext(packaged.slice(packaged.indexOf('async function maybeStartAiPatrol()'),packaged.indexOf('async function sendResumeOnce(')),background);
+  assert.equal(await vm.runInContext('maybeStartDailyStatusSync(true)',background),false);assert.equal(await vm.runInContext('maybeStartAiPatrol()',background),false);checks.push('legacy daily patrol and AI takeover remain inactive throughout managed previews');
   console.log(JSON.stringify({passed:true,checks,externalNetwork:false,installedDependencies:false}));
 })().catch(error=>{console.error(error.message);process.exitCode=1;});

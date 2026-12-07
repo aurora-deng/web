@@ -36,6 +36,8 @@ def package(output):
     content=content.replace("type:'password','aria-label':'AI API Key'","type:'password',disabled:true,'aria-label':'AI API Key'")
     for before,after in {
         "if(!p.resumeFile)throw Error('请填写BOSS附件的完整文件名或关键词。');":"/* Preview may collect without an attachment; saving a reviewed client draft still requires its exact name. */",
+        "async function maybeStartDailyStatusSync(force=false,now=Date.now()) {":"async function maybeStartDailyStatusSync(force=false,now=Date.now()) { return false; /* Managed previews never start legacy background communication. */",
+        "async function maybeStartAiPatrol() {":"async function maybeStartAiPatrol() { return false; /* AI data authorization belongs to the client workflow. */",
         "async function begin(mode,queue,pipeline=false,options={}) {":"async function begin(mode,queue,pipeline=false,options={}) {\n    if(!['search','review'].includes(mode))globalThis.NebulaManagedRecruitment.beforeAction('legacy_automation');",
         "}else if(r.pipeline&&r.mode==='review'){":"}else if(r.pipeline&&r.mode==='review'){\n      await stop('JD复核完成，已生成 NEBULA 待确认清单；尚未沟通或投递。');globalThis.NebulaManagedRecruitment.hooks.publishPreview();return;",
         "worked=true;taskToken=r.token;":"worked=true;taskToken=r.token;\n      if(!['search','review'].includes(r.mode)){await stop('当前托管阶段只恢复搜索和JD复核；外部动作未执行。');return;}",

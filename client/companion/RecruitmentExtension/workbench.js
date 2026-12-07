@@ -28,6 +28,9 @@ function installRecruitmentWorkbench() {
   let marker=document.getElementById('nebula-recruitment-snapshot');
   if(marker)return;
   marker=document.createElement('script');marker.id='nebula-recruitment-snapshot';marker.type='application/json';document.body.append(marker);
+  for(const id of ['cpp-daily-sync-enabled','cpp-auto-continue','cpp-auto-courtesy','cpp-ai-enabled','cpp-ai-auto-send']){
+    const input=document.getElementById(id);if(input){input.disabled=true;input.title='原设置已保留；当前预览阶段不启动后台沟通或AI外发';}
+  }
   let event='sync',sequence=0,previous='',running=false,failureNote='';
   const publish=next=>{
     if(next)event=next;
