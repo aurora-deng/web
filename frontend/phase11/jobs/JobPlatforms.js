@@ -1,6 +1,6 @@
 // Platform adapters own URL validation and backup translation. The workbench
 // never assumes that another site uses BOSS selectors, IDs or status names.
-import {summarizeBossBackup} from './JobResponseSummary.js?v=19378cc96c58ecd8';
+import {summarizeBossBackup} from './JobResponseSummary.js?v=7880b04b366674dc';
 const MAX_JOBS = 20000;
 const text = (value, limit = 2000) => String(value ?? '').trim().slice(0, limit)
   .replace(/(?<!\d)1[3-9]\d{9}(?!\d)/g, '[手机号已移除]')

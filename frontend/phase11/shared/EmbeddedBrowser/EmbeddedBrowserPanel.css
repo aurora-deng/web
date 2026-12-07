@@ -15,3 +15,8 @@ body.has-expanded-browser{overflow:hidden}
 .embedded-browser-sites{display:flex;gap:.6rem;flex-wrap:wrap;font-size:.85rem;color:var(--text-2,var(--text-muted))}
 .embedded-browser-sites span{border:1px solid var(--line,var(--line-strong));border-radius:999px;padding:.2rem .65rem}
 .embedded-browser-sites [data-recruitment-site=liepin]{opacity:.65}
+
+.recruitment-workbench{flex:none;max-height:24vh;overflow:auto;font-size:12px;border-top:1px solid var(--line,var(--line-strong));margin-top:8px}
+.recruitment-workbench summary{cursor:pointer;padding:6px}.recruitment-workbench p{margin:4px 0}.recruitment-workbench button{margin:4px}
+.recruitment-preview{max-width:760px;width:calc(100vw - 48px);max-height:84vh;overflow:auto;box-sizing:border-box;background:var(--bg-card,var(--surface));color:var(--text-1,var(--text));border:1px solid var(--line,var(--line-strong));border-radius:12px;padding:20px}
+.recruitment-preview fieldset{margin-block:8px;border:1px solid var(--line,var(--line-strong));border-radius:8px}.recruitment-preview input:not([type=checkbox]),.recruitment-preview textarea{display:block;width:100%;box-sizing:border-box;margin:8px 0;padding:8px;background:var(--bg-inset,var(--bg));color:inherit;border:1px solid var(--line,var(--line-strong));border-radius:6px}.recruitment-preview textarea{min-height:110px}.recruitment-preview button{margin:6px}

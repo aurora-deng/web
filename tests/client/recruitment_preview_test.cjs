@@ -1,0 +1,16 @@
+/* Synthetic previews only. No browser, accounts, API, messages or applications. */
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto');
+const path=require('node:path'),root=path.resolve(__dirname,'../..');
+const {recruitmentSnapshot}=require('../../client/companion/RecruitmentExtension/workbench.js');
+const context=vm.createContext({crypto:crypto.webcrypto,structuredClone});vm.runInContext(fs.readFileSync(path.join(root,'frontend/phase11/shared/EmbeddedBrowser/RecruitmentWorkbench.js'),'utf8'),context);
+const {load,saveDraft}=context.NebulaRecruitmentWorkbench,checks=[],values=new Map(),storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)};
+const owner='a'.repeat(64),other='b'.repeat(64),job={key:'fixture-one',url:'https://www.zhipin.com/job_detail/one.html?omit=1',title:'Synthetic role',company:'Synthetic company',recruiterName:'Synthetic recruiter',complete:true,assessment:{eligible:true,score:75,reasons:['Synthetic match']}};
+const data={jobs:[job,{...job,key:'duplicate'}],profile:{resumeFile:'synthetic.pdf',resumeText:'never exported',apiKey:'never exported'},replies:[{jobKey:job.key,content:'fixture 13812345678 person@example.invalid'}]};
+const snapshot=recruitmentSnapshot(data,'preview_ready','fixture_1',{classifyReply:()=>({resumeRequested:true})},j=>j.complete&&j.assessment.eligible);
+assert.equal(snapshot.jobs.length,1);assert.equal(snapshot.jobs[0].url,'https://www.zhipin.com/job_detail/one.html');assert.equal(JSON.stringify(snapshot).includes('never exported'),false);assert.equal(snapshot.messages[0].preview.includes('13812345678'),false);assert.equal(snapshot.messages[0].preview.includes('person@'),false);checks.push('preview exports deduplicated canonical jobs and redacted message hints without profile or secrets');
+const first=saveDraft(storage,owner,snapshot,'Synthetic reviewed text','synthetic.pdf',['one']);const again=saveDraft(storage,owner,snapshot,'Synthetic reviewed text','synthetic.pdf',['one']);
+assert.equal(first.id,again.id);assert.equal(load(storage,owner).drafts.length,1);assert.equal(first.state,'awaiting_confirmation');assert.equal(first.externalAttempts,0);checks.push('repeated saving keeps one pending draft and never claims a send');
+assert.equal(load(storage,other).drafts.length,0);assert.equal(load(storage,owner).drafts[0].message,'Synthetic reviewed text');checks.push('drafts survive reload and stay isolated by verified owner');
+assert.throws(()=>saveDraft(storage,owner,snapshot,'','synthetic.pdf',['one']),/填写/);assert.throws(()=>saveDraft(storage,owner,{...snapshot,jobs:[{...snapshot.jobs[0],eligible:false}]},'x','synthetic.pdf',['one']),/复核/);assert.throws(()=>saveDraft(storage,owner,snapshot,'x','synthetic.pdf',['unknown']),/复核/);checks.push('missing content, unreviewed and unknown jobs cannot become a reviewed draft');
+const broken='nebula.recruitment.preview.v1:'+other;values.set(broken,'{broken');assert.throws(()=>saveDraft(storage,other,snapshot,'x','synthetic.pdf',['one']),/原记录已保留/);assert.equal(values.get(broken),'{broken');checks.push('corrupted records are preserved instead of silently overwritten');
+console.log(JSON.stringify({passed:true,checks,externalNetwork:false,realSends:0}));

@@ -1,1 +1,1 @@
-export { VoiceRecorder } from '../../shared/VoiceRecorder/VoiceRecorder.js?v=19378cc96c58ecd8';
+export { VoiceRecorder } from '../../shared/VoiceRecorder/VoiceRecorder.js?v=7880b04b366674dc';

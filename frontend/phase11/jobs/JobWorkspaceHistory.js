@@ -1,4 +1,4 @@
-import {hasSubmissionAfterOpening} from './JobResponseSummary.js?v=19378cc96c58ecd8';
+import {hasSubmissionAfterOpening} from './JobResponseSummary.js?v=7880b04b366674dc';
 
 export function jobHistoryStorageKey(owner) {
   const account=String(owner || '');

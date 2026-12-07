@@ -2,7 +2,7 @@
 (async () => {
   'use strict';
   const marker=document.createElement('div');marker.id='nebula-recruitment-state';marker.setAttribute('role','status');
-  const status=text=>{marker.textContent=text;marker.dataset.version='3.23.1';marker.dataset.mode='read-only';};
+  const status=text=>{marker.textContent=text;marker.dataset.version='3.23.2';marker.dataset.mode='read-only';};
   status('NEBULA 内置招聘助手：正在初始化本机存储…');marker.dataset.stage='storage';document.body.append(marker);
   marker.dataset.diagnostic=!globalThis.chrome?'no-chrome':!chrome.runtime?'no-runtime':!chrome.storage?'no-storage':!chrome.storage.local?'no-local':typeof chrome.storage.local.get!=='function'?'no-getter':'none';
   try{
@@ -49,7 +49,7 @@
     };
   }
   const beforeAction=()=>{status('外部沟通、发送简历和修改账号设置须先在 NEBULA 预览确认；当前迁移阶段尚未开放执行。');throw new Error(marker.textContent);};
-  Object.defineProperty(globalThis,'NebulaManagedRecruitment',{value:Object.freeze({beforeAction,flush,mode:'read-only'}),writable:false,configurable:false});
+  Object.defineProperty(globalThis,'NebulaManagedRecruitment',{value:Object.freeze({beforeAction,flush,mode:'preview-only',hooks:Object.seal({publishPreview:()=>{},runPreview:async()=>{}})}),writable:false,configurable:false});
     marker.dataset.stage='legacy';
     await import(chrome.runtime.getURL('legacy.js'));
     marker.dataset.ready='true';marker.dataset.stage='ready';status('NEBULA 招聘助手已加载：可采集和筛选；外部发送与附件操作尚未开放。');

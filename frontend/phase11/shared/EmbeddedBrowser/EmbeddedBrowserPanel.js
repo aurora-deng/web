@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const states={opening:'正在创建隔离浏览器…',loading:'正在加载 BOSS…',navigating:'正在切换网页…',ready:'浏览器已就绪，请在下方自行登录',closed:'浏览器已关闭',sign_in_required:'请先登录 NEBULA 测试账号',already_open:'浏览器已打开',not_ready:'请等待页面加载完成',navigation_blocked:'已拦截非 BOSS 页面导航',popup_blocked:'已拦截外部弹窗',navigation_failed:'页面加载失败，可刷新或关闭后重试',navigation_timeout:'页面加载超时，请重新打开',read_timeout:'页面读取超时，请先核对页面',read_failed:'页面读取失败，未生成岗位记录',busy:'上一项读取尚未完成',cancelled:'已取消页面读取',navigation_changed:'页面已变化，本次读取已取消',adapter_missing:'桌面版缺少适配器，请重新构建',runtime_missing:'WebView2 Runtime 不可用',environment_failed:'无法创建浏览器环境',controller_failed:'无法创建浏览器窗口',runtime_update_required:'当前 Runtime 无法满足下载隔离要求',security_settings_failed:'无法启用浏览器隔离设置，请关闭后检查 Runtime',profile_scope_invalid:'浏览器资料位置异常，已停止打开',profile_path_too_long:'浏览器资料路径过长，请调整工作区位置',profile_conflict:'浏览器资料发生冲突，原资料已保留，请先检查',profile_prepare_failed:'无法准备浏览器资料目录，请关闭后重试',profile_in_use:'浏览器资料仍被占用，请稍后重新打开',extension_missing:'预装插件文件缺失，请重新构建客户端',extension_unavailable:'当前浏览器内核不支持预装插件',extension_failed:'预装插件加载失败，请关闭后重试',plugin_installed:'本机招聘插件已安装，正在加载网页…',unsupported_action:'当前阶段只开放页面读取'};
-  const reads=new Set(['login_status','collect_jobs','read_job','plugin_status']);
+  const reads=new Set(['login_status','collect_jobs','read_job','plugin_status','plugin_snapshot','plugin_preview','plugin_search','plugin_messages','plugin_pause']);
   const lifecycle=new Set(['loading','ready','closed','navigation_failed','navigation_timeout','navigation_blocked','popup_blocked','plugin_installed']);
   const fatal=new Set(['sign_in_required','navigation_timeout','runtime_missing','environment_failed','controller_failed','runtime_update_required','security_settings_failed','extension_missing','extension_unavailable','extension_failed','profile_scope_invalid','profile_path_too_long','profile_conflict','profile_prepare_failed','profile_in_use']);
   const login={login_required:'需要手动登录',verification_required:'需要你在网页完成验证',logged_in_hint:'页面显示已登录（仅页面提示）',unknown:'无法从当前页面确认登录状态'};
@@ -20,6 +20,9 @@
     const shortcuts=document.createElement('nav');shortcuts.className='embedded-browser-sites';shortcuts.setAttribute('aria-label','招聘网站');
     for(const site of sites){const item=document.createElement('span');item.dataset.recruitmentSite=site.id;item.textContent=site.label+(site.state==='reserved'?' · 待接入':' · 当前站点');shortcuts.append(item);}
     root.append(heading,note,shortcuts,toolbar,status,plugin,viewport,results);
+    let workbench=null,lastSnapshot=null;
+    import('./RecruitmentWorkbench.js?v=7880b04b366674dc').then(()=>{if(disposed)return;workbench=globalThis.NebulaRecruitmentWorkbench.mount(root,post);if(lastSnapshot)workbench.receive(lastSnapshot);queueBounds();}).catch(()=>{plugin.textContent='招聘工作台加载失败，请重新打开页面';});
+    const poll=setInterval(()=>{if(phase==='ready'&&!document.hidden&&!busy()&&!document.querySelector('dialog:modal'))post('plugin_snapshot');},2000);
     const position=document.createComment('embedded browser position');root.before(position);
     const layout=document.createElement('button');layout.type='button';layout.dataset.browserLayout='';layout.disabled=true;toolbar.append(layout);
     viewport.setAttribute('role','region');viewport.setAttribute('aria-label','招聘网站浏览区域');
@@ -40,7 +43,7 @@
       layout.disabled=!bridge||phase==='closed'||phase==='closing';
     }
     function closed(message='浏览器已关闭'){
-      ++epoch;clearPending();phase='closed';session='';results.replaceChildren();viewport.textContent=message;lastBounds='';expand(false);queueBounds();updateButtons();
+      ++epoch;clearPending();phase='closed';session='';lastSnapshot=null;workbench?.clear();results.replaceChildren();viewport.textContent=message;lastBounds='';expand(false);queueBounds();updateButtons();
     }
     function post(action,extra={}){
       if(!bridge||disposed)return;
@@ -76,12 +79,14 @@
         post(action);
       };buttons.push(node);toolbar.append(node);
     }
-    for(const [label,action]of [['打开 BOSS','open'],['后退','back'],['刷新','reload'],['检查登录状态','login_status'],['读取当前岗位列表','collect_jobs'],['读取岗位详情','read_job'],['插件状态','plugin_status'],['关闭','close']])button(label,action);
+    for(const [label,action]of [['打开 BOSS','open'],['后退','back'],['刷新','reload'],['检查登录状态','login_status'],['读取当前岗位列表','collect_jobs'],['读取岗位详情','read_job'],['插件状态','plugin_status'],['一键投递 · 搜索并预览','plugin_search'],['预览已筛岗位','plugin_preview'],['读取当前会话消息','plugin_messages'],['暂停采集','plugin_pause'],['关闭','close']])button(label,action);
     toolbar.append(layout);
     function pluginState(value){
       plugin.textContent=value?.installed?value.name+' · '+value.version+' · '+(value.enabled?'已启用':'已暂停')+(value.pageHint?.failed?' · 页面插件启动失败，请关闭后重试':value.pageHint?.ready?' · 页面面板已加载':' · 网页加载后可检查插件状态')+'（外部发送尚未开放）':'招聘插件尚未预装，请使用完整客户端构建。';
     }
     function renderValue(value){
+      if(value?.nativePluginSnapshot){lastSnapshot=value;workbench?.receive(value);queueBounds();return;}
+      if(typeof value?.requested==='boolean'){status.textContent=value.requested?'已请求插件，等待任务进度；尚未发送':'插件尚未就绪，请等待页面加载';return;}
       results.replaceChildren();if(value?.nativeExtension)pluginState(value);if(value?.login){const line=document.createElement('p');line.textContent=login[value.login]||'登录状态未知';results.append(line);}
       if(value?.jobs){
         const summary=document.createElement('p');summary.textContent=value.jobs.length?'已读取 '+Math.min(20,value.jobs.length)+' 个岗位'+(value.truncated?'，当前网页还有更多可读岗位':''):'当前网页未读到岗位。请确认已进入岗位列表，并等待页面加载后重试。';results.append(summary);
@@ -107,7 +112,7 @@
         if(data.state==='ready'){phase='ready';viewport.textContent='BOSS 网页已加载';lastBounds='';queueBounds();}
         if(data.state==='navigation_failed'){phase='failed';results.replaceChildren();lastBounds='';queueBounds();}
       }
-      status.textContent=states[data.state]||(data.state==='read_complete'?'读取完成，结果只保留在当前页面':'浏览器返回了无法识别的状态');
+      if(request?.action!=='plugin_snapshot')status.textContent=states[data.state]||(data.state==='read_complete'?'读取完成，结果只保留在当前页面':'浏览器返回了无法识别的状态');
       if(data.ok&&data.state==='read_complete'&&request&&reads.has(request.action)&&phase==='ready'){
         renderValue(data.value);
         if(request.action==='read_job'&&data.value?.available&&!data.value.description)status.textContent='已读取岗位页面信息，正文尚未就绪';
@@ -118,7 +123,7 @@
     const resize=new ResizeObserver(queueBounds);resize.observe(viewport);
     const modals=new MutationObserver(records=>{if(records.some(row=>row.target.nodeName==='DIALOG'))queueBounds();});modals.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
     addEventListener('resize',queueBounds);addEventListener('scroll',queueBounds,true);document.addEventListener('visibilitychange',queueBounds);
-    function dispose(){if(disposed)return;post('close');disposed=true;clearPending();expand(false);resize.disconnect();modals.disconnect();bridge?.removeEventListener('message',receive);removeEventListener('resize',queueBounds);removeEventListener('scroll',queueBounds,true);document.removeEventListener('visibilitychange',queueBounds);}
+    function dispose(){if(disposed)return;post('close');disposed=true;clearInterval(poll);workbench?.dispose();clearPending();expand(false);resize.disconnect();modals.disconnect();bridge?.removeEventListener('message',receive);removeEventListener('resize',queueBounds);removeEventListener('scroll',queueBounds,true);document.removeEventListener('visibilitychange',queueBounds);}
     updateButtons();
     addEventListener('pagehide',dispose,{once:true});return {dispose};
   }

@@ -1,5 +1,5 @@
-import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=19378cc96c58ecd8';
-import { verification } from './verification.js?v=19378cc96c58ecd8';
+import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=7880b04b366674dc';
+import { verification } from './verification.js?v=7880b04b366674dc';
 mountNavigation('status');
 const ledger=document.createElement('pre');ledger.textContent=JSON.stringify(verification,null,2);document.querySelector('main').append(ledger);
 for(const [id,url] of [['runtime','/health/version'],['assets','/phase11/asset-manifest.json']]) {

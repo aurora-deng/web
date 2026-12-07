@@ -13,7 +13,7 @@ bool browserNavigationAllowed(std::wstring_view uri,std::wstring_view fixtureOri
     return uri.starts_with(std::wstring(fixtureOrigin)+L"/");
 }
 bool browserCommandAllowed(std::string_view action){
-    constexpr std::array names={"open","close","bounds","back","reload","login_status","collect_jobs","read_job","plugin_status"};
+    constexpr std::array names={"open","close","bounds","back","reload","login_status","collect_jobs","read_job","plugin_status","plugin_snapshot","plugin_preview","plugin_search","plugin_messages","plugin_pause"};
     return std::find(names.begin(),names.end(),action)!=names.end();
 }
 bool browserRequestIdValid(std::string_view id){

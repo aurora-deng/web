@@ -1,13 +1,13 @@
-import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=19378cc96c58ecd8';
-import { enhanceSelect } from '../shared/DesignSystem/Dropdown.js?v=19378cc96c58ecd8';
-import { registerDialog } from '../shared/DesignSystem/DialogHistory.js?v=19378cc96c58ecd8';
-import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=19378cc96c58ecd8';
-import { accountEntry } from '../shared/AccountSession/AccountSession.js?v=19378cc96c58ecd8';
-import { treeApi } from '../tree/TreeApi/TreeApi.js?v=19378cc96c58ecd8';
-import { wishesApi } from './WishesApi/WishesApi.js?v=19378cc96c58ecd8';
-import { treeCard, playTreeCard, treeMotionReduced } from './TreeCard/TreeCard.js?v=19378cc96c58ecd8';
-import { defaultAppearance, hangingPlaque, mountTreeViewport } from '../tree/TreeViewport/TreeViewport.js?v=19378cc96c58ecd8';
-import { mountWishReference } from './WishReference.js?v=19378cc96c58ecd8';
+import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=7880b04b366674dc';
+import { enhanceSelect } from '../shared/DesignSystem/Dropdown.js?v=7880b04b366674dc';
+import { registerDialog } from '../shared/DesignSystem/DialogHistory.js?v=7880b04b366674dc';
+import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=7880b04b366674dc';
+import { accountEntry } from '../shared/AccountSession/AccountSession.js?v=7880b04b366674dc';
+import { treeApi } from '../tree/TreeApi/TreeApi.js?v=7880b04b366674dc';
+import { wishesApi } from './WishesApi/WishesApi.js?v=7880b04b366674dc';
+import { treeCard, playTreeCard, treeMotionReduced } from './TreeCard/TreeCard.js?v=7880b04b366674dc';
+import { defaultAppearance, hangingPlaque, mountTreeViewport } from '../tree/TreeViewport/TreeViewport.js?v=7880b04b366674dc';
+import { mountWishReference } from './WishReference.js?v=7880b04b366674dc';
 
 mountNavigation('profile');
 const api = new BusinessApi();

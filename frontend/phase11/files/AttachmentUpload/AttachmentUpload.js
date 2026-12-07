@@ -1,4 +1,4 @@
-import { filesApi } from '../FilesApi/FilesApi.js?v=19378cc96c58ecd8';
+import { filesApi } from '../FilesApi/FilesApi.js?v=7880b04b366674dc';
 
 export function declaredMediaType(file) {
   if (file.type) return file.type;

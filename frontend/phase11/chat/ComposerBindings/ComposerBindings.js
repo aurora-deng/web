@@ -1,7 +1,7 @@
-import { VoiceInput } from '../../shared/VoiceInput/VoiceInput.js?v=19378cc96c58ecd8';
-import { filesApi } from "../../files/FilesApi/FilesApi.js?v=19378cc96c58ecd8";
-import { createChatScope } from '../ChatScope/ChatScope.js?v=19378cc96c58ecd8';
-import { clearSubmittedDraft, writeConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=19378cc96c58ecd8';
+import { VoiceInput } from '../../shared/VoiceInput/VoiceInput.js?v=7880b04b366674dc';
+import { filesApi } from "../../files/FilesApi/FilesApi.js?v=7880b04b366674dc";
+import { createChatScope } from '../ChatScope/ChatScope.js?v=7880b04b366674dc';
+import { clearSubmittedDraft, writeConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=7880b04b366674dc';
 export const dependencies={"resources":["$","elements","state","sender"],"commands":["setStatus","toast","createClientId","setButtonBusy","api","declaredMediaType","uploadFile","formatBytes","appendMessage","failPendingMessage","sendSocket","readAiTarget","refreshCancelButton","showSelectedFile"],"types":[],"events":true};
 /** Composer UI subscriptions. All listeners belong to the page lifecycle. */
 export function bindComposer(context) {

@@ -90,7 +90,7 @@ report={'configuration':args.configuration,'compiler':compiler,'boost':'1.92.0',
         'compileOptions':signature,'tests':[]}
 libraries=['-lcrypt32','-lbcrypt','-ladvapi32','-lws2_32','-lmswsock','-lsecur32','-lwinhttp','-lshell32','-lole32','-luser32','-luuid','-lsapi']
 if not args.build_only:
-    for name in ['storage','storage_pointer','storage_view','redaction','private_data','loopback_policy','action','speech','browser_policy']:
+    for name in ['storage','storage_pointer','storage_view','redaction','private_data','loopback_policy','action','speech','browser_policy','recruitment_snapshot']:
         test=output/f'companion_{name}_contract.exe'
         source='tests/function3/unit/speech_policy.cpp' if name=='speech' else f'tests/client/{name}_contract.cpp'
         subprocess.run([compiler,*flags,source,*objects,'-o',os.path.relpath(test,root),*libraries],cwd=root,check=True)

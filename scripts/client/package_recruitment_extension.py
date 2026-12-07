@@ -34,6 +34,25 @@ def package(output):
     if content.count(button_boundary)!=1:raise RuntimeError('Legacy button boundary changed; package requires review')
     content=content.replace(button_boundary,"else if(PAUSE_LOCKED_ACTIONS.has(label))el.dataset.pauseLocked='true';if(/投递|发简历|发附件|发送|AI|解析|导出|备份/.test(label)){el.disabled=true;el.title='本功能正在迁移到 NEBULA 客户端，当前阶段尚未开放';}return el;};")
     content=content.replace("type:'password','aria-label':'AI API Key'","type:'password',disabled:true,'aria-label':'AI API Key'")
+    for before,after in {
+        "if(!p.resumeFile)throw Error('请填写BOSS附件的完整文件名或关键词。');":"/* Preview may collect without an attachment; saving a reviewed client draft still requires its exact name. */",
+        "async function begin(mode,queue,pipeline=false,options={}) {":"async function begin(mode,queue,pipeline=false,options={}) {\n    if(!['search','review'].includes(mode))globalThis.NebulaManagedRecruitment.beforeAction('legacy_automation');",
+        "}else if(r.pipeline&&r.mode==='review'){":"}else if(r.pipeline&&r.mode==='review'){\n      await stop('JD复核完成，已生成 NEBULA 待确认清单；尚未沟通或投递。');globalThis.NebulaManagedRecruitment.hooks.publishPreview();return;",
+        "worked=true;taskToken=r.token;":"worked=true;taskToken=r.token;\n      if(!['search','review'].includes(r.mode)){await stop('当前托管阶段只恢复搜索和JD复核；外部动作未执行。');return;}",
+        "if(document.body)setup();else ensureMounted();":"if(document.body){setup();installRecruitmentWorkbench();}else ensureMounted();",
+    }.items():
+        if content.count(before)!=1:raise RuntimeError('Legacy preview boundary changed; package requires review')
+        content=content.replace(before,after)
+    hook=(ROOT/'client/companion/RecruitmentExtension/workbench.js').read_text(encoding='utf-8')
+    content=content.replace('  function ensureMounted() {',hook+'\n  function ensureMounted() {')
+    # These two existing primary buttons now request a preview, with the original
+    # search/review pipeline stopping before the communication phase.
+    start="button('一键自动投递（从搜索开始）',()=>runPrimaryAction('一键自动投递（从搜索开始）',async isCurrent=>{await saveProfileForm();if(!isCurrent())return;await begin('search',E.queries(read().profile),true);}))"
+    filtered="button('一键投递已筛选岗位',()=>runPrimaryAction('一键投递已筛选岗位',isCurrent=>applyReady(isCurrent)))"
+    for before,after in [(start,"button('一键投递 · 搜索并预览',()=>globalThis.NebulaManagedRecruitment.hooks.runPreview('search'))"),(filtered,"button('一键投递 · 预览已筛岗位',()=>globalThis.NebulaManagedRecruitment.hooks.runPreview('preview'))")]:
+        if content.count(before)!=1:raise RuntimeError('Legacy primary action changed; package requires review')
+        content=content.replace(before,after)
+    content=content.replace("if(/投递|发简历|发附件|发送|AI|解析|导出|备份/.test(label))","if(!(label.includes('一键投递 · ')||label==='解析并保存')&&/投递|发简历|发附件|发送|AI|解析|导出|备份/.test(label))")
     output=output.resolve()
     allowed=(ROOT/'build-client').resolve()
     if not output.is_relative_to(allowed):raise ValueError('Package must stay in the project build-client directory')
@@ -42,9 +61,9 @@ def package(output):
     resources=ROOT/'client/companion/RecruitmentExtension'
     for name in ('manifest.json','bootstrap.js'):shutil.copyfile(resources/name,output/name)
     (output/'legacy.js').write_text(content,encoding='utf-8')
-    record={'source':'frontend/phase11/jobs/boss-helper.user.js','sourceVersion':'3.23.1',
-            'sourceSha256':hashlib.sha256(original.encode()).hexdigest(),'mode':'read-only',
-            'guardedActions':['send_message','send_resume','account_setting','contact','site_confirmation'],
+    record={'source':'frontend/phase11/jobs/boss-helper.user.js','sourceVersion':'3.23.1','extensionVersion':json.loads((resources/'manifest.json').read_text(encoding='utf-8'))['version'],
+            'sourceSha256':hashlib.sha256(original.encode()).hexdigest(),'mode':'preview-only',
+            'guardedActions':['send_message','send_resume','account_setting','contact','site_confirmation','legacy_automation'],
             'files':{name:hashlib.sha256((output/name).read_bytes()).hexdigest() for name in ('manifest.json','bootstrap.js','legacy.js')}}
     (output/'package.json').write_text(json.dumps(record,indent=2)+'\n',encoding='utf-8')
     return record
@@ -53,4 +72,4 @@ def package(output):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--output',type=Path,required=True)
     result=package(parser.parse_args().output)
-    print(json.dumps({'packaged':True,'version':result['sourceVersion'],'mode':result['mode'],'downloads':False}))
+    print(json.dumps({'packaged':True,'version':result['extensionVersion'],'mode':result['mode'],'downloads':False}))

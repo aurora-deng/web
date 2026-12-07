@@ -2,6 +2,7 @@
 #include "WebViewCallbacks.h"
 #include "client/companion/BrowserExtensionOptions/BrowserExtensionOptions.h"
 #include "client/companion/BrowserProfilePath/BrowserProfilePath.h"
+#include "client/companion/RecruitmentSnapshot/RecruitmentSnapshot.h"
 #include "client/storage/WindowsProtection/WindowsProtection.h"
 #include <boost/json.hpp>
 #include <algorithm>
@@ -26,6 +27,8 @@ std::string string(const boost::json::object&object,const char*key){const auto*v
 bool boundedText(const boost::json::object&object,const char*key,std::size_t limit){const auto*p=object.if_contains(key);return p&&p->is_string()&&p->as_string().size()<=limit;}
 bool readResultValid(const std::string&action,const boost::json::value&value){
     if(!value.is_object())return false;const auto&o=value.as_object();const auto login=string(o,"login");
+    if(action=="plugin_snapshot")return recruitmentSnapshotValid(value);
+    if(action=="plugin_preview"||action=="plugin_search"||action=="plugin_messages"||action=="plugin_pause"){const auto*p=o.if_contains("requested");return o.size()==1&&p&&p->is_bool();}
     if(action=="plugin_status"){
         if(o.size()!=4&&o.size()!=6)return false;
         for(const auto*name:{"panel","ready","failed"}){const auto*p=o.if_contains(name);if(!p||!p->is_bool())return false;}
@@ -105,7 +108,7 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
     }
     boost::json::value extensionStatus()const{
         BOOL enabled=FALSE;if(extension.value)extension->get_IsEnabled(&enabled);
-        return boost::json::object{{"nativeExtension",true},{"installed",extension.value!=nullptr},{"enabled",enabled!=FALSE},{"version","3.23.1"},{"name","NEBULA 招聘助手"},{"mode","read-only"}};
+        return boost::json::object{{"nativeExtension",true},{"installed",extension.value!=nullptr},{"enabled",enabled!=FALSE},{"version","3.23.2"},{"name","NEBULA 招聘助手"},{"mode","preview-only"}};
     }
     void loadExtension(const std::string&request,std::uint64_t ticket){
         if(options.extension.empty()){navigate(request);return;}
@@ -210,7 +213,13 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
         LPWSTR uri{};view->get_Source(&uri);const bool allowed=uri&&browserNavigationAllowed(uri,options.fixtureOrigin);CoTaskMemFree(uri);
         if(!allowed){reply(request,false,"navigation_blocked");return;}
         std::wstring script;
-        if(action=="plugin_status"){
+        if(action=="plugin_snapshot"){
+            script=L"(()=>{const text=document.getElementById('nebula-recruitment-snapshot')?.textContent;if(!text||text.length>40000)return {available:false};try{return JSON.parse(text)}catch{return {available:false}}})()";
+        }else if(action=="plugin_preview"||action=="plugin_search"||action=="plugin_messages"||action=="plugin_pause"){
+            if(!extension.value){reply(request,false,"extension_unavailable");return;}
+            const auto command=action.substr(7);
+            script=wide("(()=>{const available=!!document.getElementById('nebula-recruitment-snapshot');if(available)document.dispatchEvent(new Event('nebula-recruitment-"+command+"'));return {requested:available}})()");
+        }else if(action=="plugin_status"){
             script=L"(()=>({panel:!!document.getElementById('cpp-helper-root'),ready:document.getElementById('nebula-recruitment-state')?.dataset.ready==='true',failed:document.getElementById('nebula-recruitment-state')?.dataset.ready==='false',stage:document.getElementById('nebula-recruitment-state')?.dataset.stage||'absent'";
             if(!options.fixtureOrigin.empty())script+=L",fixtureWitness:document.getElementById('nebula-fixture-witness')?.dataset.reused==='true',fixtureWritten:document.getElementById('nebula-fixture-witness')?.dataset.written==='true'";
             script+=L"}))()";
@@ -230,6 +239,7 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
                 const auto encoded=narrow(result);if(encoded.size()>65536){s->reply(request,false,"read_failed");return S_OK;}
                 boost::system::error_code error;auto value=boost::json::parse(encoded,error);
                 if(error||!readResultValid(action,value))s->reply(request,false,"read_failed");
+                else if(action=="plugin_snapshot"){s->reply(request,true,"read_complete",boost::json::object{{"nativePluginSnapshot",true},{"ownerKey",sha256(s->owner.site+"\n"+s->owner.account)},{"snapshot",std::move(value)}});}
                 else if(action=="plugin_status"){auto status=s->extensionStatus();status.as_object()["pageHint"]=std::move(value);s->reply(request,true,"read_complete",std::move(status));}
                 else s->reply(request,true,"read_complete",std::move(value));
             }return S_OK;});

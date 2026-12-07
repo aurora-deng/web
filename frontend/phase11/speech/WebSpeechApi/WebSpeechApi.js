@@ -1,8 +1,8 @@
-import { cloudRequest, pcmWave } from './CloudSpeech.js?v=19378cc96c58ecd8';
-import { fetchWave, requireWave, boundedSpeechBody } from '../../shared/SpeechPlayback/SpeechPlayback.js?v=19378cc96c58ecd8';
-import { speechApi } from '../SpeechApi/SpeechApi.js?v=19378cc96c58ecd8';
-import { fetchAzureVoices } from '../AzureVoiceCatalog/AzureVoiceCatalog.js?v=19378cc96c58ecd8';
-import { browserSpeech } from '../BrowserSpeech/BrowserSpeech.js?v=19378cc96c58ecd8';
+import { cloudRequest, pcmWave } from './CloudSpeech.js?v=7880b04b366674dc';
+import { fetchWave, requireWave, boundedSpeechBody } from '../../shared/SpeechPlayback/SpeechPlayback.js?v=7880b04b366674dc';
+import { speechApi } from '../SpeechApi/SpeechApi.js?v=7880b04b366674dc';
+import { fetchAzureVoices } from '../AzureVoiceCatalog/AzureVoiceCatalog.js?v=7880b04b366674dc';
+import { browserSpeech } from '../BrowserSpeech/BrowserSpeech.js?v=7880b04b366674dc';
 const defaults={provider:'local',voice:'zf_001',style:'calm',region:'eastasia',speed:.95,pitch:-2,freeTierConfirmed:false,dataUseConsent:false,cloudVoice:'',browserVoice:'',model:'gemini-3.1-flash-tts-preview'};
 const providers=['local','browser','azure','gemini'];
 const sessions=new Map();

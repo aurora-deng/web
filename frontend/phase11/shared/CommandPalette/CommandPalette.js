@@ -1,4 +1,4 @@
-import {loadToolCatalog,catalogDestinations} from '../ToolCatalog/ToolCatalog.js?v=19378cc96c58ecd8';
+import {loadToolCatalog,catalogDestinations} from '../ToolCatalog/ToolCatalog.js?v=7880b04b366674dc';
 
 const navigation = [
   ['升学','/study'],['求职','/career'],['历代故事广场','/community/feed'],['七日心动榜','/community/rank'],

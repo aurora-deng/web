@@ -1,4 +1,4 @@
-import { clip, explicitPreferences, modelPreferences, sensitive, temporary } from './PreferenceProfile.js?v=19378cc96c58ecd8';
+import { clip, explicitPreferences, modelPreferences, sensitive, temporary } from './PreferenceProfile.js?v=7880b04b366674dc';
 
 const encoder = new TextEncoder();
 export const utf8Bytes = text => encoder.encode(text).length;

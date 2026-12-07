@@ -1,6 +1,6 @@
-import {LocalAssistantApi} from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=19378cc96c58ecd8';
-import {mcpParameters} from './McpParameters.js?v=19378cc96c58ecd8';
-import {showToolResult} from '../../shared/ToolCatalog/ToolResult.js?v=19378cc96c58ecd8';
+import {LocalAssistantApi} from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=7880b04b366674dc';
+import {mcpParameters} from './McpParameters.js?v=7880b04b366674dc';
+import {showToolResult} from '../../shared/ToolCatalog/ToolResult.js?v=7880b04b366674dc';
 
 const states={queued:'已排队',running:'正在运行',completed:'已完成',failed:'执行失败',cancelled:'已取消',uncertain:'待核对'};
 const running=new Set(['queued','running']);
@@ -52,7 +52,7 @@ export async function mountMcpWorkspace(root,reload,{signal,onResult,serverId,to
   if (!document.querySelector('[data-mcp-style]')) {
     const link = element('link');
     link.rel = 'stylesheet';
-    link.href = new URL('./McpWorkspace.css?v=19378cc96c58ecd8', import.meta.url).href;
+    link.href = new URL('./McpWorkspace.css?v=7880b04b366674dc', import.meta.url).href;
     link.dataset.mcpStyle = '';
     document.head.append(link);
   }

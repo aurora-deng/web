@@ -1,6 +1,6 @@
-import {bookFormat,bookPrompt,renderBookDraft} from '../../tools/BookDraft.js?v=19378cc96c58ecd8';
-import {requestOwnModel} from '../../shared/ModelConnection/ModelConnection.js?v=19378cc96c58ecd8';
-import {enhanceSelect} from '../../shared/DesignSystem/Dropdown.js?v=19378cc96c58ecd8';
+import {bookFormat,bookPrompt,renderBookDraft} from '../../tools/BookDraft.js?v=7880b04b366674dc';
+import {requestOwnModel} from '../../shared/ModelConnection/ModelConnection.js?v=7880b04b366674dc';
+import {enhanceSelect} from '../../shared/DesignSystem/Dropdown.js?v=7880b04b366674dc';
 
 export function mountBookGenerator(saveBook) {
   const bookForm = document.getElementById('book-form');
