@@ -1,5 +1,7 @@
 #include "EmbeddedBrowserHost.h"
 #include "WebViewCallbacks.h"
+#include "client/companion/BrowserExtensionOptions/BrowserExtensionOptions.h"
+#include "client/companion/BrowserProfilePath/BrowserProfilePath.h"
 #include "client/storage/WindowsProtection/WindowsProtection.h"
 #include <boost/json.hpp>
 #include <algorithm>
@@ -24,6 +26,13 @@ std::string string(const boost::json::object&object,const char*key){const auto*v
 bool boundedText(const boost::json::object&object,const char*key,std::size_t limit){const auto*p=object.if_contains(key);return p&&p->is_string()&&p->as_string().size()<=limit;}
 bool readResultValid(const std::string&action,const boost::json::value&value){
     if(!value.is_object())return false;const auto&o=value.as_object();const auto login=string(o,"login");
+    if(action=="plugin_status"){
+        if(o.size()!=4&&o.size()!=6)return false;
+        for(const auto*name:{"panel","ready","failed"}){const auto*p=o.if_contains(name);if(!p||!p->is_bool())return false;}
+        const auto stage=string(o,"stage");if(stage!="storage"&&stage!="compatibility"&&stage!="legacy"&&stage!="ready"&&stage!="absent")return false;
+        if(o.size()==6)for(const auto*name:{"fixtureWitness","fixtureWritten"}){const auto*p=o.if_contains(name);if(!p||!p->is_bool())return false;}
+        return true;
+    }
     if(login!="unknown"&&login!="login_required"&&login!="verification_required"&&login!="logged_in_hint")return false;
     if(action=="login_status")return o.size()==2&&string(o,"evidence")=="visible_dom_only";
     if(const auto*p=o.if_contains("blocked"))return o.size()==2&&p->is_bool()&&p->as_bool()&&(login=="login_required"||login=="verification_required");
@@ -44,6 +53,7 @@ bool readResultValid(const std::string&action,const boost::json::value&value){
 struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
     Options options;BrowserIdentity owner;HWND container{};Com<ICoreWebView2Controller> controller;Com<ICoreWebView2> view;
     Com<ICoreWebView2Environment> environment;Com<ICoreWebView2_4> downloads;
+    Com<ICoreWebView2Profile7> profile;Com<ICoreWebView2BrowserExtension> extension;
     EventRegistrationToken navigation{},completion{},popup{},permission{},download{};
     std::string session,pending,openRequest;std::uint64_t generation{};UINT64 navigationId{};bool opening{},ready{},show{},navigating{};
     double x{},y{},width{},height{};std::chrono::steady_clock::time_point deadline;
@@ -59,7 +69,7 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
         invalidate("cancelled");openRequest.clear();opening=false;ready=false;show=false;navigating=false;
         if(view.value){view->remove_NavigationStarting(navigation);view->remove_NavigationCompleted(completion);view->remove_NewWindowRequested(popup);view->remove_PermissionRequested(permission);}
         if(downloads.value)downloads->remove_DownloadStarting(download);
-        if(controller.value)controller->Close();downloads.reset();view.reset();controller.reset();environment.reset();
+        if(controller.value)controller->Close();extension.reset();profile.reset();downloads.reset();view.reset();controller.reset();environment.reset();
         if(container){DestroyWindow(container);container=nullptr;}
         if(notify&&!session.empty())reply({},true,"closed");session.clear();owner={};
     }
@@ -84,10 +94,36 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
         SetWindowPos(container,HWND_TOP,area.left,area.top,w,h,SWP_NOACTIVATE|(visible?SWP_SHOWWINDOW:SWP_HIDEWINDOW));
         if(controller.value)controller->NotifyParentWindowPositionChanged();
     }
-    void fail(std::string_view request,std::string_view reason){
+    void fail(std::string_view request,std::string_view reason,HRESULT code=S_OK){
         // Keep the failed session on the event so the UI can discard stale events.
         const std::string correlated=request.empty()?openRequest:std::string(request);
-        reply(correlated,false,reason);close(false);
+        reply(correlated,false,reason,FAILED(code)?boost::json::value(boost::json::object{{"code",static_cast<std::int64_t>(code)}}):boost::json::value{});close(false);
+    }
+    void navigate(const std::string&request){
+        resize();const auto destination=options.fixtureOrigin.empty()?L"https://www.zhipin.com/":options.fixtureOrigin+L"/";
+        if(FAILED(view->Navigate(destination.c_str())))fail(request,"navigation_failed");
+    }
+    boost::json::value extensionStatus()const{
+        BOOL enabled=FALSE;if(extension.value)extension->get_IsEnabled(&enabled);
+        return boost::json::object{{"nativeExtension",true},{"installed",extension.value!=nullptr},{"enabled",enabled!=FALSE},{"version","3.23.1"},{"name","NEBULA 招聘助手"},{"mode","read-only"}};
+    }
+    void loadExtension(const std::string&request,std::uint64_t ticket){
+        if(options.extension.empty()){navigate(request);return;}
+        for(const auto*name:{L"manifest.json",L"bootstrap.js",L"legacy.js"}){
+            const auto path=options.extension/name;
+            if(std::filesystem::is_symlink(path)||!std::filesystem::is_regular_file(path)||std::filesystem::file_size(path)>1024*1024){fail(request,"extension_missing");return;}
+        }
+        Com<ICoreWebView2_13> current;Com<ICoreWebView2Profile> base;
+        if(FAILED(view->QueryInterface(IID_ICoreWebView2_13,reinterpret_cast<void**>(&current.value)))||
+           FAILED(current->get_Profile(&base.value))||FAILED(base->QueryInterface(IID_ICoreWebView2Profile7,reinterpret_cast<void**>(&profile.value)))){fail(request,"extension_unavailable");return;}
+        const std::weak_ptr<State> weak=shared_from_this();
+        auto*callback=new Callback<ICoreWebView2ProfileAddBrowserExtensionCompletedHandler,HRESULT,ICoreWebView2BrowserExtension*>(IID_ICoreWebView2ProfileAddBrowserExtensionCompletedHandler,[weak,request,ticket](HRESULT hr,auto*installed){
+            if(auto s=weak.lock();s&&s->opening&&s->generation==ticket&&s->current()){
+                if(FAILED(hr)||!installed){s->fail(request,"extension_failed");return S_OK;}
+                installed->AddRef();s->extension.value=installed;
+                s->reply({},true,"plugin_installed",s->extensionStatus());s->navigate(request);
+            }return S_OK;});
+        const auto hr=profile->AddBrowserExtension(options.extension.c_str(),callback);callback->Release();if(FAILED(hr))fail(request,"extension_failed");
     }
     void attach(ICoreWebView2Controller* created,const std::string&request,std::uint64_t ticket){
         if(!opening||ticket!=generation||!current()||!IsWindow(options.window)||!IsWindow(container)){created->Close();return;}
@@ -130,8 +166,7 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
             auto*handler=new Callback<ICoreWebView2DownloadStartingEventHandler,ICoreWebView2*,ICoreWebView2DownloadStartingEventArgs*>(IID_ICoreWebView2DownloadStartingEventHandler,[](auto*,auto*args){args->put_Cancel(TRUE);args->put_Handled(TRUE);return S_OK;});
             const auto code=downloads->add_DownloadStarting(handler,&download);handler->Release();if(FAILED(code)){fail(request,"security_settings_failed");return;}
         }else {fail(request,"runtime_update_required");return;}
-        resize();const auto destination=options.fixtureOrigin.empty()?L"https://www.zhipin.com/":options.fixtureOrigin+L"/";
-        if(FAILED(view->Navigate(destination.c_str())))fail(request,"navigation_failed");
+        loadExtension(request,ticket);
     }
     void open(const std::string&request){
         const auto identity=options.identity();if(!identity.signedIn()){reply(request,false,"sign_in_required");return;}
@@ -142,12 +177,14 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
         const auto create=reinterpret_cast<Create>(GetProcAddress(options.loader,"CreateCoreWebView2EnvironmentWithOptions"));
         if(!create){fail(request,"runtime_missing");return;}
         if(!createContainer()){fail(request,"controller_failed");return;}
-        const auto profile=options.data/L"embedded-browser"/sha256(owner.site+"\n"+owner.account);
-        createPrivateDirectory(profile);
+        std::filesystem::path profile;
+        try{profile=browserProfilePath(options.data,sha256(owner.site+"\n"+owner.account));}
+        catch(const BrowserProfileError&error){fail(request,error.what());return;}
+        catch(...){fail(request,"profile_prepare_failed");return;}
         const std::weak_ptr<State> weak=shared_from_this();
         auto*handler=new Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler,HRESULT,ICoreWebView2Environment*>(IID_ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler,[weak,request,ticket](HRESULT hr,auto*environment){
             if(auto s=weak.lock();s&&s->opening&&s->generation==ticket&&s->current()){
-                if(FAILED(hr)||!environment){s->fail(request,"environment_failed");return S_OK;}
+                if(FAILED(hr)||!environment){s->fail(request,"environment_failed",hr);return S_OK;}
                 environment->AddRef();s->environment.value=environment;
                 auto*next=new Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler,HRESULT,ICoreWebView2Controller*>(IID_ICoreWebView2CreateCoreWebView2ControllerCompletedHandler,[weak,request,ticket](HRESULT code,auto*control){
                     if(auto state=weak.lock()){
@@ -155,18 +192,34 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
                     }else if(control)control->Close();return S_OK;});
                 const auto code=environment->CreateCoreWebView2Controller(s->container,next);next->Release();if(FAILED(code))s->fail(request,"controller_failed");
             }return S_OK;});
-        const auto hr=create(nullptr,profile.c_str(),nullptr,handler);handler->Release();
-        if(FAILED(hr))fail(request,"environment_failed");else reply(request,true,"opening");
+        BrowserExtensionOptions*extensionOptions=nullptr;
+        if(!options.extension.empty()){
+            using Version=HRESULT(STDAPICALLTYPE*)(PCWSTR,LPWSTR*);
+            const auto version=reinterpret_cast<Version>(GetProcAddress(options.loader,"GetAvailableCoreWebView2BrowserVersionString"));LPWSTR installed{};
+            const auto code=version?version(nullptr,&installed):E_NOINTERFACE;
+            if(FAILED(code)||!installed){CoTaskMemFree(installed);handler->Release();fail(request,"runtime_missing",code);return;}
+            extensionOptions=new BrowserExtensionOptions(installed);CoTaskMemFree(installed);
+        }
+        const auto hr=create(nullptr,profile.c_str(),extensionOptions,handler);handler->Release();if(extensionOptions)extensionOptions->Release();
+        if(FAILED(hr))fail(request,"environment_failed",hr);else reply(request,true,"opening");
     }
     void read(const std::string&request,const std::string&action){
         if(!view.value||!ready||!current()){reply(request,false,"not_ready");return;}
+        if(action=="plugin_status"&&!extension.value){reply(request,true,"read_complete",extensionStatus());return;}
         if(!pending.empty()){reply(request,false,"busy");return;}
         LPWSTR uri{};view->get_Source(&uri);const bool allowed=uri&&browserNavigationAllowed(uri,options.fixtureOrigin);CoTaskMemFree(uri);
         if(!allowed){reply(request,false,"navigation_blocked");return;}
+        std::wstring script;
+        if(action=="plugin_status"){
+            script=L"(()=>({panel:!!document.getElementById('cpp-helper-root'),ready:document.getElementById('nebula-recruitment-state')?.dataset.ready==='true',failed:document.getElementById('nebula-recruitment-state')?.dataset.ready==='false',stage:document.getElementById('nebula-recruitment-state')?.dataset.stage||'absent'";
+            if(!options.fixtureOrigin.empty())script+=L",fixtureWitness:document.getElementById('nebula-fixture-witness')?.dataset.reused==='true',fixtureWritten:document.getElementById('nebula-fixture-witness')?.dataset.written==='true'";
+            script+=L"}))()";
+        }else{
         std::ifstream input(options.adapter,std::ios::binary);
         if(!input||std::filesystem::file_size(options.adapter)>65536){reply(request,false,"adapter_missing");return;}
         const std::string adapter((std::istreambuf_iterator<char>(input)),{});
-        const auto script=wide("(()=>{\n"+adapter+"\nreturn globalThis.NebulaBossAdapter.read("+boost::json::serialize(boost::json::value(action))+");})()");
+        script=wide("(()=>{\n"+adapter+"\nreturn globalThis.NebulaBossAdapter.read("+boost::json::serialize(boost::json::value(action))+");})()");
+        }
         pending=request;const auto ticket=generation;deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);
         const std::weak_ptr<State> weak=shared_from_this();
         auto*handler=new Callback<ICoreWebView2ExecuteScriptCompletedHandler,HRESULT,LPCWSTR>(IID_ICoreWebView2ExecuteScriptCompletedHandler,[weak,ticket,request,action](HRESULT hr,LPCWSTR result){
@@ -176,7 +229,9 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
                 if(FAILED(hr)||!result||wcsnlen(result,65537)>65536){s->reply(request,false,"read_failed");return S_OK;}
                 const auto encoded=narrow(result);if(encoded.size()>65536){s->reply(request,false,"read_failed");return S_OK;}
                 boost::system::error_code error;auto value=boost::json::parse(encoded,error);
-                if(error||!readResultValid(action,value))s->reply(request,false,"read_failed");else s->reply(request,true,"read_complete",std::move(value));
+                if(error||!readResultValid(action,value))s->reply(request,false,"read_failed");
+                else if(action=="plugin_status"){auto status=s->extensionStatus();status.as_object()["pageHint"]=std::move(value);s->reply(request,true,"read_complete",std::move(status));}
+                else s->reply(request,true,"read_complete",std::move(value));
             }return S_OK;});
         const auto hr=view->ExecuteScript(script.c_str(),handler);handler->Release();
         if(FAILED(hr)){pending.clear();reply(request,false,"read_failed");}

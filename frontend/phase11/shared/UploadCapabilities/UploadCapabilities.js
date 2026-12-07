@@ -1,4 +1,4 @@
-import { sharedApi } from "../SharedApi/SharedApi.js?v=edf5e0c46f95b509";
+import { sharedApi } from "../SharedApi/SharedApi.js?v=19378cc96c58ecd8";
 const cache=new WeakMap();
 /** A server contract, not a second client-side source of policy numbers. */
 export function uploadCapabilities(api) {

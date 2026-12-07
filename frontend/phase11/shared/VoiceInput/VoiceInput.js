@@ -1,5 +1,5 @@
-import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=edf5e0c46f95b509';
-import { PcmRecorder } from './PcmRecorder.js?v=edf5e0c46f95b509';
+import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=19378cc96c58ecd8';
+import { PcmRecorder } from './PcmRecorder.js?v=19378cc96c58ecd8';
 let recordingOwner;
 let previousRecordingLock=Promise.resolve();
 
@@ -12,7 +12,7 @@ export class VoiceInput {
     this.life = new AbortController(); this.epoch = 0;
     if (!document.getElementById('nebula-voice-input-style')) {
       const style = document.createElement('link'); style.id = 'nebula-voice-input-style'; style.rel = 'stylesheet';
-      style.href = '/phase11/shared/VoiceInput/VoiceInput.css?v=edf5e0c46f95b509'; document.head.append(style);
+      style.href = '/phase11/shared/VoiceInput/VoiceInput.css?v=19378cc96c58ecd8'; document.head.append(style);
     }
     this.bar = document.createElement('div'); this.bar.className = 'voice-input-bar'; this.bar.hidden = true;
     this.bar.innerHTML = '<button type="button" data-voice-cancel aria-label="取消录音">×</button><div class="voice-input-wave" aria-hidden="true"></div><span class="voice-input-time" role="status">准备录音…</span><button type="button" data-voice-finish aria-label="停止录音并转文字"><span aria-hidden="true">■</span></button>';

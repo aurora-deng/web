@@ -1,4 +1,4 @@
-import '../SchemaForm/SchemaForm.js?v=edf5e0c46f95b509';
+import '../SchemaForm/SchemaForm.js?v=19378cc96c58ecd8';
 
 function valid(schema,value,path='参数'){
   if(Object.hasOwn(schema,'const')&&value!==schema.const)throw new Error(path+'须使用登记值。');

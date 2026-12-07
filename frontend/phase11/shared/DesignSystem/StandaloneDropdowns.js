@@ -1,3 +1,3 @@
-import { mountSharedDropdowns } from './Dropdown.js?v=edf5e0c46f95b509';
+import { mountSharedDropdowns } from './Dropdown.js?v=19378cc96c58ecd8';
 
 mountSharedDropdowns();

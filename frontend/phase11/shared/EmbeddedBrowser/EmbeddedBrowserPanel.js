@@ -1,11 +1,12 @@
 /* Native messages are typed. A website never receives a host object or arbitrary script API. */
 (() => {
   'use strict';
-  const states={opening:'正在创建隔离浏览器…',loading:'正在加载 BOSS…',navigating:'正在切换网页…',ready:'浏览器已就绪，请在下方自行登录',closed:'浏览器已关闭',sign_in_required:'请先登录 NEBULA 测试账号',already_open:'浏览器已打开',not_ready:'请等待页面加载完成',navigation_blocked:'已拦截非 BOSS 页面导航',popup_blocked:'已拦截外部弹窗',navigation_failed:'页面加载失败，可刷新或关闭后重试',navigation_timeout:'页面加载超时，请重新打开',read_timeout:'页面读取超时，请先核对页面',read_failed:'页面读取失败，未生成岗位记录',busy:'上一项读取尚未完成',cancelled:'已取消页面读取',navigation_changed:'页面已变化，本次读取已取消',adapter_missing:'桌面版缺少适配器，请重新构建',runtime_missing:'WebView2 Runtime 不可用',environment_failed:'无法创建浏览器环境',controller_failed:'无法创建浏览器窗口',runtime_update_required:'当前 Runtime 无法满足下载隔离要求',security_settings_failed:'无法启用浏览器隔离设置，请关闭后检查 Runtime',unsupported_action:'当前阶段只开放页面读取'};
-  const reads=new Set(['login_status','collect_jobs','read_job']);
-  const lifecycle=new Set(['loading','ready','closed','navigation_failed','navigation_timeout','navigation_blocked','popup_blocked']);
-  const fatal=new Set(['sign_in_required','navigation_timeout','runtime_missing','environment_failed','controller_failed','runtime_update_required','security_settings_failed']);
+  const states={opening:'正在创建隔离浏览器…',loading:'正在加载 BOSS…',navigating:'正在切换网页…',ready:'浏览器已就绪，请在下方自行登录',closed:'浏览器已关闭',sign_in_required:'请先登录 NEBULA 测试账号',already_open:'浏览器已打开',not_ready:'请等待页面加载完成',navigation_blocked:'已拦截非 BOSS 页面导航',popup_blocked:'已拦截外部弹窗',navigation_failed:'页面加载失败，可刷新或关闭后重试',navigation_timeout:'页面加载超时，请重新打开',read_timeout:'页面读取超时，请先核对页面',read_failed:'页面读取失败，未生成岗位记录',busy:'上一项读取尚未完成',cancelled:'已取消页面读取',navigation_changed:'页面已变化，本次读取已取消',adapter_missing:'桌面版缺少适配器，请重新构建',runtime_missing:'WebView2 Runtime 不可用',environment_failed:'无法创建浏览器环境',controller_failed:'无法创建浏览器窗口',runtime_update_required:'当前 Runtime 无法满足下载隔离要求',security_settings_failed:'无法启用浏览器隔离设置，请关闭后检查 Runtime',profile_scope_invalid:'浏览器资料位置异常，已停止打开',profile_path_too_long:'浏览器资料路径过长，请调整工作区位置',profile_conflict:'浏览器资料发生冲突，原资料已保留，请先检查',profile_prepare_failed:'无法准备浏览器资料目录，请关闭后重试',profile_in_use:'浏览器资料仍被占用，请稍后重新打开',extension_missing:'预装插件文件缺失，请重新构建客户端',extension_unavailable:'当前浏览器内核不支持预装插件',extension_failed:'预装插件加载失败，请关闭后重试',plugin_installed:'本机招聘插件已安装，正在加载网页…',unsupported_action:'当前阶段只开放页面读取'};
+  const reads=new Set(['login_status','collect_jobs','read_job','plugin_status']);
+  const lifecycle=new Set(['loading','ready','closed','navigation_failed','navigation_timeout','navigation_blocked','popup_blocked','plugin_installed']);
+  const fatal=new Set(['sign_in_required','navigation_timeout','runtime_missing','environment_failed','controller_failed','runtime_update_required','security_settings_failed','extension_missing','extension_unavailable','extension_failed','profile_scope_invalid','profile_path_too_long','profile_conflict','profile_prepare_failed','profile_in_use']);
   const login={login_required:'需要手动登录',verification_required:'需要你在网页完成验证',logged_in_hint:'页面显示已登录（仅页面提示）',unknown:'无法从当前页面确认登录状态'};
+  const sites=Object.freeze([Object.freeze({id:'boss',label:'BOSS 直聘',adapter:'boss',state:'available',openAction:'open'}),Object.freeze({id:'liepin',label:'猎聘',adapter:'liepin',state:'reserved',openAction:null})]);
   function mount(root){
     const bridge=globalThis.chrome?.webview, pending=new Map();let session='',phase='closed',epoch=0,disposed=false,lastBounds='',queued=false;
     root.classList.add('embedded-browser-panel');
@@ -15,7 +16,10 @@
     const status=document.createElement('p');status.setAttribute('role','status');status.textContent='尚未打开';
     const viewport=document.createElement('div');viewport.className='embedded-browser-viewport';viewport.textContent='打开后，BOSS 网页显示在这里';
     const results=document.createElement('div');results.className='embedded-browser-results';
-    root.append(heading,note,toolbar,status,viewport,results);
+    const plugin=document.createElement('p');plugin.className='embedded-browser-plugin';plugin.textContent='招聘插件：尚未检测';
+    const shortcuts=document.createElement('nav');shortcuts.className='embedded-browser-sites';shortcuts.setAttribute('aria-label','招聘网站');
+    for(const site of sites){const item=document.createElement('span');item.dataset.recruitmentSite=site.id;item.textContent=site.label+(site.state==='reserved'?' · 待接入':' · 当前站点');shortcuts.append(item);}
+    root.append(heading,note,shortcuts,toolbar,status,plugin,viewport,results);
     const position=document.createComment('embedded browser position');root.before(position);
     const layout=document.createElement('button');layout.type='button';layout.dataset.browserLayout='';layout.disabled=true;toolbar.append(layout);
     viewport.setAttribute('role','region');viewport.setAttribute('aria-label','招聘网站浏览区域');
@@ -72,10 +76,13 @@
         post(action);
       };buttons.push(node);toolbar.append(node);
     }
-    for(const [label,action]of [['打开 BOSS','open'],['后退','back'],['刷新','reload'],['检查登录状态','login_status'],['读取当前岗位列表','collect_jobs'],['读取岗位详情','read_job'],['关闭','close']])button(label,action);
+    for(const [label,action]of [['打开 BOSS','open'],['后退','back'],['刷新','reload'],['检查登录状态','login_status'],['读取当前岗位列表','collect_jobs'],['读取岗位详情','read_job'],['插件状态','plugin_status'],['关闭','close']])button(label,action);
     toolbar.append(layout);
+    function pluginState(value){
+      plugin.textContent=value?.installed?value.name+' · '+value.version+' · '+(value.enabled?'已启用':'已暂停')+(value.pageHint?.failed?' · 页面插件启动失败，请关闭后重试':value.pageHint?.ready?' · 页面面板已加载':' · 网页加载后可检查插件状态')+'（外部发送尚未开放）':'招聘插件尚未预装，请使用完整客户端构建。';
+    }
     function renderValue(value){
-      results.replaceChildren();if(value?.login){const line=document.createElement('p');line.textContent=login[value.login]||'登录状态未知';results.append(line);}
+      results.replaceChildren();if(value?.nativeExtension)pluginState(value);if(value?.login){const line=document.createElement('p');line.textContent=login[value.login]||'登录状态未知';results.append(line);}
       if(value?.jobs){
         const summary=document.createElement('p');summary.textContent=value.jobs.length?'已读取 '+Math.min(20,value.jobs.length)+' 个岗位'+(value.truncated?'，当前网页还有更多可读岗位':''):'当前网页未读到岗位。请确认已进入岗位列表，并等待页面加载后重试。';results.append(summary);
         const list=document.createElement('ul');for(const job of value.jobs.slice(0,20)){const row=document.createElement('li');row.textContent=[job.title,job.company,job.salary,job.location].filter(Boolean).join(' · ');list.append(row);}results.append(list);
@@ -91,6 +98,7 @@
       }else if(data.requestId||!lifecycle.has(data.state)||!session||data.browserSessionId!==session||phase==='closed'||phase==='closing')return;
       if(request&&data.state!=='opening'){clearTimeout(request.timer);pending.delete(data.requestId);}
       if(data.state==='bounds_updated'){updateButtons();return;}
+      if(data.state==='plugin_installed')pluginState(data.value);
       if(data.state==='closed'||fatal.has(data.state)){closed();}
       else{
         if(request?.action==='open'&&data.browserSessionId)session=data.browserSessionId;
@@ -114,7 +122,7 @@
     updateButtons();
     addEventListener('pagehide',dispose,{once:true});return {dispose};
   }
-  globalThis.NebulaEmbeddedBrowserPanel={mount};
+  globalThis.NebulaEmbeddedBrowserPanel={mount,getSites:()=>sites};
   const init=()=>document.querySelectorAll('[data-embedded-browser]').forEach(root=>mount(root));
   if(document.readyState==='loading')addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();

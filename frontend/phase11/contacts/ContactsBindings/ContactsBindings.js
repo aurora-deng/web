@@ -1,5 +1,5 @@
-import { contactsApi } from "../ContactsApi/ContactsApi.js?v=edf5e0c46f95b509";
-import { createChatScope } from '../../chat/ChatScope/ChatScope.js?v=edf5e0c46f95b509';
+import { contactsApi } from "../ContactsApi/ContactsApi.js?v=19378cc96c58ecd8";
+import { createChatScope } from '../../chat/ChatScope/ChatScope.js?v=19378cc96c58ecd8';
 export const dependencies={"resources":["$","elements"],"commands":["setStatus","setButtonBusy","api","loadContacts","loadMoreFollows","submitFollow"],"types":[],"events":true};
 /** Contacts UI subscriptions. All listeners belong to the page lifecycle. */
 export function bindContacts(context) {

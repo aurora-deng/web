@@ -14,7 +14,7 @@ constexpr UINT advance=WM_APP+28;
 struct Fixture {
     HWND window{},mainSurface{},browserContainer{};std::unique_ptr<EmbeddedBrowserHost> host;BrowserIdentity identity;
     std::wstring source=L"http://localhost:18091/career";
-    boost::json::array checks,events;std::string sessionA;std::string failure;int phase{};bool finished{},blockedNavigation{};
+    boost::json::array checks,events;boost::json::value lastPluginHint;std::string sessionA;std::string failure;int phase{};bool finished{},blockedNavigation{},withExtension{};
     void check(bool passed,const char*name){if(!passed)throw std::runtime_error(name);checks.push_back(name);}
     void send(const char*action,const char*id){host->receive(source,boost::json::serialize(boost::json::object{{"type","nebula-browser-command"},{"requestId",id},{"action",action}}));}
     void bounds(bool visible){host->receive(source,visible?
@@ -47,19 +47,31 @@ struct Fixture {
         try{
             const auto o=boost::json::parse(raw).as_object();const std::string state(o.at("state").as_string()),id(o.at("requestId").as_string());
             events.push_back(boost::json::object{{"state",state},{"request",id},{"ok",o.at("ok")}});
+            if(!o.at("ok").as_bool())if(const auto*v=o.if_contains("value");v&&v->is_object())if(const auto*code=v->as_object().if_contains("code"))events.back().as_object()["code"]=*code;
             if(state=="navigation_blocked"){if(!blockedNavigation){blockedNavigation=true;check(true,"non_boss_navigation_cancelled_in_real_runtime");if(phase==4)PostMessageW(window,advance,0,0);}return;}
             if(id=="anonymous"){check(state=="sign_in_required","anonymous_browser_open_denied");return;}
-            if(id=="openA"&&state=="ready"&&phase==1){sessionA=std::string(o.at("browserSessionId").as_string());check(!sessionA.empty(),"native_controller_ready");phase=2;PostMessageW(window,advance,0,0);}
+            if((id=="pluginA"||id=="pluginReload"||id=="pluginB")&&state=="read_complete"){
+                const auto&value=o.at("value").as_object();if(!value.at("installed").as_bool()||!value.at("enabled").as_bool())throw std::runtime_error("native extension not enabled");
+                const auto&hint=value.at("pageHint").as_object();lastPluginHint=hint;if(hint.at("failed").as_bool())throw std::runtime_error("extension initialization failed at "+std::string(hint.at("stage").as_string()));
+                if(!hint.at("ready").as_bool()||!hint.at("panel").as_bool()||!hint.at("fixtureWritten").as_bool()){SetTimer(window,3,80,nullptr);return;}
+                KillTimer(window,3);
+                check(true,"native_profile_extension_installed_and_enabled");
+                if(id=="pluginA"){check(!hint.at("fixtureWitness").as_bool(),"extension_starts_in_fresh_account_profile");check(true,"original_helper_panel_started_in_real_extension_world");phase=2;}
+                else if(id=="pluginReload"){check(hint.at("fixtureWitness").as_bool(),"real_extension_storage_survives_reload");phase=41;}
+                else{check(!hint.at("fixtureWitness").as_bool(),"extension_storage_isolated_from_previous_account");phase=7;}
+                PostMessageW(window,advance,0,0);return;
+            }
+            if(id=="openA"&&state=="ready"&&phase==1){sessionA=std::string(o.at("browserSessionId").as_string());check(!sessionA.empty(),"native_controller_ready");phase=withExtension?10:2;PostMessageW(window,advance,0,0);}
             else if(id=="login"&&state=="read_complete"&&phase==2){check(o.at("value").as_object().at("login")=="logged_in_hint","visible_login_hint_read");phase=3;PostMessageW(window,advance,0,0);}
             else if(id=="collect"&&state=="read_complete"&&phase==3){
                 const auto&jobs=o.at("value").as_object().at("jobs").as_array();check(jobs.size()==1,"real_dom_jobs_deduplicated");
                 check(jobs[0].as_object().at("title").as_string().size()==640,"unicode_title_boundary_passes_native_validation");
                 check(jobs[0].as_object().at("company")=="Synthetic company","hidden_company_field_not_returned");
                 check(jobs[0].as_object().at("url")=="https://www.zhipin.com/job_detail/fixture_1.html","query_not_returned");phase=4;if(blockedNavigation)PostMessageW(window,advance,0,0);
-            }else if(state=="ready"&&phase==40){check(id.empty(),"later_navigation_does_not_reuse_open_request");check(std::string(o.at("browserSessionId").as_string())==sessionA,"reload_keeps_current_browser_identity");phase=41;PostMessageW(window,advance,0,0);}
+            }else if(state=="ready"&&phase==40){check(id.empty(),"later_navigation_does_not_reuse_open_request");check(std::string(o.at("browserSessionId").as_string())==sessionA,"reload_keeps_current_browser_identity");phase=withExtension?42:41;PostMessageW(window,advance,0,0);}
             else if(id=="write"&&phase==41){check(state=="unsupported_action","external_write_not_exposed");phase=5;PostMessageW(window,advance,0,0);}
             else if(id=="stale"&&phase==5){check(state=="not_ready","account_switch_discards_browser");phase=6;PostMessageW(window,advance,0,0);}
-            else if(id=="openB"&&state=="ready"&&phase==6){check(std::string(o.at("browserSessionId").as_string())!=sessionA,"new_account_has_new_browser_session");phase=7;PostMessageW(window,advance,0,0);}
+            else if(id=="openB"&&state=="ready"&&phase==6){check(std::string(o.at("browserSessionId").as_string())!=sessionA,"new_account_has_new_browser_session");phase=withExtension?60:7;PostMessageW(window,advance,0,0);}
             else if(id=="closedRead"&&phase==7){check(state=="not_ready","closed_browser_rejects_reads");phase=8;PostMessageW(window,advance,0,0);}
             else if(id=="cancelOpen"&&state=="ready")throw std::runtime_error("cancelled initialization became ready");
             else if(!o.at("ok").as_bool()&&state!="cancelled"&&id!="anonymous"&&id!="write"&&id!="stale"&&id!="closedRead")throw std::runtime_error("native runtime failed: "+state);
@@ -69,7 +81,10 @@ struct Fixture {
         if(phase==0){send("open","anonymous");identity={"synthetic-site","synthetic-a",1};const auto before=events.size();
             host->receive(L"https://untrusted.invalid/",R"({"type":"nebula-browser-command","requestId":"wrongOrigin","action":"open"})");check(before==events.size(),"untrusted_origin_has_no_native_bridge");
             host->receive(source,R"({"type":"nebula-browser-command","requestId":"bounds","action":"bounds","x":0.1,"y":0.1,"width":0.8,"height":0.7})");phase=1;send("open","openA");
-        }else if(phase==2){displayChecks();send("login_status","login");}
+        }else if(phase==10)send("plugin_status","pluginA");
+        else if(phase==42)send("plugin_status","pluginReload");
+        else if(phase==60)send("plugin_status","pluginB");
+        else if(phase==2){displayChecks();send("login_status","login");}
         else if(phase==3)send("collect_jobs","collect");
         else if(phase==4){phase=40;send("reload","reloadA");}
         else if(phase==41)send("submit_application","write");
@@ -85,6 +100,7 @@ LRESULT CALLBACK procedure(HWND window,UINT message,WPARAM w,LPARAM l){
     try{
         if(message==advance){s->next();return 0;}
         if(message==WM_TIMER&&w==1){s->host->tick();return 0;}
+        if(message==WM_TIMER&&w==3){KillTimer(window,3);s->next();return 0;}
         if(message==WM_TIMER&&w==2){s->check(s->phase==8,"cancelled_initialization_stays_closed");s->finished=true;PostMessageW(window,WM_CLOSE,0,0);return 0;}
         if(message==WM_CLOSE){s->host->close();DestroyWindow(window);PostQuitMessage(0);return 0;}
     }catch(const std::exception&e){s->failure=e.what();s->finished=true;PostMessageW(window,WM_CLOSE,0,0);return 0;}
@@ -92,20 +108,20 @@ LRESULT CALLBACK procedure(HWND window,UINT message,WPARAM w,LPARAM l){
 }
 }
 int wmain(int argc,wchar_t**argv){
-    if(argc!=6)return 2;Fixture fixture;const auto com=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);if(FAILED(com))return 3;
+    if(argc!=6&&argc!=7)return 2;Fixture fixture;fixture.withExtension=argc==7;const auto com=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);if(FAILED(com))return 3;
     const auto loader=LoadLibraryExW(argv[1],nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);if(!loader){CoUninitialize();return 4;}
     WNDCLASSW type{};type.lpfnWndProc=procedure;type.hInstance=GetModuleHandleW(nullptr);type.lpszClassName=L"NebulaSyntheticBrowserContract";RegisterClassW(&type);
     fixture.window=CreateWindowExW(0,type.lpszClassName,L"Synthetic browser contract",WS_OVERLAPPEDWINDOW,0,0,1000,800,nullptr,nullptr,type.hInstance,&fixture);
     RECT client{};GetClientRect(fixture.window,&client);
     fixture.mainSurface=CreateWindowExW(0,L"STATIC",L"Synthetic main surface",WS_CHILD|WS_VISIBLE|SS_BLACKRECT,0,0,client.right,client.bottom,fixture.window,nullptr,type.hInstance,nullptr);
     ShowWindow(fixture.window,SW_SHOWNOACTIVATE);
-    fixture.host=std::make_unique<EmbeddedBrowserHost>(EmbeddedBrowserHost::Options{fixture.window,loader,std::filesystem::path(argv[2]),std::filesystem::path(argv[3]),L"http://localhost:18091",[&]{return fixture.identity;},[&](const std::string&value){fixture.reply(value);},argv[4]});
+    fixture.host=std::make_unique<EmbeddedBrowserHost>(EmbeddedBrowserHost::Options{fixture.window,loader,std::filesystem::path(argv[2]),std::filesystem::path(argv[3]),L"http://localhost:18091",[&]{return fixture.identity;},[&](const std::string&value){fixture.reply(value);},argv[4],argc==7?std::filesystem::path(argv[6]):std::filesystem::path{}});
     SetTimer(fixture.window,1,100,nullptr);PostMessageW(fixture.window,advance,0,0);
     const auto expires=GetTickCount64()+35000;MSG message{};
     while(!fixture.finished&&GetTickCount64()<expires){while(PeekMessageW(&message,nullptr,0,0,PM_REMOVE)){if(message.message==WM_QUIT){fixture.finished=true;break;}TranslateMessage(&message);DispatchMessageW(&message);}Sleep(10);}
     if(!fixture.finished)fixture.failure="native runtime test timed out";
     fixture.host.reset();if(IsWindow(fixture.window))DestroyWindow(fixture.window);FreeLibrary(loader);CoUninitialize();
     const bool passed=fixture.failure.empty()&&fixture.phase==8;
-    std::ofstream out(std::filesystem::path(argv[5]),std::ios::binary);out<<boost::json::serialize(boost::json::object{{"passed",passed},{"checks",fixture.checks},{"events",fixture.events},{"error",fixture.failure},{"externalNetwork",false}})<<'\n';
+    std::ofstream out(std::filesystem::path(argv[5]),std::ios::binary);out<<boost::json::serialize(boost::json::object{{"passed",passed},{"checks",fixture.checks},{"events",fixture.events},{"lastPluginHint",fixture.lastPluginHint},{"error",fixture.failure},{"externalNetwork",false}})<<'\n';
     std::cout<<(passed?"native embedded browser contract passed":"native embedded browser contract failed")<<'\n';return passed?0:1;
 }

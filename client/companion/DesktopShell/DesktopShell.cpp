@@ -78,7 +78,7 @@ struct Desktop:std::enable_shared_from_this<Desktop> {
             [weak](const std::string&json){if(auto s=weak.lock();s&&!s->closing&&s->view.value){
                 const auto n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,json.data(),static_cast<int>(json.size()),nullptr,0);
                 if(n>0){std::wstring text(n,L'\0');MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,json.data(),static_cast<int>(json.size()),text.data(),n);s->view->PostWebMessageAsJson(text.c_str());}
-            }},{}});
+            }},{},std::filesystem::path(executable).parent_path()/L"browser-runtime/RecruitmentExtension"});
         auto* message=new Callback<ICoreWebView2WebMessageReceivedEventHandler,ICoreWebView2*,ICoreWebView2WebMessageReceivedEventArgs*>(L"{57213f19-00e6-49fa-8e07-898ea01ecbd2}",[weak](auto* sender,auto* args){
             if(auto s=weak.lock();s&&!s->closing&&sender==s->view.value&&s->browser){
                 LPWSTR source{},raw{};args->get_Source(&source);args->get_WebMessageAsJson(&raw);

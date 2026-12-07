@@ -1,3 +1,3 @@
 // Generated domain contract bindings; transport and page state are injected separately.
-import { defineEndpoints } from "../../shared/ApiContracts/ApiContracts.js?v=edf5e0c46f95b509";
+import { defineEndpoints } from "../../shared/ApiContracts/ApiContracts.js?v=19378cc96c58ecd8";
 export const activitiesApi=defineEndpoints("activities",[["getActivities","GET","/api/activities"],["postActivities","POST","/api/activities"],["getActivitiesPost","GET","/api/activities/:post"],["patchActivitiesPost","PATCH","/api/activities/:post"],["postActivitiesPostFavorite","POST","/api/activities/:post/favorite"],["getActivitiesPostShare","GET","/api/activities/:post/share"],["getActivitiesFavorites","GET","/api/activities/favorites"]]);

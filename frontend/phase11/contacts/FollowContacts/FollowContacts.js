@@ -1,4 +1,4 @@
-import { contactsApi } from '../ContactsApi/ContactsApi.js?v=edf5e0c46f95b509';
+import { contactsApi } from '../ContactsApi/ContactsApi.js?v=19378cc96c58ecd8';
 
 export function createFollowContacts({ $, request, account, reloadFriends }) {
   const list = $('#follow-list');

@@ -1,6 +1,6 @@
 # Function3.8.1：桌面内嵌浏览器与前端体验
 
-本分支交付新版半透明界面、工具目录恢复、账号隔离的 AI 权限与角色，以及 Windows 桌面的只读 BOSS 内嵌浏览器。工作流仍保存为本机草稿，尚未接入真实 DAG 执行、自动投递或机器人控制。
+本分支交付新版半透明界面、工具目录恢复、账号隔离的 AI 权限与角色，以及 Windows 桌面的 BOSS 内嵌浏览器和预装招聘助手。工作流仍保存为本机草稿，尚未接入真实 DAG 执行、自动投递或机器人控制。
 
 ## 已实现
 
@@ -57,4 +57,14 @@ node tests/project/ui_v5_observer_browser.cjs
 
 预计影响：`EmbeddedBrowserHost` 与 `BrowserPolicy`、Windows 客户端打包、求职浏览器界面、项目招聘助手的扩展封装、消息/任务适配器及对应测试；现有 Workflow 画布与账号数据保留。先用合成页面验证扩展启动、GM 持久化、账号隔离、收集与分类、审批绑定、取消及回执，再进入实站验收。
 
-WebView2 已有启用扩展和安装本机未打包扩展的接口，但没有完整浏览器工具栏，扩展按钮和操作面板需要由 NEBULA 提供：[扩展环境选项](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2environmentoptions6)、[扩展安装与限制](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2profile7)。本节是可审阅方案，尚未表示已经安装扩展或执行真实投递。
+WebView2 已有启用扩展和安装本机未打包扩展的接口，但没有完整浏览器工具栏，扩展按钮和操作面板需要由 NEBULA 提供：[扩展环境选项](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2environmentoptions6)、[扩展安装与限制](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2profile7)。本节区分各阶段目标，实际完成范围以以下验收记录为准。
+
+## 预装招聘插件阶段
+
+客户端随包交付项目原有招聘助手 3.23.1，通过现有 WebView2 扩展接口加载，无需安装脚本管理器。兼容本机 GM 存储、变更通知和跨页面锁；账号与服务站点继续使用独立浏览器资料。为了避免 Windows 长路径使扩展存储无法创建，资料目录改用短索引，并核对完整归属摘要。旧目录仅在未占用且目标不存在时原子改名，冲突时停止并保留双方资料，不读取或导入个人浏览器配置。
+
+BOSS 面板可采集、筛选并保存本机草稿，客户端提供插件版本、内核启用状态和页面启动提示。插件的本机安装状态来自内核；页面面板状态仍是不可信网页提示，不作为投递成功证据。猎聘已经登记为待接入站点，预留适配器标识；当前不开放其页面导航和自动化。
+
+预装包去掉用户脚本管理器的远程 CDN 和通配连接声明，仅申请 BOSS 页面与本机存储权限。发送文字、发送简历、修改账号设置、发起沟通和站点确认均有明确阻断点；尚未迁移的投递、AI、附件解析和导出按钮显示为不可用。原有外部脚本保持不变。本阶段没有安装新依赖，也没有执行实站发送、简历上传或投递。
+
+本阶段已通过：真实 WebView2 33 项（含原面板启动、刷新后持久化和跨账号隔离），资料路径 9 项、GM/打包 8 项，以及实际 Edge 面板与工作流 30 项检查。新版另通过 70 组源码检查、61 项桌面进程、10 项本机 TLS 控制台权限，以及 20 项 VM 服务和 26 项浏览器端到端检查。原桌面已正常退出，新预览复用原资料目录启动；真实 BOSS 插件采集仍等待用户验收。后续客户端任务、消息回传、可审阅的投递确认与结果核验仍需继续接入；不把原面板出现视为自动化投递已完成。

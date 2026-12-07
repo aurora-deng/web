@@ -11,3 +11,7 @@ body.has-expanded-browser{overflow:hidden}
 .embedded-browser-panel.is-expanded .embedded-browser-results{flex:0 1 auto;max-height:22vh}
 .embedded-browser-panel.is-expanded .embedded-browser-results:empty{display:none}
 @media(max-width:600px){.embedded-browser-panel.is-expanded{inset:4px;padding:10px}.embedded-browser-actions button{padding:7px 9px}}
+
+.embedded-browser-sites{display:flex;gap:.6rem;flex-wrap:wrap;font-size:.85rem;color:var(--text-2,var(--text-muted))}
+.embedded-browser-sites span{border:1px solid var(--line,var(--line-strong));border-radius:999px;padding:.2rem .65rem}
+.embedded-browser-sites [data-recruitment-site=liepin]{opacity:.65}

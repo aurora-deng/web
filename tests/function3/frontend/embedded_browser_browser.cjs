@@ -23,7 +23,7 @@ const server=http.createServer(async(req,res)=>{
  try{
   browser=await launch(path.join(out,'profile'),'about:blank');await browser.command('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
   const ev=source=>browser.evaluate(source);
-  await browser.command('Page.navigate',{url:base+'/panel'});await until(()=>ev("document.querySelectorAll('[data-browser-action]').length===7"),'web fallback');
+  await browser.command('Page.navigate',{url:base+'/panel'});await until(()=>ev("document.querySelectorAll('[data-browser-action]').length===8"),'web fallback');
   assert.equal(await ev("[...document.querySelectorAll('[data-browser-action]')].every(button=>button.disabled)"),true);checks.push('web fallback has no native execution');
   await browser.command('Page.navigate',{url:base+'/panel?native=1'});await until(()=>ev("document.querySelector('[data-browser-action=open]')"),'native panel');
   assert.equal(await ev('__posts.length'),0);
@@ -48,6 +48,10 @@ const server=http.createServer(async(req,res)=>{
   await ev("document.querySelector('#synthetic-blocking-dialog').close()");await until(()=>ev("__posts.filter(x=>x.action==='bounds').at(-1).width>0"),'browser restored after modal close');
   checks.push('real modal hides the browser and closing it restores the viewport');
   await ev("document.querySelector('#synthetic-inline-inspector').close()");
+  const sites=await ev("NebulaEmbeddedBrowserPanel.getSites().map(site=>({id:site.id,state:site.state,action:site.openAction}))");
+  assert.deepEqual(sites,[{id:'boss',state:'available',action:'open'},{id:'liepin',state:'reserved',action:null}]);assert.equal(await ev("document.querySelector('[data-recruitment-site=liepin]').textContent.includes('待接入')"),true);checks.push('site catalog reserves Liepin without opening unsupported hosts');
+  await ev("document.querySelector('[data-browser-action=plugin_status]').click();emitNative({type:'nebula-browser-result',requestId:__posts.filter(x=>x.action==='plugin_status').at(-1).requestId,ok:true,state:'read_complete',browserSessionId:'synthetic-execution-handle',value:{nativeExtension:true,installed:true,enabled:true,name:'招聘助手',version:'3.23.1',pageHint:{ready:true}}})");
+  assert.equal(await ev("document.querySelector('.embedded-browser-plugin').textContent.includes('页面面板已加载')"),true);checks.push('plugin status uses correlated native metadata and bounded page hints');
   await ev("document.querySelector('[data-browser-action=collect_jobs]').click()");
   assert.equal(await ev("document.querySelector('[data-browser-action=collect_jobs]').disabled&&document.querySelector('[data-browser-action=login_status]').disabled&&!document.querySelector('[data-browser-action=close]').disabled"),true);checks.push('one read at a time with close available');
   await ev("(()=>{const requestId=__posts.find(x=>x.action==='collect_jobs').requestId;emitNative({type:'nebula-browser-result',requestId,ok:true,state:'read_complete',browserSessionId:'synthetic-execution-handle',value:{login:'logged_in_hint',jobs:[{title:'<img src=x onerror=alert(1)>',company:'Synthetic company'}]}});})()");
@@ -64,6 +68,11 @@ const server=http.createServer(async(req,res)=>{
   await ev("document.querySelector('[data-browser-action=read_job]').click();emitNative({type:'nebula-browser-result',requestId:__posts.filter(x=>x.action==='read_job').at(-1).requestId,ok:true,state:'read_complete',browserSessionId:'synthetic-new-handle',value:{login:'logged_in_hint',available:true,title:'合成岗位',company:'合成公司',description:''}})");
   assert.equal(await ev("document.querySelector('[role=status]').textContent.includes('正文尚未就绪')&&document.querySelector('.embedded-browser-results').textContent.includes('等待页面加载')"),true);checks.push('empty job details prompt retry instead of presenting a completed answer');
   await ev("emitNative({type:'nebula-browser-result',ok:false,state:'navigation_timeout',browserSessionId:'synthetic-new-handle'})");assert.equal(await ev("document.querySelector('[data-browser-action=open]').disabled"),false);checks.push('fatal timeout permits a fresh open');
+  for(const state of ['profile_in_use','profile_conflict','extension_failed']){
+   await browser.command('Page.navigate',{url:base+'/panel?native=1'});await until(()=>ev("document.querySelector('[data-browser-action=open]')"),'fresh failure fixture');
+   await ev("document.querySelector('[data-browser-action=open]').click();emitNative({type:'nebula-browser-result',requestId:__posts.find(x=>x.action==='open').requestId,ok:false,state:"+JSON.stringify(state)+",browserSessionId:'synthetic-failed-handle'})");
+   assert.equal(await ev("!document.querySelector('[data-browser-action=open]').disabled&&!document.body.classList.contains('has-expanded-browser')"),true);
+  }checks.push('profile conflicts, in-use profiles and extension failure restore navigation and allow retry');
   await browser.command('Page.navigate',{url:base+'/adapter'});await until(()=>ev('window.fixtureRead'),'synthetic DOM adapter');
   await ev(`(()=>{const row=(id,style='')=>'<div class="job-card-wrapper" style="'+style+'"><div class="job-card-box"><a class="job-name" href="https://www.zhipin.com/job_detail/'+id+'.html?omit=query">岗位 '+id+'</a><span class="company-name">合成公司</span></div></div>';document.body.innerHTML='<div style="opacity:0"><form class="login-form">隐藏登录框</form></div><div class="nav-figure">合成登录提示</div>'+row('hidden','display:none')+row('transparent','opacity:0')+row('invisible','visibility:hidden')+Array.from({length:20},(_,i)=>row('id'+i)).join('');})()`);
   const visibleJobs=await ev("fixtureRead('collect_jobs')");assert.equal(visibleJobs.login,'logged_in_hint');assert.equal(visibleJobs.jobs.length,20);assert.equal(visibleJobs.truncated,false);assert.equal(visibleJobs.jobs.some(job=>['hidden','transparent','invisible'].includes(job.jobId)),false);checks.push('actual DOM hidden login forms and hidden cards are excluded while nested rows are deduplicated');

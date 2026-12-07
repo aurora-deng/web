@@ -3,8 +3,8 @@
   "path": "frontend/phase11/asset-manifest.json",
   "baseCommit": "861d4dd008bd2c043ea0f7f0be1508c06abcb09d",
   "migrationSha256": "8ea0e64c3fc857a2fd5549f97eeea8f87e8218ea837823c2626821811880c045",
-  "implementationSha256": "45da9e021252cda619ceb446cc194ceefe5bbcce197c60fbff236d27a9c611a8",
-  "version": "edf5e0c46f95b509",
+  "implementationSha256": "e8893317ed537b7469aa2358d034fb17cda064ed033974779ec4c48025969bed",
+  "version": "19378cc96c58ecd8",
   "nativeFiles": 262,
-  "reason": "Approved desktop follow-up: adaptive recruitment viewport, return navigation, server-authorized private console resources and a shared ordinary-tool parameter renderer; migration baseline retained."
+  "reason": "Approved staged recruitment plugin: packaged local BOSS helper, persistent account-scoped storage, compact owned profiles preserving prior data, explicit read-only limits and reserved Liepin adapter; migration baseline retained."
 }

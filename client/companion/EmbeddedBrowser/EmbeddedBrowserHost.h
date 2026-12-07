@@ -15,6 +15,7 @@ public:
         std::function<BrowserIdentity()> identity;
         std::function<void(const std::string&)> reply;
         std::wstring fixtureOrigin; // Native tests only; the app always leaves this empty.
+        std::filesystem::path extension; // Fixed packaged extension, never a web command parameter.
     };
     explicit EmbeddedBrowserHost(Options options);
     ~EmbeddedBrowserHost();

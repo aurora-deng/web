@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "NEBULA 招聘助手",
+  "version": "3.23.1",
+  "description": "本机预装招聘助手；外部发送和附件动作须经客户端确认后开放。",
+  "permissions": ["storage"],
+  "host_permissions": ["https://www.zhipin.com/*"],
+  "content_scripts": [{"matches": ["https://www.zhipin.com/*"], "js": ["bootstrap.js"], "run_at": "document_idle", "all_frames": false}],
+  "web_accessible_resources": [{"resources": ["legacy.js"], "matches": ["https://www.zhipin.com/*"]}],
+  "content_security_policy": {"extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'"}
+}

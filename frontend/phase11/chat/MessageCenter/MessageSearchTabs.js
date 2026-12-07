@@ -1,6 +1,6 @@
-import {contactsApi} from '../../contacts/ContactsApi/ContactsApi.js?v=edf5e0c46f95b509';
-import {treeApi} from '../../tree/TreeApi/TreeApi.js?v=edf5e0c46f95b509';
-import {messageIsVisible} from '../MessageVisibility/MessageVisibility.js?v=edf5e0c46f95b509';
+import {contactsApi} from '../../contacts/ContactsApi/ContactsApi.js?v=19378cc96c58ecd8';
+import {treeApi} from '../../tree/TreeApi/TreeApi.js?v=19378cc96c58ecd8';
+import {messageIsVisible} from '../MessageVisibility/MessageVisibility.js?v=19378cc96c58ecd8';
 const node=(tag,text)=>{const value=document.createElement(tag);if(text!==undefined)value.textContent=text;return value;};
 
 export function mountMessageSearchTabs({$,state,history,actions,runtime}){

@@ -1,5 +1,5 @@
-import { icon } from '../../shared/DesignSystem/Icon.js?v=edf5e0c46f95b509';
-import {mountMessageSearchTabs} from './MessageSearchTabs.js?v=edf5e0c46f95b509';
+import { icon } from '../../shared/DesignSystem/Icon.js?v=19378cc96c58ecd8';
+import {mountMessageSearchTabs} from './MessageSearchTabs.js?v=19378cc96c58ecd8';
 
 /** Present the existing controllers as full work surfaces, preserving form state. */
 export function mountMessageCenter(context) {

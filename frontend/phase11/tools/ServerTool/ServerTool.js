@@ -1,5 +1,5 @@
-import {toolParameters} from '../../shared/ToolCatalog/ToolParameters.js?v=edf5e0c46f95b509';
-import {showToolResult} from '../../shared/ToolCatalog/ToolResult.js?v=edf5e0c46f95b509';
+import {toolParameters} from '../../shared/ToolCatalog/ToolParameters.js?v=19378cc96c58ecd8';
+import {showToolResult} from '../../shared/ToolCatalog/ToolResult.js?v=19378cc96c58ecd8';
 
 const element=(tag,text)=>{const item=document.createElement(tag);if(text!==undefined)item.textContent=text;return item;};
 

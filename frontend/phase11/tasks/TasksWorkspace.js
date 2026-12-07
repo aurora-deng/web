@@ -1,11 +1,11 @@
-import {BusinessApi} from '../shared/BusinessApi/BusinessApi.js?v=edf5e0c46f95b509';
-import {LocalAssistantApi} from '../shared/LocalAssistantApi/LocalAssistantApi.js?v=edf5e0c46f95b509';
-import {mountNavigation} from '../shared/AppNavigation/AppNavigation.js?v=edf5e0c46f95b509';
-import {accountEntry} from '../shared/AccountSession/AccountSession.js?v=edf5e0c46f95b509';
-import {tasksApi} from './TasksApi/TasksApi.js?v=edf5e0c46f95b509';
-import {localToolLabels} from '../tools/LocalTools/LocalToolLabels.js?v=edf5e0c46f95b509';
-import {applicationReceiptState,jobHistoryStorageKey,jobWorkspaceHistory} from '../jobs/JobWorkspaceHistory.js?v=edf5e0c46f95b509';
-import {jobPlatforms} from '../jobs/JobPlatforms.js?v=edf5e0c46f95b509';
+import {BusinessApi} from '../shared/BusinessApi/BusinessApi.js?v=19378cc96c58ecd8';
+import {LocalAssistantApi} from '../shared/LocalAssistantApi/LocalAssistantApi.js?v=19378cc96c58ecd8';
+import {mountNavigation} from '../shared/AppNavigation/AppNavigation.js?v=19378cc96c58ecd8';
+import {accountEntry} from '../shared/AccountSession/AccountSession.js?v=19378cc96c58ecd8';
+import {tasksApi} from './TasksApi/TasksApi.js?v=19378cc96c58ecd8';
+import {localToolLabels} from '../tools/LocalTools/LocalToolLabels.js?v=19378cc96c58ecd8';
+import {applicationReceiptState,jobHistoryStorageKey,jobWorkspaceHistory} from '../jobs/JobWorkspaceHistory.js?v=19378cc96c58ecd8';
+import {jobPlatforms} from '../jobs/JobPlatforms.js?v=19378cc96c58ecd8';
 
 const api=new BusinessApi();
 mountNavigation('tools',{api});
