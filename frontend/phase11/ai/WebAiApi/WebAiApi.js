@@ -1,3 +1,3 @@
 // Generated domain contract bindings; transport and page state are injected separately.
-import { defineEndpoints } from "../../shared/ApiContracts/ApiContracts.js?v=43914d5e2e64ea2c";
+import { defineEndpoints } from "../../shared/ApiContracts/ApiContracts.js?v=edf5e0c46f95b509";
 export const webAiApi=defineEndpoints("webAi",[["postAiWebGenerations","POST","/api/ai/web/generations"],["deleteAiWebGenerationsGeneration","DELETE","/api/ai/web/generations/:generation"],["getAiWebGenerationsGeneration","GET","/api/ai/web/generations/:generation"],["getAiWebModels","GET","/api/ai/web/models"]]);

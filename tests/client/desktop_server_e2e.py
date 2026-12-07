@@ -67,6 +67,15 @@ class Session:
         finally:
             connection.close()
 
+    def asset(self, path, expected):
+        try:
+            response = self.http.open(urllib.request.Request(self.base + path, headers={'Origin': self.base}), timeout=20)
+        except urllib.error.HTTPError as error:
+            response = error
+        response.read()
+        if response.status != expected:
+            raise RuntimeError(f'Asset status: expected {expected}, got {response.status}')
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -137,6 +146,9 @@ def main():
             return session.account
         peer_id = login(peer)
         account = login(username)
+        for asset in ('','index.html','app.js','WorkflowCanvas.js'):
+            session.asset('/phase11/agent-control/'+asset,expected=404)
+        checked(True,'ordinary_authenticated_account_cannot_read_console_or_static_aliases')
         if migration >= 44:
             legacy = session.call('POST', '/api/auth/login', {'username': username, 'password': password})
             session.csrf = legacy['csrfToken']

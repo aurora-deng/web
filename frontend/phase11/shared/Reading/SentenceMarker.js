@@ -1,4 +1,4 @@
-import { extractReadableBlocks, readingSentences } from './ReadableContent.js?v=43914d5e2e64ea2c';
+import { extractReadableBlocks, readingSentences } from './ReadableContent.js?v=edf5e0c46f95b509';
 
 const highlightName = 'nebula-reading-sentence';
 

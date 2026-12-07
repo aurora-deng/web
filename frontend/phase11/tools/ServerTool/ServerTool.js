@@ -1,5 +1,5 @@
-import {toolParameters} from '../../shared/ToolCatalog/ToolParameters.js?v=43914d5e2e64ea2c';
-import {showToolResult} from '../../shared/ToolCatalog/ToolResult.js?v=43914d5e2e64ea2c';
+import {toolParameters} from '../../shared/ToolCatalog/ToolParameters.js?v=edf5e0c46f95b509';
+import {showToolResult} from '../../shared/ToolCatalog/ToolResult.js?v=edf5e0c46f95b509';
 
 const element=(tag,text)=>{const item=document.createElement(tag);if(text!==undefined)item.textContent=text;return item;};
 
@@ -17,9 +17,9 @@ export function mountServerTool(root,spec,{access,signal,request}={}){
   const submit=element('button',spec.effect==='read'?'运行查询':'预览操作');submit.type='submit';submit.className='ds-button';
   const refresh=element('button','刷新此工具回执');refresh.type='button';refresh.className='ds-button';
   const center=element('a','前往控制中心核对审批与执行');center.href='/phase11/agent-control/?skill='+encodeURIComponent(spec.id);
-  fields.form.append(submit);root.replaceChildren(fields.form,validation,status,output,refresh,history,center);
+  fields.form.append(submit);root.replaceChildren(fields.form,validation,status,output,refresh,history);if(access)root.append(center);
   submit.disabled=!spec.available||!access;
-  if(submit.disabled)status.textContent='服务端依赖或账号权限未就绪，请在控制中心核对。';
+  if(submit.disabled)status.textContent='服务端依赖或当前账号的工具权限未就绪。';
   let busy=false,uncertain=false;
   const update=()=>{
     const issue=fields.issue();submit.disabled=busy||uncertain||!spec.available||!access||Boolean(issue);

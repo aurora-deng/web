@@ -64,17 +64,22 @@ async function test(name, callback) { await callback(); ++passed; console.log("P
     assert.match(source, /真实账号/); assert.doesNotMatch(source, /\?{3,}|preview-completed|demo-note|agent-progress-once/);
     assert.match(html, /真实账号数据边界/); assert.doesNotMatch(html, /隔离测试数据库|聊天与学习内容是合成样例|demo-chat/);
     assert.match(html, /id="identity"/); assert.match(html, /id="schema"/);
+    for(const destination of ['/study','/career','/chat','/tools','/me'])assert(html.includes('href="'+destination+'"'));
+    assert.match(html,/<main[^>]*id="control-workspace"[^>]*hidden[^>]*inert/);
     for (const id of ["plan", "invoke"]) assert.match(html, new RegExp('<button[^>]*id="' + id + '"[^>]*disabled'));
   });
   await test("startup completes with real HTML element ids", async () => {
     const env = environment(); await settle(); assert.match(env.ids.get("identity").textContent, /当前账号 7/);
     assert.equal(env.ids.get("plan").disabled, false); assert.match(env.ids.get("schema").textContent, /additionalProperties/);
     assert.equal(JSON.parse(env.ids.get("parameters").value).taskId, "");
+    assert.equal(env.ids.get("control-workspace").hidden, false);assert.equal(env.ids.get("control-workspace").inert, false);
     assert.deepEqual(env.calls.map(call => call.route), ["access", "catalog", "requests", "proposals"]);
   });
   await test("failed authentication keeps actions disabled", async () => {
     const env = environment({handle: async route => route === "access" ? {ok: false, status: 403, json: async () => ({error: {code: "denied"}})} : null});
     await settle(); assert.equal(env.ids.get("invoke").disabled, true); assert.equal(env.calls.length, 1);
+    assert.equal(env.ids.get("control-workspace").hidden, true);assert.equal(env.ids.get("control-workspace").inert, true);
+    assert.match(env.ids.get("control-access-status").textContent,/上方导航/);
   });
   await test("schema input changes the existing invocation, and search only filters the server catalog", async () => {
     const env = environment(); await settle();

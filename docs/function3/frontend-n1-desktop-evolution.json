@@ -3,8 +3,8 @@
   "path": "frontend/phase11/asset-manifest.json",
   "baseCommit": "861d4dd008bd2c043ea0f7f0be1508c06abcb09d",
   "migrationSha256": "8ea0e64c3fc857a2fd5549f97eeea8f87e8218ea837823c2626821811880c045",
-  "implementationSha256": "6ac89d70c2618856af8a21fa58592660ad655f055e0a1072d5411fc6802688cc",
-  "version": "43914d5e2e64ea2c",
-  "nativeFiles": 261,
-  "reason": "Approved N1/v5 publication and read-only embedded-browser visibility correction, including native child-container stacking, nonmodal inspector handling and loading-state feedback; original migration baseline retained."
+  "implementationSha256": "45da9e021252cda619ceb446cc194ceefe5bbcce197c60fbff236d27a9c611a8",
+  "version": "edf5e0c46f95b509",
+  "nativeFiles": 262,
+  "reason": "Approved desktop follow-up: adaptive recruitment viewport, return navigation, server-authorized private console resources and a shared ordinary-tool parameter renderer; migration baseline retained."
 }

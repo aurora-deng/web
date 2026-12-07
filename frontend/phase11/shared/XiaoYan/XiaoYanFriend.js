@@ -1,4 +1,4 @@
-import {xiaoYanAvatar} from './XiaoYan.js?v=43914d5e2e64ea2c';
+import {xiaoYanAvatar} from './XiaoYan.js?v=edf5e0c46f95b509';
 
 /** Fixed system contact, separate from user-to-user relationships and IDs. */
 export function xiaoYanFriendRow({conversation=false,onOpen,active=false}={}) {

@@ -3,3 +3,11 @@
 .embedded-browser-actions{display:flex;flex-wrap:wrap;gap:8px}.embedded-browser-actions button{border:1px solid var(--line,var(--line-strong));background:var(--bg-inset,var(--bg));color:inherit;border-radius:8px;padding:7px 12px}.embedded-browser-actions button:disabled{opacity:.5;cursor:default}
 .embedded-browser-viewport{height:clamp(320px,48vh,640px);border:1px dashed var(--line,var(--line-strong));border-radius:8px;margin-top:12px;display:grid;place-items:center;color:var(--text-2,var(--text-muted));overflow:hidden}
 .embedded-browser-results{max-height:300px;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;font-size:12px;line-height:1.7}.embedded-browser-results ul{margin:8px 0;padding-left:22px}
+body.has-expanded-browser{overflow:hidden}
+.embedded-browser-panel.is-expanded{position:fixed;inset:12px;z-index:var(--z-dialog,100);margin:0;display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden}
+.embedded-browser-panel.is-expanded>h2{flex:none}.embedded-browser-panel.is-expanded>p{margin:4px 0;flex:none}
+.embedded-browser-panel.is-expanded .embedded-browser-actions{flex:none;gap:6px}
+.embedded-browser-panel.is-expanded .embedded-browser-viewport{flex:1;min-height:0;height:auto;margin-top:8px}
+.embedded-browser-panel.is-expanded .embedded-browser-results{flex:0 1 auto;max-height:22vh}
+.embedded-browser-panel.is-expanded .embedded-browser-results:empty{display:none}
+@media(max-width:600px){.embedded-browser-panel.is-expanded{inset:4px;padding:10px}.embedded-browser-actions button{padding:7px 9px}}

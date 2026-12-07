@@ -16,6 +16,15 @@
     const viewport=document.createElement('div');viewport.className='embedded-browser-viewport';viewport.textContent='打开后，BOSS 网页显示在这里';
     const results=document.createElement('div');results.className='embedded-browser-results';
     root.append(heading,note,toolbar,status,viewport,results);
+    const position=document.createComment('embedded browser position');root.before(position);
+    const layout=document.createElement('button');layout.type='button';layout.dataset.browserLayout='';layout.disabled=true;toolbar.append(layout);
+    viewport.setAttribute('role','region');viewport.setAttribute('aria-label','招聘网站浏览区域');
+    function expand(value){
+      if(value)document.body.append(root);else if(position.isConnected)position.after(root);
+      root.classList.toggle('is-expanded',value);document.body.classList.toggle('has-expanded-browser',value);
+      layout.textContent=value?'还原浏览区域':'适应桌面大小';layout.setAttribute('aria-expanded',String(value));queueBounds();
+    }
+    layout.onclick=()=>expand(!root.classList.contains('is-expanded'));expand(false);
     const buttons=[];
     function clearPending(predicate=()=>true){for(const [id,entry]of pending)if(predicate(entry)){clearTimeout(entry.timer);pending.delete(id);}}
     function busy(){return [...pending.values()].some(entry=>entry.action!=='bounds');}
@@ -24,9 +33,10 @@
         node.disabled=!bridge||(action==='open'?phase!=='closed':action==='close'?phase==='closed'||phase==='closing':busy()||!(phase==='ready'||phase==='failed'&&(action==='reload'||action==='back')));
       }
       root.setAttribute('aria-busy',String(phase==='opening'||phase==='loading'||phase==='closing'||busy()));
+      layout.disabled=!bridge||phase==='closed'||phase==='closing';
     }
     function closed(message='浏览器已关闭'){
-      ++epoch;clearPending();phase='closed';session='';results.replaceChildren();viewport.textContent=message;lastBounds='';queueBounds();updateButtons();
+      ++epoch;clearPending();phase='closed';session='';results.replaceChildren();viewport.textContent=message;lastBounds='';expand(false);queueBounds();updateButtons();
     }
     function post(action,extra={}){
       if(!bridge||disposed)return;
@@ -56,13 +66,14 @@
       const node=document.createElement('button');node.type='button';node.textContent=label;node.dataset.browserAction=action;node.disabled=!bridge;
       node.onclick=()=>{
         if(node.disabled)return;
-        if(action==='open'){++epoch;clearPending();session='';phase='opening';results.replaceChildren();status.textContent=states.opening;viewport.textContent='正在加载…';lastBounds='';queueBounds();}
+        if(action==='open'){++epoch;clearPending();session='';phase='opening';results.replaceChildren();status.textContent=states.opening;viewport.textContent='正在加载…';lastBounds='';expand(true);queueBounds();}
         if(action==='close'){++epoch;clearPending();phase='closing';results.replaceChildren();status.textContent='正在关闭浏览器…';queueBounds();}
         if(reads.has(action)){results.replaceChildren();status.textContent=action==='login_status'?'正在检查页面登录提示…':'正在读取当前网页…';}
         post(action);
       };buttons.push(node);toolbar.append(node);
     }
     for(const [label,action]of [['打开 BOSS','open'],['后退','back'],['刷新','reload'],['检查登录状态','login_status'],['读取当前岗位列表','collect_jobs'],['读取岗位详情','read_job'],['关闭','close']])button(label,action);
+    toolbar.append(layout);
     function renderValue(value){
       results.replaceChildren();if(value?.login){const line=document.createElement('p');line.textContent=login[value.login]||'登录状态未知';results.append(line);}
       if(value?.jobs){
@@ -99,7 +110,7 @@
     const resize=new ResizeObserver(queueBounds);resize.observe(viewport);
     const modals=new MutationObserver(records=>{if(records.some(row=>row.target.nodeName==='DIALOG'))queueBounds();});modals.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
     addEventListener('resize',queueBounds);addEventListener('scroll',queueBounds,true);document.addEventListener('visibilitychange',queueBounds);
-    function dispose(){if(disposed)return;post('close');disposed=true;clearPending();resize.disconnect();modals.disconnect();bridge?.removeEventListener('message',receive);removeEventListener('resize',queueBounds);removeEventListener('scroll',queueBounds,true);document.removeEventListener('visibilitychange',queueBounds);}
+    function dispose(){if(disposed)return;post('close');disposed=true;clearPending();expand(false);resize.disconnect();modals.disconnect();bridge?.removeEventListener('message',receive);removeEventListener('resize',queueBounds);removeEventListener('scroll',queueBounds,true);document.removeEventListener('visibilitychange',queueBounds);}
     updateButtons();
     addEventListener('pagehide',dispose,{once:true});return {dispose};
   }

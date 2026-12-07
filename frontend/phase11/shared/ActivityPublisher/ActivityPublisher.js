@@ -1,7 +1,7 @@
-import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=43914d5e2e64ea2c";
-import { MediaUploader } from '../MediaUploader/MediaUploader.js?v=43914d5e2e64ea2c';
-import { paintUploadCapabilities } from '../UploadCapabilities/UploadCapabilities.js?v=43914d5e2e64ea2c';
-import { attachActivityDraft, activityDraftValues } from './ActivityDraft.js?v=43914d5e2e64ea2c';
+import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=edf5e0c46f95b509";
+import { MediaUploader } from '../MediaUploader/MediaUploader.js?v=edf5e0c46f95b509';
+import { paintUploadCapabilities } from '../UploadCapabilities/UploadCapabilities.js?v=edf5e0c46f95b509';
+import { attachActivityDraft, activityDraftValues } from './ActivityDraft.js?v=edf5e0c46f95b509';
 /** 树和主页共用一条发布链路；公开范围确认进入服务器契约，不能只改 UI 提示。 */
 export class ActivityPublisher {
   constructor(form,api,{initialDestination='profile',files=()=>[],status,onPublished}) {

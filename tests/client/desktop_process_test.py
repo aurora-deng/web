@@ -73,7 +73,7 @@ def main():
         connection.request('GET','/api/local/session/info',headers={'Host':origin[7:]})
         response=connection.getresponse();info=json.loads(response.read());connection.close()
         checked(response.status==200 and info['clientVersion']=='0.1.0-dev' and info['protocolVersion']==1,'realHttpVersionHandshake')
-        for asset in ('WorkflowCanvas.js','SchemaForm/SchemaForm.js'):
+        for asset in ('index.html','WorkflowCanvas.js','SchemaForm/SchemaForm.js'):
             connection=http.client.HTTPConnection('localhost',state['port'],timeout=3)
             connection.request('GET','/phase11/agent-control/'+asset,headers={'Host':origin[7:]})
             response=connection.getresponse();response.read();connection.close()
@@ -93,6 +93,15 @@ def main():
         connection.request('GET','/api/local/session/info',headers={'Host':origin[7:],'Cookie':cookie.split(';',1)[0]})
         response=connection.getresponse();info=json.loads(response.read());connection.close()
         checked(response.status==200 and info['authenticated'] is True,'authenticatedSameOriginHandshake')
+        for asset in ('','index.html','app.js','WorkflowCanvas.js'):
+            connection=http.client.HTTPConnection('localhost',state['port'],timeout=3)
+            connection.request('GET','/phase11/agent-control/'+asset,headers={'Host':origin[7:],'Cookie':cookie.split(';',1)[0]})
+            response=connection.getresponse();response.read();connection.close()
+            checked(response.status==404,'localBootstrapDoesNotGrantConsole:'+asset)
+        connection=http.client.HTTPConnection('localhost',state['port'],timeout=3)
+        connection.request('GET','/phase11/shared/SchemaForm/SchemaForm.js',headers={'Host':origin[7:]})
+        response=connection.getresponse();public_form=response.read();connection.close()
+        checked(response.status==200 and b'nebulaAgentSchemaForm' in public_form,'ordinaryToolRendererDoesNotRequireConsoleAccess')
         device=info.get('deviceId')
         checked(bool(re.fullmatch('[a-f0-9]{64}',device or '')),'opaqueAuthenticatedDeviceIdentity')
         connection=http.client.HTTPConnection('localhost',state['port'],timeout=3)

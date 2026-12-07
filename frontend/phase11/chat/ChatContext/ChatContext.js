@@ -1,17 +1,17 @@
-import { chatApi } from "../ChatApi/ChatApi.js?v=43914d5e2e64ea2c";
-import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=43914d5e2e64ea2c';
-import { accountEntryView } from '../../accounts/AccountEntryView/AccountEntryView.js?v=43914d5e2e64ea2c';
-import { UserPicker } from '../UserPicker/UserPicker.js?v=43914d5e2e64ea2c';
-import { groupMessages } from '../MessageGrouping/MessageGrouping.js?v=43914d5e2e64ea2c';
-import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=43914d5e2e64ea2c';
-import { AnnouncementPlayer } from '../../shared/AnnouncementPlayer/AnnouncementPlayer.js?v=43914d5e2e64ea2c';
-import { UnreadWatermarks } from '../UnreadWatermarks/UnreadWatermarks.js?v=43914d5e2e64ea2c';
-import { PreferenceSnapshots } from '../PreferenceSnapshots/PreferenceSnapshots.js?v=43914d5e2e64ea2c';
-import { ChatHistory, canRecallMessage } from '../ChatHistory.js?v=43914d5e2e64ea2c';
-import { ReliableSender } from '../ReliableSender.js?v=43914d5e2e64ea2c';
-import { VirtualMessageList } from '../VirtualMessageList/VirtualMessageList.js?v=43914d5e2e64ea2c';
-import { RecoveryBudget, ReconnectBackoff } from '../../shared/RecoveryBudget/RecoveryBudget.js?v=43914d5e2e64ea2c';
-import { formatChatTime, formatDayKey, formatDateDivider } from '../../shared/TimeFormat/TimeFormat.js?v=43914d5e2e64ea2c';
+import { chatApi } from "../ChatApi/ChatApi.js?v=edf5e0c46f95b509";
+import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=edf5e0c46f95b509';
+import { accountEntryView } from '../../accounts/AccountEntryView/AccountEntryView.js?v=edf5e0c46f95b509';
+import { UserPicker } from '../UserPicker/UserPicker.js?v=edf5e0c46f95b509';
+import { groupMessages } from '../MessageGrouping/MessageGrouping.js?v=edf5e0c46f95b509';
+import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=edf5e0c46f95b509';
+import { AnnouncementPlayer } from '../../shared/AnnouncementPlayer/AnnouncementPlayer.js?v=edf5e0c46f95b509';
+import { UnreadWatermarks } from '../UnreadWatermarks/UnreadWatermarks.js?v=edf5e0c46f95b509';
+import { PreferenceSnapshots } from '../PreferenceSnapshots/PreferenceSnapshots.js?v=edf5e0c46f95b509';
+import { ChatHistory, canRecallMessage } from '../ChatHistory.js?v=edf5e0c46f95b509';
+import { ReliableSender } from '../ReliableSender.js?v=edf5e0c46f95b509';
+import { VirtualMessageList } from '../VirtualMessageList/VirtualMessageList.js?v=edf5e0c46f95b509';
+import { RecoveryBudget, ReconnectBackoff } from '../../shared/RecoveryBudget/RecoveryBudget.js?v=edf5e0c46f95b509';
+import { formatChatTime, formatDayKey, formatDateDivider } from '../../shared/TimeFormat/TimeFormat.js?v=edf5e0c46f95b509';
 
 export function createChatContext(actions) {
   const runtime={sseTimer:null,suppressMessageRender:false,announcementPlayer:null,lifecycle:new AbortController(),accountAbort:new AbortController(),accountView:accountEntryView()};

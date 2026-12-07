@@ -213,7 +213,11 @@ function addAiPanel() {
     try { await requestAi(); } catch (error) { fail(error); } finally { $("ai-request").disabled = false; }
   };
 }
+function showWorkspace(visible){
+  const workspace=$("control-workspace");if(workspace){workspace.hidden=!visible;workspace.inert=!visible;}
+}
 async function load() {
+  showWorkspace(false);
   updateActions();
   try {
     access = await api("access");
@@ -226,7 +230,8 @@ async function load() {
     listSkills();
     if (access.administrator) addAiPanel();
     await refresh();
-  } catch (error) { access = null; fail(error); $("status").textContent = "控制中心未就绪，请检查 Nebula 登录、专属权限和网关连接。"; updateActions(); }
+    showWorkspace(true);$("control-access-status").textContent="已核验当前账号的专属控制台权限。";
+  } catch (error) { access = null; showWorkspace(false);fail(error);$("control-access-status").textContent="控制台未开放或当前账号未获授权，可通过上方导航返回其他功能。";$("status").textContent = "控制中心未就绪，请检查 Nebula 登录、专属权限和网关连接。"; updateActions(); }
 }
 $("plan").onclick = () => run(true);
 $("invoke").onclick = () => run(false);
@@ -236,6 +241,10 @@ if (typeof window !== "undefined") window.addEventListener("keydown", event => {
   event.preventDefault();
   $("skill-search").focus();
 });
+if(typeof window!=="undefined"){
+  window.addEventListener("pagehide",()=>{access=null;showWorkspace(false);});
+  window.addEventListener("pageshow",event=>{if(event.persisted)location.reload();});
+}
 load();
 
 // Account ownership is known before any local workflow draft is read or saved.

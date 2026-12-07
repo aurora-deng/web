@@ -1,4 +1,4 @@
-import {deviceIdentity} from '../../shared/DeviceIdentity/DeviceIdentity.js?v=43914d5e2e64ea2c';
+import {deviceIdentity} from '../../shared/DeviceIdentity/DeviceIdentity.js?v=edf5e0c46f95b509';
 
 /** Account-scoped device management. Never reads hardware or browser profiles. */
 export function mountDevices(host,api) {

@@ -1,6 +1,6 @@
-import { defaultOllamaEndpoint, requestOwnModel, validateConnection } from '../../shared/ModelConnection/ModelConnection.js?v=43914d5e2e64ea2c';
-import { modelConnectionValue,readModelRegistry,saveModelConnection,sealModelKey,setModelDefault } from '../../shared/ModelConnection/ModelRegistryClient.js?v=43914d5e2e64ea2c';
-import { enhanceSelect } from '../../shared/DesignSystem/Dropdown.js?v=43914d5e2e64ea2c';
+import { defaultOllamaEndpoint, requestOwnModel, validateConnection } from '../../shared/ModelConnection/ModelConnection.js?v=edf5e0c46f95b509';
+import { modelConnectionValue,readModelRegistry,saveModelConnection,sealModelKey,setModelDefault } from '../../shared/ModelConnection/ModelRegistryClient.js?v=edf5e0c46f95b509';
+import { enhanceSelect } from '../../shared/DesignSystem/Dropdown.js?v=edf5e0c46f95b509';
 
 function element(tag,text) {
   const item=document.createElement(tag);

@@ -18,9 +18,14 @@ struct Closeable{virtual~Closeable()=default;virtual void close()=0;virtual bool
 std::string pathOf(const ProxyRequest&request){std::string result(request.target());result.resize(result.find('?')==std::string::npos?result.size():result.find('?'));return result;}
 bool writing(const ProxyRequest&r){return r.method()!=http::verb::get&&r.method()!=http::verb::head;}
 bool privateControlAsset(std::string_view path){
-    return path=="/phase11/agent-control"||path=="/phase11/agent-control/"||
-        path=="/phase11/agent-control/app.js"||path=="/phase11/agent-control/style.css"||
-        path=="/phase11/agent-control/WorkflowCanvas.js"||path=="/phase11/agent-control/SchemaForm/SchemaForm.js";
+    return path=="/phase11/agent-control"||path.starts_with("/phase11/agent-control/");
+}
+ProxyResponse privateAssetDenied(std::string_view path,int status=404){
+    if(path!="/phase11/agent-control"&&path!="/phase11/agent-control/"&&path!="/phase11/agent-control/index.html")return localJson(status,{{"message","没有这个页面"}});
+    ProxyResponse response{static_cast<http::status>(status),11};response.set(http::field::content_type,"text/html; charset=utf-8");response.set(http::field::cache_control,"no-store");
+    response.set("Content-Security-Policy","default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
+    response.body()=R"html(<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEBULA · 页面不可用</title><link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css"><link rel="stylesheet" href="/phase11/shared/DesignSystem/components.css"><main><h1>当前页面不可用</h1><p>该入口未开放或当前账号没有访问权限。你可以继续使用其他功能。</p><nav aria-label="返回 NEBULA"><a href="/career">返回求职工作台</a> · <a href="/study">升学</a> · <a href="/chat">消息</a> · <a href="/tools">工具</a> · <a href="/me">我的</a></nav></main></html>)html";
+    response.prepare_payload();return response;
 }
 class HttpClient;
 void startStream(const std::shared_ptr<ProxyServer::State>&state,beast::tcp_stream socket,ProxyRequest request,std::shared_ptr<Ticket>connection);
@@ -132,12 +137,40 @@ public:
         if(!s->policy.validHost(r)||!s->policy.validOrigin(r,writing(r)||beast::websocket::is_upgrade(r)))return reply(localJson(403,{{"message","本机入口拒绝了未知Host或Origin"}}));
         localAuthenticated_=s->policy.authenticated(r);
         const bool api=path.starts_with("/api/")||path=="/events"||path=="/ws"||path=="/metrics"||path=="/fast"||path.starts_with("/health/")||privateControlAsset(path);
-        if(api&&path!="/api/local/session/info"&&path!="/api/local/session/bootstrap"&&!s->policy.authenticated(r))return reply(localJson(401,{{"message","请从本机入口重新打开网页"}}));
+        if(api&&path!="/api/local/session/info"&&path!="/api/local/session/bootstrap"&&!s->policy.authenticated(r))return reply(privateControlAsset(path)?privateAssetDenied(path,401):localJson(401,{{"message","请从本机入口重新打开网页"}}));
         if(path.starts_with("/api/local/assistant/")&&writing(r)&&!s->policy.csrf(r))return reply(localJson(403,{{"message","本机CSRF校验失败"}}));
         const auto length=parser_.content_length().value_or(parser_.chunked()?10*1024*1024:0);
         if(length){bodyPermit_=s->permit(s->bodyBytes,static_cast<std::size_t>(length),32*1024*1024);if(!bodyPermit_)return reply(localJson(503,{{"message","本机请求缓冲已满，请稍后重试"}}));}
         if(parser_.is_done())return dispatch();
         auto self=shared_from_this();http::async_read(socket_,buffer_,parser_,[self](boost::system::error_code error,std::size_t){if(error)return;try{self->dispatch();}catch(...){self->reply(localJson(400,{{"message","本机请求处理失败"}}));}});
+    }
+    void serveAsset(const std::shared_ptr<ProxyServer::State>&state,const std::string&path,bool privateAsset=false){
+        const auto found=state->asset(path);if(found==state->assets.end())return reply(localJson(404,{{"message","没有这个页面"}}));
+        const auto size=std::filesystem::file_size(found->second.first);if(size>4*1024*1024)return reply(localJson(413,{{"message","静态资源超过限制"}}));
+        std::ifstream input(found->second.first,std::ios::binary);if(!input)return reply(localJson(404,{{"message","页面资源不存在"}}));
+        ProxyResponse response{http::status::ok,11};response.set(http::field::content_type,found->second.second);
+        response.set(http::field::cache_control,privateAsset?"no-store":"no-cache");
+        if(privateAsset)response.set("Content-Security-Policy","default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
+        if(!head_)response.body()=std::string(std::istreambuf_iterator<char>(input),{});reply(std::move(response));
+    }
+    void privateAsset(const std::shared_ptr<ProxyServer::State>&state,const std::string&path){
+        const auto identity=state->upstream.session();
+        if(identity.account.empty())return reply(privateAssetDenied(path));
+        auto self=shared_from_this();
+        if(!state->work.submit([weak=state_,self,identity,path]{if(auto state=weak.lock()){
+            bool allowed=false;
+            try{
+                ProxyRequest check{http::verb::get,"/api/private/agent-control/access",11};
+                check.set(http::field::accept,"application/json");
+                // A local bootstrap cookie or administrator role cannot grant this access.
+                allowed=state->upstream.requestBound(identity,std::move(check)).result_int()==200;
+            }catch(...){ /* Fail closed if the authoritative permission check is unavailable. */ }
+            net::post(state->io,[weak,self,identity,path,allowed]{if(auto state=weak.lock();state&&!state->stopping){
+                const auto current=state->upstream.session();
+                if(!allowed||current.epoch!=identity.epoch||current.account!=identity.account)return self->reply(privateAssetDenied(path));
+                try{self->serveAsset(state,path,true);}catch(...){self->reply(localJson(500,{{"message","无法读取控制台资源"}}));}
+            }});
+        }}))reply(localJson(503,{{"message","本机代理繁忙，请稍后重试"}}));
     }
     void dispatch(){
         auto s=state_.lock();if(!s||s->stopping)return close();auto request=parser_.release();const auto path=pathOf(request);
@@ -157,14 +190,13 @@ public:
             return reply(localJson(200,std::move(info)));
         }
         if(path=="/"){ProxyResponse redirect{http::status::see_other,11};redirect.set(http::field::location,"/phase11/");return reply(std::move(redirect));}
-        if(privateControlAsset(path)&&request.method()!=http::verb::get&&request.method()!=http::verb::head)return reply(localJson(405,{{"message","控制台资源仅支持读取"}}));
-        if(const auto found=s->asset(path);found!=s->assets.end()){
+        if(privateControlAsset(path)){
+            if(request.method()!=http::verb::get&&request.method()!=http::verb::head)return reply(localJson(405,{{"message","控制台资源仅支持读取"}}));
+            return privateAsset(s,path);
+        }
+        if(s->asset(path)!=s->assets.end()){
             if(request.method()!=http::verb::get&&request.method()!=http::verb::head)return reply(localJson(405,{{"message","仅支持读取页面"}}));
-            const auto size=std::filesystem::file_size(found->second.first);if(size>4*1024*1024)return reply(localJson(413,{{"message","静态资源超过限制"}}));
-            std::ifstream input(found->second.first,std::ios::binary);if(!input)return reply(localJson(404,{{"message","页面资源不存在"}}));
-            ProxyResponse response{http::status::ok,11};response.set(http::field::content_type,found->second.second);response.set(http::field::cache_control,"no-cache");
-            if(request.method()!=http::verb::head)response.body()=std::string(std::istreambuf_iterator<char>(input),{});
-            return reply(std::move(response));
+            return serveAsset(s,path);
         }
         if(path.starts_with("/api/local/")){
             // 这个分支无论成功、未知接口或异常，都不会退回 Linux 代理。
