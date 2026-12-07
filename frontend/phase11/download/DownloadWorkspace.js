@@ -1,5 +1,5 @@
-import {companionSession} from '../shared/ClientBootstrap/ClientBootstrap.js?v=b027d982e87f8a43';
-import {compareVersions,fetchRelease,verifiedPackage} from './ClientRelease.js?v=b027d982e87f8a43';
+import {companionSession} from '../shared/ClientBootstrap/ClientBootstrap.js?v=43914d5e2e64ea2c';
+import {compareVersions,fetchRelease,verifiedPackage} from './ClientRelease.js?v=43914d5e2e64ea2c';
 const title=document.querySelector('#download-title'),status=document.querySelector('#download-status');
 const details=document.querySelector('#download-details'),download=document.querySelector('#download-package');
 const retry=document.querySelector('#download-retry'),cancel=document.querySelector('#download-cancel');

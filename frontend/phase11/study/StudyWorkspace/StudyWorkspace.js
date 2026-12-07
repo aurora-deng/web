@@ -1,16 +1,16 @@
-import {mountStudyOcrBridge} from '../StudyOcrBridge/StudyOcrBridge.js?v=b027d982e87f8a43';
-import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=b027d982e87f8a43';
-import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=b027d982e87f8a43';
-import { accountEntry } from '../../shared/AccountSession/AccountSession.js?v=b027d982e87f8a43';
-import { studyViews } from '../../shared/DesignSystem/StudyNavigation.js?v=b027d982e87f8a43';
-import { mountTheme } from '../../shared/Theme/Theme.js?v=b027d982e87f8a43';
+import {mountStudyOcrBridge} from '../StudyOcrBridge/StudyOcrBridge.js?v=43914d5e2e64ea2c';
+import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=43914d5e2e64ea2c';
+import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=43914d5e2e64ea2c';
+import { accountEntry } from '../../shared/AccountSession/AccountSession.js?v=43914d5e2e64ea2c';
+import { studyViews } from '../../shared/DesignSystem/StudyNavigation.js?v=43914d5e2e64ea2c';
+import { mountTheme } from '../../shared/Theme/Theme.js?v=43914d5e2e64ea2c';
 
 const api = new BusinessApi();
 mountNavigation('study', { api });
 if(new URLSearchParams(location.search).get('demo')==='1'){
   const demo=document.createElement('button');demo.type='button';demo.textContent='导入演示数据（仅追加）';demo.dataset.importDemo='';
   document.querySelector('.study-actions').prepend(demo);
-  demo.onclick=async()=>{demo.disabled=true;try{const {importStudyDemo}=await import('./StudyDemoData.js?v=b027d982e87f8a43');const result=await importStudyDemo();demo.textContent=result.added?'已追加 '+result.added+' 条演示记录，刷新查看':'演示记录已存在';}catch(error){document.getElementById('study-sync-state').textContent=error.message;}finally{demo.disabled=false;}};
+  demo.onclick=async()=>{demo.disabled=true;try{const {importStudyDemo}=await import('./StudyDemoData.js?v=43914d5e2e64ea2c');const result=await importStudyDemo();demo.textContent=result.added?'已追加 '+result.added+' 条演示记录，刷新查看':'演示记录已存在';}catch(error){document.getElementById('study-sync-state').textContent=error.message;}finally{demo.disabled=false;}};
 }
 const themeButton=document.createElement('button');
 themeButton.type='button';themeButton.className='icon-button';

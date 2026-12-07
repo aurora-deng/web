@@ -1,4 +1,4 @@
-import { knowledgeApi } from "../KnowledgeApi/KnowledgeApi.js?v=b027d982e87f8a43";
+import { knowledgeApi } from "../KnowledgeApi/KnowledgeApi.js?v=43914d5e2e64ea2c";
 export const dependencies={"resources":["$","elements","state"],"commands":["setStatus","conversationTitle","api","actionListEmpty"],"types":[]};
 /** KnowledgeController: explicit use cases; shared state/other controllers arrive through context. */
 export function createKnowledgeController(context) {

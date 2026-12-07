@@ -1,9 +1,9 @@
-import { messageActions, composeForward } from '../MessageActions/MessageActions.js?v=b027d982e87f8a43';
-import { readConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=b027d982e87f8a43';
-import { chatApi } from "../ChatApi/ChatApi.js?v=b027d982e87f8a43";
-import { CHAT_RECALL_WINDOW_MS } from '../ChatHistory.js?v=b027d982e87f8a43';
-import { collapseThreadReplies, messageThreadRoot } from '../ChatThreads/ChatThreads.js?v=b027d982e87f8a43';
-import { messageIsVisible, removeOwnRecord, clearOwnRecords } from '../MessageVisibility/MessageVisibility.js?v=b027d982e87f8a43';
+import { messageActions, composeForward } from '../MessageActions/MessageActions.js?v=43914d5e2e64ea2c';
+import { readConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=43914d5e2e64ea2c';
+import { chatApi } from "../ChatApi/ChatApi.js?v=43914d5e2e64ea2c";
+import { CHAT_RECALL_WINDOW_MS } from '../ChatHistory.js?v=43914d5e2e64ea2c';
+import { collapseThreadReplies, messageThreadRoot } from '../ChatThreads/ChatThreads.js?v=43914d5e2e64ea2c';
+import { messageIsVisible, removeOwnRecord, clearOwnRecords } from '../MessageVisibility/MessageVisibility.js?v=43914d5e2e64ea2c';
 export const dependencies={"resources":["$","elements","state","messageView","history","sender","runtime"],"commands":["settleHistoryPending","recoverRealtime","setStatus","initials","createClientId","conversationTitle","api","formatBytes","paintAvatar","openConversation","openCitationDetails","openTrainingConsent","sendSocket","selectAiTarget","applyAiModels","loadAiModels"],"types":["groupMessages","canRecallMessage","formatChatTime","formatDateDivider"]};
 /** MessageController: explicit use cases; shared state/other controllers arrive through context. */
 export function createMessageController(context) {

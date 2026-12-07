@@ -1,4 +1,4 @@
-import {localToolLabels} from '../../tools/LocalTools/LocalToolLabels.js?v=b027d982e87f8a43';
+import {localToolLabels} from '../../tools/LocalTools/LocalToolLabels.js?v=43914d5e2e64ea2c';
 /** Checked-in companion contracts remain visible when its process is disconnected. */
 export const declaredLocalTools=()=>({tools:Object.entries(localToolLabels).map(([id,label])=>({
   id,label,effect:['send_message','publish_activity','update_profile'].includes(id)?'write':'read',

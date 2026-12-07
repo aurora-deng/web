@@ -2,6 +2,7 @@
 #include "client/companion/EmbeddedBrowser/EmbeddedBrowserHost.h"
 #include <boost/json.hpp>
 #include <objbase.h>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -11,11 +12,37 @@ using namespace nebula::client;
 namespace {
 constexpr UINT advance=WM_APP+28;
 struct Fixture {
-    HWND window{};std::unique_ptr<EmbeddedBrowserHost> host;BrowserIdentity identity;
+    HWND window{},mainSurface{},browserContainer{};std::unique_ptr<EmbeddedBrowserHost> host;BrowserIdentity identity;
     std::wstring source=L"http://localhost:18091/career";
     boost::json::array checks,events;std::string sessionA;std::string failure;int phase{};bool finished{},blockedNavigation{};
     void check(bool passed,const char*name){if(!passed)throw std::runtime_error(name);checks.push_back(name);}
     void send(const char*action,const char*id){host->receive(source,boost::json::serialize(boost::json::object{{"type","nebula-browser-command"},{"requestId",id},{"action",action}}));}
+    void bounds(bool visible){host->receive(source,visible?
+        R"({"type":"nebula-browser-command","requestId":"shownBounds","action":"bounds","x":0.1,"y":0.1,"width":0.8,"height":0.7})":
+        R"({"type":"nebula-browser-command","requestId":"hiddenBounds","action":"bounds","x":0,"y":0,"width":0,"height":0})");}
+    bool aligned()const{
+        RECT parent{},area{};GetClientRect(window,&parent);GetWindowRect(browserContainer,&area);
+        MapWindowPoints(nullptr,window,reinterpret_cast<POINT*>(&area),2);
+        return area.left==std::lround(0.1*parent.right)&&area.top==std::lround(0.1*parent.bottom)&&
+            area.right==std::lround(0.9*parent.right)&&area.bottom==std::lround(0.8*parent.bottom);
+    }
+    void displayChecks(){
+        // Reproduce the desktop's overlapping main WebView, rather than testing a
+        // lone controller that can read the DOM while covered by its sibling.
+        SetWindowPos(mainSurface,HWND_TOP,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
+        host->resize();browserContainer=GetWindow(window,GW_CHILD);
+        check(browserContainer&&browserContainer!=mainSurface,"browser_above_overlapping_main_surface_after_resize");
+        wchar_t name[80]{};GetClassNameW(browserContainer,name,80);
+        check(std::wstring_view(name)==L"NebulaEmbeddedBrowserContainer"&&GetParent(browserContainer)==window,"browser_has_owned_child_container");
+        check(IsWindowVisible(browserContainer)&&aligned(),"visible_container_matches_physical_viewport");
+        RECT area{};GetWindowRect(browserContainer,&area);POINT center{(area.left+area.right)/2,(area.top+area.bottom)/2};ScreenToClient(window,&center);
+        check(ChildWindowFromPointEx(window,center,CWP_SKIPINVISIBLE|CWP_SKIPDISABLED|CWP_SKIPTRANSPARENT)==browserContainer,"viewport_hit_test_reaches_browser_instead_of_main_surface");
+        bounds(false);check(!IsWindowVisible(browserContainer),"zero_bounds_hide_native_container");
+        bounds(true);check(IsWindowVisible(browserContainer)&&GetWindow(window,GW_CHILD)==browserContainer,"restored_bounds_show_browser_above_main_surface");
+        SetWindowPos(window,nullptr,0,0,920,700,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+        RECT parent{};GetClientRect(window,&parent);SetWindowPos(mainSurface,HWND_TOP,0,0,parent.right,parent.bottom,SWP_NOACTIVATE);
+        host->resize();check(aligned()&&GetWindow(window,GW_CHILD)==browserContainer,"parent_resize_preserves_viewport_and_stacking");
+    }
     void reply(const std::string&raw){
         try{
             const auto o=boost::json::parse(raw).as_object();const std::string state(o.at("state").as_string()),id(o.at("requestId").as_string());
@@ -42,13 +69,13 @@ struct Fixture {
         if(phase==0){send("open","anonymous");identity={"synthetic-site","synthetic-a",1};const auto before=events.size();
             host->receive(L"https://untrusted.invalid/",R"({"type":"nebula-browser-command","requestId":"wrongOrigin","action":"open"})");check(before==events.size(),"untrusted_origin_has_no_native_bridge");
             host->receive(source,R"({"type":"nebula-browser-command","requestId":"bounds","action":"bounds","x":0.1,"y":0.1,"width":0.8,"height":0.7})");phase=1;send("open","openA");
-        }else if(phase==2)send("login_status","login");
+        }else if(phase==2){displayChecks();send("login_status","login");}
         else if(phase==3)send("collect_jobs","collect");
         else if(phase==4){phase=40;send("reload","reloadA");}
         else if(phase==41)send("submit_application","write");
-        else if(phase==5){identity={"synthetic-site","synthetic-b",2};host->tick();send("collect_jobs","stale");}
+        else if(phase==5){identity={"synthetic-site","synthetic-b",2};host->tick();check(!IsWindow(browserContainer),"account_switch_destroys_owned_browser_container");send("collect_jobs","stale");}
         else if(phase==6)send("open","openB");
-        else if(phase==7){send("close","closeB");send("login_status","closedRead");}
+        else if(phase==7){const auto container=GetWindow(window,GW_CHILD);send("close","closeB");check(container!=mainSurface&&!IsWindow(container),"close_destroys_only_owned_browser_container");check(IsWindow(mainSurface),"close_preserves_main_surface");send("login_status","closedRead");}
         else if(phase==8){send("open","cancelOpen");send("close","cancelClose");SetTimer(window,2,2000,nullptr);}
     }
 };
@@ -69,6 +96,9 @@ int wmain(int argc,wchar_t**argv){
     const auto loader=LoadLibraryExW(argv[1],nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);if(!loader){CoUninitialize();return 4;}
     WNDCLASSW type{};type.lpfnWndProc=procedure;type.hInstance=GetModuleHandleW(nullptr);type.lpszClassName=L"NebulaSyntheticBrowserContract";RegisterClassW(&type);
     fixture.window=CreateWindowExW(0,type.lpszClassName,L"Synthetic browser contract",WS_OVERLAPPEDWINDOW,0,0,1000,800,nullptr,nullptr,type.hInstance,&fixture);
+    RECT client{};GetClientRect(fixture.window,&client);
+    fixture.mainSurface=CreateWindowExW(0,L"STATIC",L"Synthetic main surface",WS_CHILD|WS_VISIBLE|SS_BLACKRECT,0,0,client.right,client.bottom,fixture.window,nullptr,type.hInstance,nullptr);
+    ShowWindow(fixture.window,SW_SHOWNOACTIVATE);
     fixture.host=std::make_unique<EmbeddedBrowserHost>(EmbeddedBrowserHost::Options{fixture.window,loader,std::filesystem::path(argv[2]),std::filesystem::path(argv[3]),L"http://localhost:18091",[&]{return fixture.identity;},[&](const std::string&value){fixture.reply(value);},argv[4]});
     SetTimer(fixture.window,1,100,nullptr);PostMessageW(fixture.window,advance,0,0);
     const auto expires=GetTickCount64()+35000;MSG message{};

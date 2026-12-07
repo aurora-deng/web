@@ -1,7 +1,7 @@
-import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=b027d982e87f8a43';
-import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=b027d982e87f8a43';
-import { webAiApi } from '../ai/WebAiApi/WebAiApi.js?v=b027d982e87f8a43';
-import { LocalAssistantApi } from '../shared/LocalAssistantApi/LocalAssistantApi.js?v=b027d982e87f8a43';
+import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=43914d5e2e64ea2c';
+import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=43914d5e2e64ea2c';
+import { webAiApi } from '../ai/WebAiApi/WebAiApi.js?v=43914d5e2e64ea2c';
+import { LocalAssistantApi } from '../shared/LocalAssistantApi/LocalAssistantApi.js?v=43914d5e2e64ea2c';
 
 mountNavigation('settings');
 const byId = id => document.getElementById(id);
@@ -75,7 +75,7 @@ async function readModels() {
     button.disabled=true;
     deviceStatus.textContent='正在读取本机 Ollama…';
     try {
-      const {discoverOllamaModels}=await import('../shared/ModelConnection/ModelConnection.js?v=b027d982e87f8a43');
+      const {discoverOllamaModels}=await import('../shared/ModelConnection/ModelConnection.js?v=43914d5e2e64ea2c');
       const installed=await discoverOllamaModels({signal:AbortSignal.any([life.signal,AbortSignal.timeout(3500)])});
       if (life.signal.aborted) return;
       inventory.clear();
@@ -118,7 +118,7 @@ async function readModels() {
   if (listed.length) listing(listed,'进入小研对话可选择已配置模型。',siteResults);
   else siteResults.textContent=Array.isArray(models) ? '本站当前没有可用模型。' : '本站模型目录暂不可用，请检查登录后重新读取。';
   if(api.user && !life.signal.aborted){
-    const {mountModelRegistry}=await import('./ModelRegistry/ModelRegistry.js?v=b027d982e87f8a43');
+    const {mountModelRegistry}=await import('./ModelRegistry/ModelRegistry.js?v=43914d5e2e64ea2c');
     if(!life.signal.aborted) await mountModelRegistry(site,api,Array.isArray(models)?models:[],life.signal);
   }
 }
@@ -182,7 +182,7 @@ async function load() {
     if(mode==='models') await readModels();
     else if(mode==='skills') await readSkills();
     else {
-      const {mountMcpWorkspace}=await import('./McpWorkspace/McpWorkspace.js?v=b027d982e87f8a43');
+      const {mountMcpWorkspace}=await import('./McpWorkspace/McpWorkspace.js?v=43914d5e2e64ea2c');
       await mountMcpWorkspace(byId('settings-list'),byId('settings-reload'));
     }
   }

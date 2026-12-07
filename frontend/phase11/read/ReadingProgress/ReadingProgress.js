@@ -1,4 +1,4 @@
-import { readingApi } from '../ReadingApi/ReadingApi.js?v=b027d982e87f8a43';
+import { readingApi } from '../ReadingApi/ReadingApi.js?v=43914d5e2e64ea2c';
 
 const modes = ['read','listen'];
 

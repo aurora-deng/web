@@ -1,15 +1,15 @@
-import {mountTreeMotionSetting} from '../../wishes/TreeCard/TreeCard.js?v=b027d982e87f8a43';
-import { accountsApi } from '../../accounts/AccountsApi/AccountsApi.js?v=b027d982e87f8a43';
-import { profilesApi } from '../ProfilesApi/ProfilesApi.js?v=b027d982e87f8a43';
-import { uploadAttachment } from '../../files/AttachmentUpload/AttachmentUpload.js?v=b027d982e87f8a43';
-import { uploadCapabilities } from '../../shared/UploadCapabilities/UploadCapabilities.js?v=b027d982e87f8a43';
-import { applyTheme } from '../../shared/Theme/Theme.js?v=b027d982e87f8a43';
-import { LocalAssistantApi } from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=b027d982e87f8a43';
-import { openSpeechSettings } from '../../shared/SpeechSettings/SpeechSettings.js?v=b027d982e87f8a43';
-import { WebSpeechApi } from '../../speech/WebSpeechApi/WebSpeechApi.js?v=b027d982e87f8a43';
-import {mountDevices} from '../../settings/Devices/Devices.js?v=b027d982e87f8a43';
-import {mountAccountAppearance} from '../../settings/AccountAppearance/AccountAppearance.js?v=b027d982e87f8a43';
-import {mountLocalStorage} from '../../settings/LocalStorage/LocalStorage.js?v=b027d982e87f8a43';
+import {mountTreeMotionSetting} from '../../wishes/TreeCard/TreeCard.js?v=43914d5e2e64ea2c';
+import { accountsApi } from '../../accounts/AccountsApi/AccountsApi.js?v=43914d5e2e64ea2c';
+import { profilesApi } from '../ProfilesApi/ProfilesApi.js?v=43914d5e2e64ea2c';
+import { uploadAttachment } from '../../files/AttachmentUpload/AttachmentUpload.js?v=43914d5e2e64ea2c';
+import { uploadCapabilities } from '../../shared/UploadCapabilities/UploadCapabilities.js?v=43914d5e2e64ea2c';
+import { applyTheme } from '../../shared/Theme/Theme.js?v=43914d5e2e64ea2c';
+import { LocalAssistantApi } from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=43914d5e2e64ea2c';
+import { openSpeechSettings } from '../../shared/SpeechSettings/SpeechSettings.js?v=43914d5e2e64ea2c';
+import { WebSpeechApi } from '../../speech/WebSpeechApi/WebSpeechApi.js?v=43914d5e2e64ea2c';
+import {mountDevices} from '../../settings/Devices/Devices.js?v=43914d5e2e64ea2c';
+import {mountAccountAppearance} from '../../settings/AccountAppearance/AccountAppearance.js?v=43914d5e2e64ea2c';
+import {mountLocalStorage} from '../../settings/LocalStorage/LocalStorage.js?v=43914d5e2e64ea2c';
 
 /** 本人设置复用账号、动态、上传与语音的原有接口。 */
 export function mountProfileSettings(root, api, refreshProfile) {

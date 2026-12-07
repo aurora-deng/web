@@ -1,4 +1,4 @@
-import { chatApi } from "../ChatApi/ChatApi.js?v=b027d982e87f8a43";
+import { chatApi } from "../ChatApi/ChatApi.js?v=43914d5e2e64ea2c";
 export const dependencies={"resources":["$","state"],"commands":["toast","initials","api","paintAvatar","loadConversations","openConversation","actionListEmpty"],"types":[]};
 /** GroupController: explicit use cases; shared state/other controllers arrive through context. */
 export function createGroupController(context) {

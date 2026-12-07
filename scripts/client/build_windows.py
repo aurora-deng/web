@@ -3,6 +3,7 @@
 The installed MinGW Ninja uses ANSI filesystem calls and fails on this Chinese
 checkout's external-test object paths. This explicit fallback keeps all command
 arguments ASCII/relative, changes no global environment and downloads nothing.
+Dependencies on a different Windows drive use their absolute path instead.
 """
 from pathlib import Path
 import argparse
@@ -32,14 +33,23 @@ output=root/'build-client'/args.configuration
 if args.build_only:
     output=output/'companion-only'
 output.mkdir(parents=True,exist_ok=True)
+
+def include_path(directory):
+    # Windows cannot express an E: dependency relative to a C: checkout.
+    # Pass one path argument to the existing compiler; no shell or path alias.
+    try:
+        return os.path.relpath(directory,root)
+    except ValueError:
+        return str(directory)
+
 flags=['-std=c++20','-DWIN32_LEAN_AND_MEAN','-DNOMINMAX','-D_WIN32_WINNT=0x0A00','-DBOOST_ASIO_NO_DEPRECATED',
-       '-I.','-I'+os.path.relpath(boost,root)]
+       '-I.','-I'+include_path(boost)]
 flags+=['-O2','-DNDEBUG'] if args.configuration=='release' else ['-Og','-g1']
 if args.webview_sdk:
     sdk=args.webview_sdk.resolve()
     if not (sdk/'build/native/include/WebView2.h').is_file() or not (sdk/'build/native/x64/WebView2Loader.dll').is_file():
         raise SystemExit('Approved WebView2 SDK files missing')
-    flags+=['-DNEBULA_HAS_WEBVIEW2=1','-I'+os.path.relpath(sdk/'build/native/include',root)]
+    flags+=['-DNEBULA_HAS_WEBVIEW2=1','-I'+include_path(sdk/'build/native/include')]
 sources=['client/companion/JsonRuntime/JsonRuntime.cpp','client/storage/SqliteStore/SqliteStore.cpp',
          'client/storage/StorageDefaults/StorageDefaults.cpp','client/storage/StoragePointer/StoragePointer.cpp',
          'client/storage/WindowsProtection/WindowsProtection.cpp',

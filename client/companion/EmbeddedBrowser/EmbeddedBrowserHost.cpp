@@ -42,7 +42,7 @@ bool readResultValid(const std::string&action,const boost::json::value&value){
 }
 }
 struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
-    Options options;BrowserIdentity owner;Com<ICoreWebView2Controller> controller;Com<ICoreWebView2> view;
+    Options options;BrowserIdentity owner;HWND container{};Com<ICoreWebView2Controller> controller;Com<ICoreWebView2> view;
     Com<ICoreWebView2Environment> environment;Com<ICoreWebView2_4> downloads;
     EventRegistrationToken navigation{},completion{},popup{},permission{},download{};
     std::string session,pending,openRequest;std::uint64_t generation{};UINT64 navigationId{};bool opening{},ready{},show{},navigating{};
@@ -60,13 +60,29 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
         if(view.value){view->remove_NavigationStarting(navigation);view->remove_NavigationCompleted(completion);view->remove_NewWindowRequested(popup);view->remove_PermissionRequested(permission);}
         if(downloads.value)downloads->remove_DownloadStarting(download);
         if(controller.value)controller->Close();downloads.reset();view.reset();controller.reset();environment.reset();
+        if(container){DestroyWindow(container);container=nullptr;}
         if(notify&&!session.empty())reply({},true,"closed");session.clear();owner={};
     }
+    bool createContainer(){
+        WNDCLASSW type{};type.lpfnWndProc=DefWindowProcW;type.hInstance=GetModuleHandleW(nullptr);
+        type.lpszClassName=L"NebulaEmbeddedBrowserContainer";
+        if(!RegisterClassW(&type)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return false;
+        container=CreateWindowExW(0,type.lpszClassName,L"",WS_CHILD|WS_CLIPSIBLINGS|WS_CLIPCHILDREN,
+            0,0,0,0,options.window,nullptr,type.hInstance,nullptr);
+        return container!=nullptr;
+    }
     void resize(){
-        if(!controller.value)return;RECT r{};GetClientRect(options.window,&r);
+        if(!container)return;RECT r{};GetClientRect(options.window,&r);
         RECT area{LONG(std::lround(x*r.right)),LONG(std::lround(y*r.bottom)),LONG(std::lround((x+width)*r.right)),LONG(std::lround((y+height)*r.bottom))};
-        controller->put_Bounds(area);controller->put_IsVisible(show&&ready&&area.right>area.left&&area.bottom>area.top);
-        controller->NotifyParentWindowPositionChanged();
+        const auto w=std::max<LONG>(0,area.right-area.left),h=std::max<LONG>(0,area.bottom-area.top);
+        const bool visible=show&&ready&&controller.value&&w>0&&h>0;
+        if(controller.value){
+            const RECT local{0,0,w,h};controller->put_Bounds(local);controller->put_IsVisible(visible);
+        }
+        // WebView2 owns its internal HWND ordering. Keep a separate sibling
+        // container above the main UI, without changing focus or global Z-order.
+        SetWindowPos(container,HWND_TOP,area.left,area.top,w,h,SWP_NOACTIVATE|(visible?SWP_SHOWWINDOW:SWP_HIDEWINDOW));
+        if(controller.value)controller->NotifyParentWindowPositionChanged();
     }
     void fail(std::string_view request,std::string_view reason){
         // Keep the failed session on the event so the UI can discard stale events.
@@ -74,7 +90,7 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
         reply(correlated,false,reason);close(false);
     }
     void attach(ICoreWebView2Controller* created,const std::string&request,std::uint64_t ticket){
-        if(!opening||ticket!=generation||!current()||!IsWindow(options.window)){created->Close();return;}
+        if(!opening||ticket!=generation||!current()||!IsWindow(options.window)||!IsWindow(container)){created->Close();return;}
         created->AddRef();controller.value=created;
         if(FAILED(created->get_CoreWebView2(&view.value))||!view.value){fail(request,"controller_failed");return;}
         Com<ICoreWebView2Controller3> scaling;
@@ -125,6 +141,7 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
         using Create=HRESULT(STDAPICALLTYPE*)(PCWSTR,PCWSTR,ICoreWebView2EnvironmentOptions*,ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler*);
         const auto create=reinterpret_cast<Create>(GetProcAddress(options.loader,"CreateCoreWebView2EnvironmentWithOptions"));
         if(!create){fail(request,"runtime_missing");return;}
+        if(!createContainer()){fail(request,"controller_failed");return;}
         const auto profile=options.data/L"embedded-browser"/sha256(owner.site+"\n"+owner.account);
         createPrivateDirectory(profile);
         const std::weak_ptr<State> weak=shared_from_this();
@@ -136,7 +153,7 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
                     if(auto state=weak.lock()){
                         if(SUCCEEDED(code)&&control)state->attach(control,request,ticket);else if(state->generation==ticket)state->fail(request,"controller_failed");
                     }else if(control)control->Close();return S_OK;});
-                const auto code=environment->CreateCoreWebView2Controller(s->options.window,next);next->Release();if(FAILED(code))s->fail(request,"controller_failed");
+                const auto code=environment->CreateCoreWebView2Controller(s->container,next);next->Release();if(FAILED(code))s->fail(request,"controller_failed");
             }return S_OK;});
         const auto hr=create(nullptr,profile.c_str(),nullptr,handler);handler->Release();
         if(FAILED(hr))fail(request,"environment_failed");else reply(request,true,"opening");

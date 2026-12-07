@@ -1,8 +1,8 @@
-import { treeApi } from "../../tree/TreeApi/TreeApi.js?v=b027d982e87f8a43";
-import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=b027d982e87f8a43";
-import { openTreeAuthor } from '../TreeAuthorCard/TreeAuthorCard.js?v=b027d982e87f8a43';
-import { paintDiscussion } from '../DiscussionThreads/DiscussionThreads.js?v=b027d982e87f8a43';
-import { trainingConsentControl } from '../../tree/TrainingConsent/TrainingConsent.js?v=b027d982e87f8a43';
+import { treeApi } from "../../tree/TreeApi/TreeApi.js?v=43914d5e2e64ea2c";
+import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=43914d5e2e64ea2c";
+import { openTreeAuthor } from '../TreeAuthorCard/TreeAuthorCard.js?v=43914d5e2e64ea2c';
+import { paintDiscussion } from '../DiscussionThreads/DiscussionThreads.js?v=43914d5e2e64ea2c';
+import { trainingConsentControl } from '../../tree/TrainingConsent/TrainingConsent.js?v=43914d5e2e64ea2c';
 const node=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;};
 const key=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
 export class ActivityDetail {

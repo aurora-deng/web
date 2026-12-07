@@ -1,6 +1,6 @@
-import { mergeConversationView } from '../ConversationView/ConversationView.js?v=b027d982e87f8a43';
-import { chatApi } from "../ChatApi/ChatApi.js?v=b027d982e87f8a43";
-import { createChatScope } from '../ChatScope/ChatScope.js?v=b027d982e87f8a43';
+import { mergeConversationView } from '../ConversationView/ConversationView.js?v=43914d5e2e64ea2c';
+import { chatApi } from "../ChatApi/ChatApi.js?v=43914d5e2e64ea2c";
+import { createChatScope } from '../ChatScope/ChatScope.js?v=43914d5e2e64ea2c';
 export const dependencies={"resources":["$","elements","state"],"commands":["setStatus","toast","setButtonBusy","api","renderConversations","loadConversations","paintConversationChrome","openConversation","createDirectConversation","openConversationDialog","searchWorkspace"],"types":[],"events":true};
 /** Conversation UI subscriptions. All listeners belong to the page lifecycle. */
 export function bindConversation(context) {

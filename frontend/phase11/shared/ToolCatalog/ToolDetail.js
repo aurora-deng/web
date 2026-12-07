@@ -14,14 +14,14 @@ export async function mountToolDetail(root,spec,{catalog,signal,onResult}={}){
     const link=element('a',spec.channel==='server'?'查看控制台权限':'连接桌面客户端');link.href=spec.channel==='server'?'/phase11/agent-control/':'/download';host.append(link);return;
   }
   if(spec.channel==='local'){
-    const {showLocalTool}=await import('../../tools/LocalTools/LocalTools.js?v=b027d982e87f8a43');
+    const {showLocalTool}=await import('../../tools/LocalTools/LocalTools.js?v=43914d5e2e64ea2c');
     if(!signal?.aborted)showLocalTool(host,catalog.native,spec);
   }else if(spec.channel==='mcp'){
     const reload=element('button','刷新工具状态');reload.type='button';reload.className='ds-button';root.insertBefore(reload,host);
-    const {mountMcpWorkspace}=await import('../../settings/McpWorkspace/McpWorkspace.js?v=b027d982e87f8a43');
+    const {mountMcpWorkspace}=await import('../../settings/McpWorkspace/McpWorkspace.js?v=43914d5e2e64ea2c');
     if(!signal?.aborted)await mountMcpWorkspace(host,reload,{signal,onResult,serverId:spec.server,toolId:spec.tool,api:catalog.native});
   }else if(spec.channel==='server'){
-    const {mountServerTool}=await import('../../tools/ServerTool/ServerTool.js?v=b027d982e87f8a43');
+    const {mountServerTool}=await import('../../tools/ServerTool/ServerTool.js?v=43914d5e2e64ea2c');
     if(!signal?.aborted)mountServerTool(host,spec,{access:catalog.access,signal});
   }
 }

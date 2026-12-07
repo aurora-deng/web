@@ -32,6 +32,16 @@ const server=http.createServer(async(req,res)=>{
   assert.equal(await ev("document.querySelector('[data-browser-action=open]').disabled&&document.querySelector('[data-browser-action=collect_jobs]').disabled&&!document.querySelector('[data-browser-action=close]').disabled"),true);checks.push('initialization blocks duplicate opens and premature reads while allowing close');
   await ev("(()=>{const requestId=__posts.find(x=>x.action==='open').requestId;emitNative({type:'nebula-browser-result',requestId,ok:true,state:'ready',browserSessionId:'synthetic-execution-handle'});})()");
   assert.equal(await ev("document.querySelector('[data-browser-action=open]').disabled"),true);checks.push('browser opens only after explicit action and accepts typed lifecycle');
+  await until(()=>ev("__posts.some(x=>x.action==='bounds'&&x.width>0)"),'visible browser viewport');
+  assert.equal(await ev("document.querySelector('.embedded-browser-viewport').textContent.includes('正在加载')"),false);checks.push('ready state clears the loading placeholder');
+  await ev("const inline=document.createElement('dialog');inline.id='synthetic-inline-inspector';inline.style.position='static';inline.textContent='Inline job inspector';document.body.append(inline);inline.show()");
+  await until(()=>ev("__posts.filter(x=>x.action==='bounds').at(-1).width>0"),'inline inspector leaves browser visible');
+  assert.equal(await ev("document.querySelector('#synthetic-inline-inspector').matches(':modal')"),false);checks.push('nonmodal job inspector does not hide the native browser');
+  await ev("const modal=document.createElement('dialog');modal.id='synthetic-blocking-dialog';modal.textContent='Blocking settings';document.body.append(modal);modal.showModal()");
+  await until(()=>ev("__posts.filter(x=>x.action==='bounds').at(-1).width===0"),'real modal hides native browser');
+  await ev("document.querySelector('#synthetic-blocking-dialog').close()");await until(()=>ev("__posts.filter(x=>x.action==='bounds').at(-1).width>0"),'browser restored after modal close');
+  checks.push('real modal hides the browser and closing it restores the viewport');
+  await ev("document.querySelector('#synthetic-inline-inspector').close()");
   await ev("document.querySelector('[data-browser-action=collect_jobs]').click()");
   assert.equal(await ev("document.querySelector('[data-browser-action=collect_jobs]').disabled&&document.querySelector('[data-browser-action=login_status]').disabled&&!document.querySelector('[data-browser-action=close]').disabled"),true);checks.push('one read at a time with close available');
   await ev("(()=>{const requestId=__posts.find(x=>x.action==='collect_jobs').requestId;emitNative({type:'nebula-browser-result',requestId,ok:true,state:'read_complete',browserSessionId:'synthetic-execution-handle',value:{login:'logged_in_hint',jobs:[{title:'<img src=x onerror=alert(1)>',company:'Synthetic company'}]}});})()");

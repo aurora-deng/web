@@ -45,7 +45,7 @@
     function bounds(){
       queued=false;if(!bridge||disposed)return;
       if(phase==='closed'&&!lastBounds)return;
-      const r=viewport.getBoundingClientRect(),modal=document.querySelector('dialog[open]:not(.v5-center-dialog)');
+      const r=viewport.getBoundingClientRect(),modal=document.querySelector('dialog:modal');
       const left=Math.max(0,Math.min(innerWidth,r.left)),top=Math.max(0,Math.min(innerHeight,r.top)),right=Math.max(left,Math.min(innerWidth,r.right)),bottom=Math.max(top,Math.min(innerHeight,r.bottom));
       const visible=phase==='ready'&&!document.hidden&&!modal&&right>left&&bottom>top;
       const value=visible?{x:left/innerWidth,y:top/innerHeight,width:(right-left)/innerWidth,height:(bottom-top)/innerHeight}:{x:0,y:0,width:0,height:0};
@@ -85,7 +85,7 @@
         if(request?.action==='open'&&data.browserSessionId)session=data.browserSessionId;
         if(data.state==='opening')phase='opening';
         if(data.state==='loading'){phase='loading';clearPending(entry=>reads.has(entry.action));results.replaceChildren();lastBounds='';queueBounds();}
-        if(data.state==='ready'){phase='ready';lastBounds='';queueBounds();}
+        if(data.state==='ready'){phase='ready';viewport.textContent='BOSS 网页已加载';lastBounds='';queueBounds();}
         if(data.state==='navigation_failed'){phase='failed';results.replaceChildren();lastBounds='';queueBounds();}
       }
       status.textContent=states[data.state]||(data.state==='read_complete'?'读取完成，结果只保留在当前页面':'浏览器返回了无法识别的状态');
