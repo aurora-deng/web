@@ -168,3 +168,10 @@
 }
 /* hidden 优先于以上 display；控制空会话、提示条、附件与 AI 状态。 */
 .chat-app .hidden {display:none!important;}
+.chat-app #ai-friend-conversation {display:flex;flex:1;flex-direction:column;min-height:0;max-height:none;overflow:hidden;padding:0;border:0;border-radius:0;background:transparent;}
+.chat-app #ai-friend-conversation[hidden] {display:none!important;}
+#ai-friend-conversation > header {display:none;}
+#ai-friend-conversation [data-area="chat"] {display:flex;flex:1;flex-direction:column;min-height:0;}
+#ai-friend-conversation [data-area][hidden] {display:none!important;}
+#ai-friend-conversation :is(.assistant-messages,.web-assistant-messages) {flex:1;min-height:0;max-height:none;overflow:auto;}
+#ai-friend-conversation :is(.assistant-composer,.web-assistant-composer) {flex-shrink:0;margin-top:auto;}

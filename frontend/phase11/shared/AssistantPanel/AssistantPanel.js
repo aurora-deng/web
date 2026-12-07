@@ -1,22 +1,26 @@
-import { WebAssistantPanel } from '../WebAssistantPanel/WebAssistantPanel.js?v=140e684974d82ee4';
-import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=140e684974d82ee4';
-import { openSpeechSettings } from '../SpeechSettings/SpeechSettings.js?v=140e684974d82ee4';
-import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=140e684974d82ee4';
-import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=140e684974d82ee4';
-import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=140e684974d82ee4';
-import { conversationStore, preferenceSite } from '../PersonalAgent/PreferenceStore.js?v=140e684974d82ee4';
-import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=140e684974d82ee4';
-import { utf8Bytes } from '../PersonalAgent/ContextWindow.js?v=140e684974d82ee4';
-import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=140e684974d82ee4';
-import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=140e684974d82ee4';
-import { icon } from '../DesignSystem/Icon.js?v=140e684974d82ee4';
+import { WebAssistantPanel } from '../WebAssistantPanel/WebAssistantPanel.js?v=b027d982e87f8a43';
+import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=b027d982e87f8a43';
+import { openSpeechSettings } from '../SpeechSettings/SpeechSettings.js?v=b027d982e87f8a43';
+import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=b027d982e87f8a43';
+import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=b027d982e87f8a43';
+import { mountAssistantInspector } from './AssistantInspector.js?v=b027d982e87f8a43';
+import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=b027d982e87f8a43';
+import { conversationStore, preferenceSite } from '../PersonalAgent/PreferenceStore.js?v=b027d982e87f8a43';
+import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=b027d982e87f8a43';
+import { utf8Bytes, completedTurns } from '../PersonalAgent/ContextWindow.js?v=b027d982e87f8a43';
+import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=b027d982e87f8a43';
+import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=b027d982e87f8a43';
+import { icon } from '../DesignSystem/Icon.js?v=b027d982e87f8a43';
+import { VoiceInput } from '../VoiceInput/VoiceInput.js?v=b027d982e87f8a43';
+import {readAssistantPolicy,saveAssistantPolicy,policyMenu,renderPolicyButtons,policyGuidance,canWrite} from './AssistantPolicy.js?v=b027d982e87f8a43';
 const node=(tag,text='',className='')=>{const e=document.createElement(tag);e.textContent=text;if(className)e.className=className;return e;};
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');
 /** 小研的两个入口共享本机对话目录，已有的两类会话各自保留。 */
 export class AssistantPanel {
   constructor(host,{surface='sidebar',close}={}){
     this.host=host;this.surface=surface;this.close=close;this.api=new LocalAssistantApi();this.thread='';this.generation='';this.polling=false;this.disposed=false;this.shortcut='Alt+j';
-    if(!document.getElementById('nebula-assistant-style')){const css=document.createElement('link');css.id='nebula-assistant-style';css.rel='stylesheet';css.href='/phase11/shared/AssistantPanel/AssistantPanel.css?v=140e684974d82ee4';document.head.append(css);}
+    this.policy=readAssistantPolicy();
+    if(!document.getElementById('nebula-assistant-style')){const css=document.createElement('link');css.id='nebula-assistant-style';css.rel='stylesheet';css.href='/phase11/shared/AssistantPanel/AssistantPanel.css?v=b027d982e87f8a43';document.head.append(css);}
     host.classList.add('private-assistant');
     host.innerHTML=`
       <header class="assistant-heading">
@@ -118,7 +122,7 @@ export class AssistantPanel {
     tools.querySelectorAll('[data-query]').forEach(button=>button.onclick=async()=>{try{const result=await this.api.request('/tools/query',{method:'POST',data:{tool:button.dataset.query}});tools.querySelector('[data-query-result]').textContent=JSON.stringify(result,null,2);}catch(e){this.error(e);}});
     tools.querySelector('[data-open-page]').onclick=()=>this.api.request('/tools/query',{method:'POST',data:{tool:'open_page',page:'/phase11/profile/'}}).then(result=>location.assign(result.path)).catch(e=>this.error(e));
     const actionForm=tools.querySelector('[data-action-draft]');actionForm.elements.tool.onchange=()=>{tools.querySelector('[data-target-label]').hidden=actionForm.elements.tool.value!=='send_message';tools.querySelector('[data-name-label]').hidden=actionForm.elements.tool.value!=='update_profile';};
-    actionForm.onsubmit=async event=>{event.preventDefault();try{const tool=actionForm.elements.tool.value,body=actionForm.elements.body.value;
+    actionForm.onsubmit=async event=>{event.preventDefault();try{this.requireWrite();const tool=actionForm.elements.tool.value,body=actionForm.elements.body.value;
       const args=tool==='send_message'?{conversationId:actionForm.elements.target.value,text:body}:tool==='update_profile'?{displayName:actionForm.elements.displayName.value,biography:body}:{body,categoryId:'0',destination:'profile',visibility:'friends',confirmPublic:'false'};
       await this.api.request('/tools/proposals',{method:'POST',data:{tool,arguments:args}});await this.loadActions();}catch(e){this.error(e);}};
     host.querySelector('[data-close]').onclick=()=>close?.();if(!close)host.querySelector('[data-close]').hidden=true;
@@ -137,6 +141,8 @@ export class AssistantPanel {
     host.querySelector('[data-area=tools]').prepend(mcpButton);
 
     host.querySelector('[data-thread-delete]').onclick=()=>{threadMenu.hidden=true;host.querySelector('[data-delete-thread]').click();};
+    const clearHistory=node('button','清空我的聊天记录');clearHistory.type='button';threadMenu.append(clearHistory);
+    clearHistory.onclick=async()=>{if(this.sending||this.generation||!this.thread||!confirm('清空本机当前小研会话的全部消息？此操作不能恢复，长期记忆单独保留。'))return;try{await this.api.request('/threads/'+this.thread+'/messages',{method:'DELETE'});if(this.agent)await conversationStore.remove(this.agent.scope,this.thread);threadMenu.hidden=true;await this.loadThreads();}catch(e){this.error(e);}};
     this.select.onchange=()=>{this.thread=this.select.value;this.rememberThread();const option=this.select.selectedOptions?.[0];const title=this.host.querySelector('[data-thread-title]');if(title)title.textContent=(option?.textContent||'新对话')+'⌄';this.loadMessages().catch(e=>this.error(e));};
     host.querySelector('[data-model-settings]').onclick=()=>this.tab('settings');
     host.querySelector('[data-browser-ai]').onclick=()=>this.delegate(this.input.value);
@@ -164,11 +170,12 @@ export class AssistantPanel {
     host.querySelector('[data-save-settings]').onclick=async()=>{try{const shortcut=host.querySelector('[data-shortcut]').value;if(!/^(Alt|Ctrl)\+[a-z0-9]$/i.test(shortcut))throw new Error('快捷键格式为 Alt+j 或 Ctrl+字母');await this.api.request('/settings',{method:'PATCH',data:{aiUserId:host.querySelector('[data-ai]').value,shortcut}});this.shortcut=shortcut;this.status.textContent='设置已保存到本机';window.dispatchEvent(new CustomEvent('nebula:assistant-shortcut',{detail:shortcut}));}catch(e){this.error(e);}};
   }
   openToolbarPopover(html, setup) {
+    this.toolPickerLife?.abort();
     this.toolbarPopover.innerHTML = html;
     this.toolbarPopover.hidden = false;
     setup?.(this.toolbarPopover);
   }
-  closeToolbarPopover() { if (this.toolbarPopover) this.toolbarPopover.hidden = true; }
+  closeToolbarPopover() { this.toolPickerLife?.abort();if (this.toolbarPopover) this.toolbarPopover.hidden = true; }
   mountComposerControls() {
     const host=this.host;
     const add=host.querySelector('[data-add]');
@@ -183,7 +190,8 @@ export class AssistantPanel {
       pop.querySelector('[data-pop-action=file]').onclick=()=>{this.closeToolbarPopover();this.host.querySelector('[data-import]')?.click();};
       pop.querySelector('[data-pop-action=reference]').onclick=()=>{this.closeToolbarPopover();this.input.focus();this.status.textContent='请在问题中说明要引用的资料';};
       pop.querySelector('[data-pop-action=skill]').onclick=()=>this.openSkillPopover();
-      pop.querySelector('[data-pop-action=mcp]').onclick=()=>{this.closeToolbarPopover();this.openMcp();};
+      pop.querySelector('[data-pop-action=mcp]').textContent='工具目录';
+      pop.querySelector('[data-pop-action=mcp]').onclick=()=>this.openToolPopover();
       pop.querySelector('[data-pop-action=new]').onclick=()=>{this.closeToolbarPopover();this.newThread().catch(e=>this.error(e));};
     });
     more.onclick=()=>this.openToolbarPopover('<button type="button" data-more-action="models">配置模型</button><button type="button" data-more-action="memory">个性化记忆</button><button type="button" data-more-action="scope">发送范围全文</button><button type="button" data-more-action="about">关于</button>',pop=>{
@@ -192,16 +200,31 @@ export class AssistantPanel {
       pop.querySelector('[data-more-action=scope]').onclick=()=>{this.closeToolbarPopover();this.tab('documents');this.host.querySelector('[data-consent]')?.focus();};
       pop.querySelector('[data-more-action=about]').onclick=()=>{this.closeToolbarPopover();this.status.textContent='小研的回答由 AI 生成，请核实。';};
     });
-    permission.onclick=()=>this.openToolbarPopover('<button type="button" data-permission-value="readonly">✓ 只读</button><button type="button" data-permission-value="default">默认权限</button><button type="button" data-permission-value="full">完全授权</button>', pop=>pop.querySelectorAll('[data-permission-value]').forEach(button=>button.onclick=()=>{permission.textContent=(button.dataset.permissionValue==='readonly'?'✓ 只读':button.dataset.permissionValue==='full'?'✓ 完全授权':'✓ 默认权限')+'⌄';this.closeToolbarPopover();}));
-    persona.onclick=()=>this.openToolbarPopover('<button type="button" data-persona-value="study">小研 · 升学</button><button type="button" data-persona-value="career">小研 · 求职</button><button type="button" data-persona-value="general">小研 · 通用</button>', pop=>pop.querySelectorAll('[data-persona-value]').forEach(button=>button.onclick=()=>{persona.textContent=button.textContent+'⌄';this.closeToolbarPopover();}));
+    permission.onclick=()=>this.openPolicyMenu('permission');
+    persona.onclick=()=>this.openPolicyMenu('persona');
     skills.onclick=()=>this.openSkillPopover();
     model.onclick=()=>this.openModelPopover();
     if(!navigator.mediaDevices?.getUserMedia) mic.hidden=true;
-    mic.onclick=()=>{this.status.textContent='语音输入需要你允许麦克风权限';navigator.mediaDevices?.getUserMedia({audio:true}).then(stream=>{stream.getTracks().forEach(track=>track.stop());this.status.textContent='麦克风已就绪，请按住按钮录音';}).catch(()=>{this.status.textContent='未获得麦克风权限';});};
+    this.voice=new VoiceInput({button:mic,input:this.input,host:host.querySelector('.assistant-composer'),status:this.status,context:()=>this.disposed?'':this.api.account+':'+this.thread,api:this.api});
     document.addEventListener('click',event=>{if(!this.toolbarPopover.contains(event.target)&&!event.target.closest('[data-add],[data-more],[data-permission],[data-persona],[data-skills],[data-model-picker]'))this.closeToolbarPopover();});
     this.toolbarPopover.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();this.closeToolbarPopover();document.activeElement?.blur();add.focus();}});
     this.updateComposerState();
   }
+  openPolicyMenu(kind){
+    if(this.generation||this.sending||this.preparing||!this.api.account)return;
+    this.openToolbarPopover('');this.toolbarPopover.append(policyMenu(kind,this.policy,value=>{
+      this.policy=saveAssistantPolicy(this.api.account,this.surface==='study'?'study':'friend',value);
+      this.renderPolicy();this.closeToolbarPopover();this.toolDialog?.close();
+      this.status.textContent='已保存；从下一条提问开始使用当前角色与操作范围。';
+      this.loadActions().catch(error=>this.error(error));
+    }));
+  }
+  renderPolicy(){
+    renderPolicyButtons(this.host,this.policy,{permission:'[data-permission]',persona:'[data-persona]'});
+    const form=this.host.querySelector('[data-action-draft]');
+    if(form)for(const button of form.querySelectorAll('button[type=submit]'))button.disabled=!canWrite(this.policy);
+  }
+  requireWrite(){if(!canWrite(this.policy))throw new Error('当前为只读，请先切换到逐次确认；实际执行仍须核对确认卡。');}
   async openMcp() {
     if(this.disposed || this.mcpDialog?.open) return;
     const dialog=this.mcpDialog=node('dialog',undefined,'ds-dialog mcp-assistant-dialog');
@@ -218,7 +241,7 @@ export class AssistantPanel {
     document.body.append(dialog);
     dialog.showModal();
     try {
-      const {mountMcpWorkspace}=await import('../../settings/McpWorkspace/McpWorkspace.js?v=140e684974d82ee4');
+      const {mountMcpWorkspace}=await import('../../settings/McpWorkspace/McpWorkspace.js?v=b027d982e87f8a43');
       await mountMcpWorkspace(host,reload,{signal:life.signal,onResult:(task,text)=>{
         const attachment='以下是 MCP 工具 '+task.server+'/'+task.tool+' 返回的参考资料。请根据我的问题解读其中的数据。\n'+text;
         const draft=this.input.value;
@@ -239,18 +262,43 @@ export class AssistantPanel {
 
   async openSkillPopover() {
     this.openToolbarPopover('<p class="assistant-popover-loading">正在读取技能目录…</p>');
+    const life=this.toolPickerLife=new AbortController();
     try {
-      const result=await this.api.request('/skills');
-      const items=(Array.isArray(result)?result:(result?.items||result?.skills||[])).filter(skill=>skill.installed&&skill.authorized&&skill.enabled);
-      if(!items.length){this.openToolbarPopover('<p class="assistant-popover-empty">暂无可用技能，稍后可在技能设置中添加。</p>');return;}
+      const result=await this.api.request('/skills',{signal:life.signal});
+      if(life.signal.aborted)return;
+      const items=Array.isArray(result)?result:(result?.items||result?.skills||[]);this.inspectorSkills=items;this.inspector?.refresh();
       this.toolbarPopover.replaceChildren(...items.map(item=>{
-        const button=node('button',item.name||item.displayName||item.id);
+        const available=item.installed&&item.authorized&&item.enabled;
+        const label=item.name||item.displayName||item.id;
+        const button=node('button',label+' · '+(!item.installed?'未安装':!item.authorized?'待授权':!item.enabled?'未启用':'可挂载'));
         button.type='button';
-        button.onclick=()=>{this.selectedSkills.set(String(item.id||item.skillId),button.textContent);this.renderMountedSkills();this.updateComposerState();this.closeToolbarPopover();};
+        button.disabled=!available;
+        button.onclick=()=>{this.selectedSkills.set(String(item.id||item.skillId),label);this.renderMountedSkills();this.updateComposerState();this.closeToolbarPopover();};
         return button;
       }));
+      const tools=node('section');this.toolbarPopover.append(node('strong','工具目录'),tools);
+      await this.mountToolChoices(tools,life);
       this.toolbarPopover.hidden=false;
-    } catch(error) { this.openToolbarPopover('<p class="assistant-popover-error">技能目录暂不可用，请稍后重试。</p>'); }
+    } catch(error) { if(!life.signal.aborted)this.openToolPopover(); }
+  }
+  async openToolPopover(){
+    this.openToolbarPopover('');const life=this.toolPickerLife=new AbortController();
+    await this.mountToolChoices(this.toolbarPopover,life);
+  }
+  async mountToolChoices(host,life){
+    try{
+      const {toolPicker,openToolDialog}=await import('../ToolCatalog/ToolPicker.js?v=b027d982e87f8a43');
+      if(life.signal.aborted)return;
+      await toolPicker(host,{signal:life.signal,allowWrite:canWrite(this.policy),onChoose:(spec,catalog)=>{
+        if(spec.effect!=='read')this.requireWrite();
+        this.closeToolbarPopover();if(this.toolDialog?.open)return;
+        this.toolDialog=openToolDialog(spec,catalog,{onResult:(task,text)=>{
+          const value=[this.input.value,'工具 '+task.server+'/'+task.tool+' 的参考结果：\n'+text].filter(Boolean).join('\n\n');
+          if(utf8Bytes(value)>8192){this.status.textContent='草稿较长，请精简后再引用工具结果。';return;}
+          this.input.value=value;this.input.dispatchEvent(new Event('input',{bubbles:true}));this.toolDialog.close();this.input.focus();
+        }});
+      }});
+    }catch(error){if(!life.signal.aborted)host.textContent='暂时无法读取工具目录，请稍后重试。';}
   }
   renderMountedSkills() {
     const target=this.host.querySelector('[data-mounted-skills]');
@@ -303,8 +351,9 @@ export class AssistantPanel {
       });
       if(this.disposed)return;
       const site=preferenceSite(this.api.session);
-      if(publicMode||!result.available){this.web=new WebAssistantPanel(this.host,{close:this.close,hasPrivateSpace:result.available,site});return this.web.start();}
+      if(publicMode||!result.available||(this.surface==='study'&&!result.surfaces?.includes('study'))){this.web=new WebAssistantPanel(this.host,{close:this.close,hasPrivateSpace:result.available,site,historyScope:this.surface==='study'?'study':'friend'});return this.web.start();}
       this.host.querySelectorAll('input,textarea,select,button').forEach(e=>e.disabled=false);this.host.querySelector('[data-stop]').disabled=true;
+      this.policy=readAssistantPolicy(this.api.account,this.surface==='study'?'study':'friend');this.renderPolicy();
       if(result.preferenceInference&&site){
         this.agent=new PersonalAgent(this.api.account,'private',{site});
         this.contextCompaction=Boolean(result.contextCompaction);
@@ -315,17 +364,27 @@ export class AssistantPanel {
       const settings=await this.api.request('/settings');
       if(this.disposed)return;
       this.status.classList.remove('error');this.status.textContent='已连接 Windows 私人空间';this.host.querySelector('[data-ai]').value=settings.aiUserId||'';this.shortcut=settings.shortcut||'Alt+j';this.host.querySelector('[data-shortcut]').value=this.shortcut;
-      try{const models=await this.api.request('/models');if(this.disposed)return;let choice=this.host.querySelector('[data-model-choice]');if(!choice){choice=document.createElement('select');choice.dataset.modelChoice='';choice.setAttribute('aria-label','选择已配置的私人AI');this.host.querySelector('[data-ai]').after(choice);}choice.replaceChildren(node('option','选择已配置的私人 AI'));choice.firstChild.value='';for(const model of models){const option=node('option',`${model.name} · ${model.runtime}（已配置）`);option.value=model.accountId;choice.append(option);}choice.onchange=()=>{if(choice.value)this.host.querySelector('[data-ai]').value=choice.value;this.updateModelButton();};if(!settings.aiUserId&&models.length)this.host.querySelector('[data-ai]').value=models[0].accountId;choice.value=this.host.querySelector('[data-ai]').value;choice.hidden=true;this.updateModelButton();}catch{/* 旧服务器无模型目录时可填写账号。 */}
+      try{const models=await this.api.request('/models');this.models=models;if(this.disposed)return;let choice=this.host.querySelector('[data-model-choice]');if(!choice){choice=document.createElement('select');choice.dataset.modelChoice='';choice.setAttribute('aria-label','选择已配置的私人AI');this.host.querySelector('[data-ai]').after(choice);}choice.replaceChildren(node('option','选择已配置的私人 AI'));choice.firstChild.value='';for(const model of models){const option=node('option',`${model.name} · ${model.runtime}（已配置）`);option.value=model.accountId;choice.append(option);}choice.onchange=()=>{if(choice.value)this.host.querySelector('[data-ai]').value=choice.value;this.updateModelButton();};if(!settings.aiUserId&&models.length)this.host.querySelector('[data-ai]').value=models[0].accountId;choice.value=this.host.querySelector('[data-ai]').value;choice.hidden=true;this.updateModelButton();}catch{/* 旧服务器无模型目录时可填写账号。 */}
+      this.inspector=mountAssistantInspector(this.host,{
+        models:()=>(this.models||[]).map(model=>({provider:'server',label:model.name||String(model.accountId),available:model.available,selected:String(model.accountId)===this.host.querySelector('[data-ai]').value,model})),
+        choose:item=>{if(this.generation||this.sending)throw new Error('结束当前回复后再切换模型。');this.host.querySelector('[data-ai]').value=String(item.model.accountId);this.updateModelButton();},
+        configure:()=>{const link=node('a','打开网页模型设置');link.href='/agent?mode=web';link.target='_blank';link.rel='noopener';this.status.replaceChildren(document.createTextNode('本机私人空间保持当前会话。'),link);},
+        skills:async()=>{if(!this.inspectorSkills){const result=await this.api.request('/skills');this.inspectorSkills=Array.isArray(result)?result:result.items||result.skills||[];}return this.inspectorSkills.map(skill=>({...skill,selected:this.selectedSkills.has(String(skill.id||skill.skillId))}));},
+        chooseSkill:(skill,selected)=>{const id=String(skill.id||skill.skillId);if(selected)this.selectedSkills.set(id,skill.name||skill.displayName||id);else this.selectedSkills.delete(id);this.renderMountedSkills();this.updateComposerState();},
+        memories:async()=>(await this.api.request('/memories')).map(memory=>({...memory,confirmed:true})),removeMemory:memory=>this.api.request('/memories/'+memory.id,{method:'DELETE'}),
+        context:()=>`${this.thread?'当前私人会话':'尚未选择私人会话'}；仅检索已授权的本机资料。实际命中片段显示在回答来源中。`,
+      });
+      this.inspector.refresh();
       await this.loadThreads();
       this.ready=!this.disposed;
     }catch(e){if(!this.disposed)this.error(e);}}
   tab(name){this.host.querySelectorAll('[data-area]').forEach(e=>e.hidden=e.dataset.area!==name);this.host.querySelectorAll('[data-tab]').forEach(e=>e.classList.toggle('active',e.dataset.tab===name));if(name==='documents')this.loadDocuments().catch(e=>this.error(e));if(name==='memories')this.loadMemories().catch(e=>this.error(e));if(name==='tools')this.loadActions().catch(e=>this.error(e));}
-  async loadActions(){if(!this.api.account)return;const items=await this.api.request('/tools/proposals'),host=this.host.querySelector('[data-action-cards]');host.replaceChildren();for(const item of items){const card=node('article','','assistant-item');card.append(node('strong',({send_message:'发送消息',publish_activity:'发布好友可见动态',update_profile:'修改本人资料'})[item.tool]||item.tool),node('pre',JSON.stringify(item.arguments,null,2)),node('small','状态：'+item.state));if(['pending','retryable'].includes(item.state)){const confirm=node('button',item.state==='retryable'?'核对并用原编号重试':'确认执行');confirm.onclick=async()=>{confirm.disabled=true;try{await this.api.request('/tools/confirm',{method:'POST',data:{id:item.id,digest:item.digest}});await this.loadActions();this.status.textContent='操作已由服务器确认';}catch(e){this.error(e);confirm.disabled=false;}};const cancel=node('button','取消');cancel.onclick=()=>this.api.request('/tools/cancel',{method:'POST',data:{id:item.id}}).then(()=>this.loadActions()).catch(e=>this.error(e));card.append(confirm,cancel);}host.append(card);}}
+  async loadActions(){if(!this.api.account)return;const items=await this.api.request('/tools/proposals'),host=this.host.querySelector('[data-action-cards]');host.replaceChildren();for(const item of items){const card=node('article','','assistant-item');card.append(node('strong',({send_message:'发送消息',publish_activity:'发布好友可见动态',update_profile:'修改本人资料'})[item.tool]||item.tool),node('pre',JSON.stringify(item.arguments,null,2)),node('small','状态：'+item.state));if(['pending','retryable'].includes(item.state)){const confirm=node('button',item.state==='retryable'?'核对并用原编号重试':'确认执行');confirm.disabled=!canWrite(this.policy);confirm.onclick=async()=>{confirm.disabled=true;try{this.requireWrite();await this.api.request('/tools/confirm',{method:'POST',data:{id:item.id,digest:item.digest}});await this.loadActions();this.status.textContent='操作已由服务器确认';}catch(e){this.error(e);confirm.disabled=false;}};const cancel=node('button','取消');cancel.onclick=()=>this.api.request('/tools/cancel',{method:'POST',data:{id:item.id}}).then(()=>this.loadActions()).catch(e=>this.error(e));card.append(confirm,cancel);}host.append(card);}}
   async loadMigration(){const items=await this.api.request('/migration/resources');const select=this.host.querySelector('[data-migration-resource]');select.replaceChildren(...items.map(item=>{const option=node('option',`${item.kind==='knowledge'?'资料':'AI对话'} · ${item.title}`);option.value=item.kind+':'+item.id;return option;}));this.host.querySelector('[data-migration-copy]').disabled=!items.length;await this.loadMigrationPages();}
   async loadMigrationPages(){const items=await this.api.request('/migration/pages');const host=this.host.querySelector('[data-migration-pages]');host.replaceChildren();for(const item of items){const card=node('article','','assistant-item');card.append(node('strong',`${item.kind==='knowledge'?'资料':'AI对话'} #${item.resource} · ${item.after}—${item.through}`),node('p',item.purged?'已核验，本页服务器文字正文已清除':item.attachments?'已核验；包含附件，服务器副本保留':'已核验；服务器副本保留'));if(!item.purged&&!item.attachments){const remove=node('button','另行清除本页服务器副本');remove.onclick=async()=>{if(!confirm('本机归档会再次校验，然后清除这一页的服务器文字正文。此操作不处理训练数据、附件或备份。确认继续？'))return;try{await this.api.request('/migration/purge',{method:'POST',data:{receiptId:item.id,confirmed:true}});await this.loadMigrationPages();}catch(e){this.error(e);}};card.append(remove);}host.append(card);}}
-  rememberThread(){try{sessionStorage.setItem('nebula:xiaoyan:windows:'+this.api.account,this.thread);}catch{}}
+  rememberThread(){try{sessionStorage.setItem('nebula:xiaoyan:windows:'+this.api.account+(this.surface==='study'?':study':''),this.thread);}catch{}}
   async loadThreads(){
-    const [primary, legacy] = await Promise.all(['friend','sidebar'].map(surface=>this.api.request('/threads?surface='+surface)));
+    const [primary=[], legacy=[]] = await Promise.all((this.surface==='study'?['study']:['friend','sidebar']).map(surface=>this.api.request('/threads?surface='+surface)));
     if(this.disposed)return;
     const threads=[...primary,...legacy];
     const groups=[];
@@ -341,16 +400,16 @@ export class AssistantPanel {
       button.onclick=()=>{this.thread=thread.id;this.select.value=thread.id;this.rememberThread();this.host.querySelector('[data-thread-menu]').hidden=true;this.loadMessages().catch(error=>this.error(error));};
       return button;
     }));
-    let remembered='';try{remembered=sessionStorage.getItem('nebula:xiaoyan:windows:'+this.api.account)||'';}catch{}
+    let remembered='';try{remembered=sessionStorage.getItem('nebula:xiaoyan:windows:'+this.api.account+(this.surface==='study'?':study':''))||'';}catch{}
     this.thread=[this.thread,remembered].find(id=>id&&threads.some(thread=>thread.id===id))||threads[0]?.id||'';
     this.select.value=this.thread;
     const selectedThread=threads.find(item=>String(item.id)===String(this.thread));
     const title=this.host.querySelector('[data-thread-title]');
     if(title) title.textContent=(selectedThread?.title||'新对话')+'⌄';
-    if(!this.thread){this.list.replaceChildren(this.emptyActions());return;}
+    if(!this.thread){this.list.replaceChildren(this.emptyActions());this.host.querySelector('[data-area=chat]')?.classList.add('assistant-chat-empty');return;}
     await this.loadMessages();
   }
-  async newThread(){const created=await this.api.request('/threads',{method:'POST',data:{surface:'friend',title:'新对话 '+new Date().toLocaleDateString()}});this.thread=created.id;this.rememberThread();await this.loadThreads();}
+  async newThread(){const created=await this.api.request('/threads',{method:'POST',data:{surface:this.surface==='study'?'study':'friend',title:'新对话 '+new Date().toLocaleDateString()}});this.thread=created.id;this.rememberThread();await this.loadThreads();}
   emptyActions(){
     const empty=node('div','','assistant-empty');
     empty.append(node('button','查岗位 · 找匹配机会'),node('button','复习今天 · 生成计划'),node('button','跑工具 · 处理一个任务'));
@@ -358,8 +417,22 @@ export class AssistantPanel {
     [...empty.children].forEach((button,index)=>button.onclick=()=>{this.input.value=prompts[index];this.updateComposerState();this.host.querySelector('.assistant-composer').requestSubmit();});
     return empty;
   }
-  bubble(message){const article=node('article','',`assistant-bubble ${message.role}`);article.dataset.request=message.requestId;article.append(node('small',message.role==='user'?'我':'小研'),node('p',message.body||'正在思考…'),node('small',({completed:'',streaming:'生成中',failed:'生成未完成',cancelled:'已停止'})[message.state]||message.state));return article;}
-  async loadMessages(){const thread=this.thread;const messages=await this.api.request('/threads/'+thread+'/messages');if(this.thread!==thread||this.disposed)return;this.list.replaceChildren(...messages.map(m=>this.bubble(m)));if(!messages.length)this.list.append(this.emptyActions());this.list.scrollTop=this.list.scrollHeight;const pending=messages.find(m=>m.role==='assistant'&&m.state==='streaming');if(pending&&!this.polling&&!this.sending){this.generation=pending.requestId;this.updateComposerState();this.poll();}}
+  bubble(message){
+    const article=node('article','',`assistant-bubble ${message.role}`);article.dataset.request=message.requestId;
+    const state=node('small',({completed:'',streaming:'生成中',failed:'生成未完成',cancelled:'已停止'})[message.state]??message.state??'');state.dataset.messageState='';
+    article.append(node('small',message.role==='user'?'我':'小研'),node('p',message.body||'正在思考…'),state);
+    if(message.role==='assistant'&&message.provenance){
+      const route=message.provenance,citations=route.citations||[];
+      article.append(node('small',`来源：服务器 AI 账号 #${route.modelId}；命中已授权资料 ${citations.length} 段。`,'assistant-answer-provenance'));
+      if(citations.length){const sources=node('details'),title=node('summary','查看本次实际引用');sources.append(title);for(const citation of citations)sources.append(node('p',`${citation.title} · ${citation.documentId}:${citation.chunkId}`));article.append(sources);}
+    }
+    if(message.id&&message.state!=='streaming'){
+      const remove=node('button','删除我的记录');remove.type='button';remove.className='assistant-delete-record';
+      remove.onclick=async()=>{if(this.sending||this.generation||!confirm('删除本机这条小研对话记录？此操作不能恢复。'))return;try{await this.api.request('/threads/'+this.thread+'/messages/'+message.id,{method:'DELETE'});if(this.agent)await conversationStore.remove(this.agent.scope,this.thread);await this.loadMessages();}catch(e){this.error(e);}};article.append(remove);
+    }
+    return article;
+  }
+  async loadMessages(){const thread=this.thread;const messages=await this.api.request('/threads/'+thread+'/messages');if(this.thread!==thread||this.disposed)return;this.list.replaceChildren(...messages.map(m=>this.bubble(m)));this.host.querySelector('[data-area=chat]')?.classList.toggle('assistant-chat-empty',!messages.length);if(!messages.length)this.list.append(this.emptyActions());this.list.scrollTop=this.list.scrollHeight;const pending=messages.find(m=>m.role==='assistant'&&m.state==='streaming');if(pending&&!this.polling&&!this.sending){this.generation=pending.requestId;this.updateComposerState();this.poll();}}
   inferPreferences(model, messages, { signal, maxTokens }) {
     const path='/preference-inference';
     return assistantInference({
@@ -370,6 +443,7 @@ export class AssistantPanel {
   }
 
   async runMountedSkills(query) {
+    this.requireWrite();
     this.sending=true;
     const controller=new AbortController();
     this.turnController=this.preparing=controller;
@@ -429,7 +503,7 @@ export class AssistantPanel {
         readHistory:async signal=>{
           if(!this.contextCompaction)return [];
           const rows=await this.api.request('/threads/'+threadId+'/messages?limit=30',{signal});
-          return rows.filter(row=>row.state==='completed').map(row=>({sequence:row.id,role:row.role,content:row.body}));
+          return completedTurns(rows.filter(row=>row.state==='completed').map(row=>({sequence:row.id,role:row.role,content:row.body})));
         },
         readCheckpoint:()=>this.contextCompaction?conversationStore.read(this.agent.scope,threadId).catch(()=>null):null,
         saveCheckpoint:checkpoint=>conversationStore.save(this.agent.scope,threadId,checkpoint),
@@ -442,7 +516,7 @@ export class AssistantPanel {
           stop.disabled=true;
           this.updateComposerState();
           const data={threadId,requestId,text,aiUserId};
-          if(plan.guidance)data.personalization=plan.guidance;
+          data.personalization=[policyGuidance(this.policy),plan.guidance].filter(Boolean).join('\n');
           if(plan.maxTokens!==512)data.maxOutputTokens=String(plan.maxTokens);
           if(plan.checkpoint){
             data.historyThrough=plan.checkpoint.through;
@@ -473,10 +547,11 @@ export class AssistantPanel {
     }
   }
   async poll(signal){if(this.polling||!this.generation||this.disposed)return;this.polling=true;const id=this.generation;this.select.disabled=true;this.host.querySelector('[data-stop]').disabled=false;this.updateComposerState();
-    try{while(this.generation===id&&!this.disposed){const result=await this.api.request('/generations/'+id,{signal});const bubble=[...this.list.querySelectorAll('.assistant-bubble.assistant')].find(e=>e.dataset.request===id);if(bubble){bubble.querySelector('p').textContent=result.body||'正在思考…';bubble.lastChild.textContent=result.state==='streaming'?'生成中':result.state==='cancelled'?'已停止':result.state==='failed'?'生成失败':'';}
+    try{while(this.generation===id&&!this.disposed){const result=await this.api.request('/generations/'+id,{signal});const bubble=[...this.list.querySelectorAll('.assistant-bubble.assistant')].find(e=>e.dataset.request===id);if(bubble){bubble.querySelector('p').textContent=result.body||'正在思考…';const state=bubble.querySelector('[data-message-state]');if(state)state.textContent=result.state==='streaming'?'生成中':result.state==='cancelled'?'已停止':result.state==='failed'?'生成失败':'';}
         const citations=this.host.querySelector('.assistant-citations');citations.replaceChildren(...(result.citations||[]).map(c=>{const details=node('details');details.append(node('summary','引用 · '+c.title),node('p',c.excerpt));return details;}));
         if(result.state!=='streaming'){
           this.generation='';
+          await this.loadMessages();
           if(!signal)this.status.textContent=result.error||({cancelled:'已停止',failed:'生成未完成'})[result.state]||'回答已保存在本机';
           return result;
         }
@@ -490,6 +565,6 @@ export class AssistantPanel {
     if(this.ready&&!this.disposed&&!this.browserAiDialog?.open)
       this.browserAiDialog=openBrowserAiDelegation({initialText,localApi:this.api});
   }
-  dispose(){this.disposed=true;this.turnController?.abort();this.agent?.dispose();this.preferenceDialog?.close();this.browserAiDialog?.close();this.mcpDialog?.close();this.web?.dispose();}
+  dispose(){this.inspector?.dispose();this.disposed=true;this.voice?.dispose();this.toolPickerLife?.abort();this.toolDialog?.close();this.turnController?.abort();this.agent?.dispose();this.preferenceDialog?.close();this.browserAiDialog?.close();this.mcpDialog?.close();this.web?.dispose();}
 }
-export { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=140e684974d82ee4';
+export { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=b027d982e87f8a43';

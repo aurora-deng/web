@@ -1,23 +1,51 @@
-import {mountMatlabResult} from './MatlabResult/MatlabResult.js?v=140e684974d82ee4';
-import {mountNavigation} from '../shared/AppNavigation/AppNavigation.js?v=140e684974d82ee4';
-import {mountLocalTools} from './LocalTools/LocalTools.js?v=140e684974d82ee4';
+import {mountMatlabResult} from './MatlabResult/MatlabResult.js?v=b027d982e87f8a43';
+import {mountNavigation} from '../shared/AppNavigation/AppNavigation.js?v=b027d982e87f8a43';
+import {mountLocalReader} from './LocalReader.js?v=b027d982e87f8a43';
+import {loadToolCatalog,toolHref} from '../shared/ToolCatalog/ToolCatalog.js?v=b027d982e87f8a43';
+import {mountToolDetail} from '../shared/ToolCatalog/ToolDetail.js?v=b027d982e87f8a43';
 
 mountNavigation('tools');
 mountMatlabResult();
+mountLocalReader();
 const workspace = document.querySelector('.tools-workspace');
 const cards = [...workspace.querySelectorAll('[data-tool-id]')];
-const groups = { study:['matlab','reader'], career:['jobs'], data:['crawler'], system:[] };
 const directory = document.getElementById('tools-directory');
+const directoryStatus = document.getElementById('tools-directory-status');
 const localHost = document.getElementById('tools-local');
 const recentKey = 'nebula:tool-recent';
 let registered = [];
 let localError = '';
+let nativeDetail;
+let catalog,ready=false;
+const builtins=[
+  {id:'jobs',label:'求职工作台',description:'岗位、简历、JD 对照与投递记录。',group:'career',available:true},
+  {id:'reader',label:'本地阅读与听书',description:'导入 TXT 或 Markdown，分章阅读并使用浏览器朗读。',group:'study',available:true},
+  {id:'matlab',label:'MATLAB 结果工作区',description:'查看计算回执、导入已有曲线与 JSON。计算需桌面端依赖。',group:'study',available:true},
+  {id:'crawler',label:'单页采集工作区',description:'核对采集范围、管理连接与查看采集回执。',group:'data',available:true},
+].map(item=>({...item,key:'workspace:'+item.id,channel:'workspace',href:'/tools/'+item.id}));
+const page=new AbortController();
+const directoryControls=document.createElement('div');directoryControls.className='v5-tool-controls';
+const toolSearch=document.createElement('input');toolSearch.type='search';toolSearch.placeholder='找一个工具';toolSearch.setAttribute('aria-label','搜索工具目录');directoryControls.append(toolSearch);
+const toolSources=document.createElement('select');toolSources.setAttribute('aria-label','工具运行位置');
+for(const [value,title]of [['','全部来源'],['workspace','网页工作区'],['local','本机'],['mcp','MCP'],['server','服务器']])toolSources.append(new Option(title,value));directoryControls.append(toolSources);directory.before(directoryControls);
+toolSearch.oninput=()=>render();toolSources.onchange=()=>render();
 
 function toolLink(id, label) {
   const item = document.createElement('a');
   item.className = 'ds-button';
-  item.href = '/tools/' + encodeURIComponent(id);
+  item.href = toolHref(id);
   item.textContent = label;
+  const spec=registered.find(spec=>spec.key===id);
+  if(spec){
+    if(spec.href)item.href=spec.href;
+    item.classList.add('v5-tool-directory-card');item.replaceChildren();
+    const channel=document.createElement('small');channel.textContent={workspace:'网页工作区',local:'本机',mcp:'MCP',server:'服务器'}[spec.channel]||'运行位置未提供';
+    const title=document.createElement('strong');title.textContent=spec.label;
+    const description=document.createElement('p');description.textContent=spec.description||'打开详情查看参数、所需权限与执行范围。';
+    const availability=document.createElement('span');availability.textContent=spec.available===true?'● 可用':spec.available===false?'○ 暂不可用':'◷ 状态未确认';availability.dataset.available=String(spec.available);
+    item.append(channel,title,description,availability);
+    if(spec.available===false){const reason=document.createElement('small');reason.textContent=spec.reason||spec.requires?.find(item=>!item.available)?.reason||'依赖尚未配置';item.append(reason);}
+  }
   return item;
 }
 
@@ -29,40 +57,62 @@ function recordTool(id) {
 }
 
 function render() {
-  const tab = new URLSearchParams(location.search).get('tab') || 'recent';
+  directoryStatus.textContent=ready?registered.length+' 个入口 · '+localError:'正在读取工具登记与当前账号权限…';
+  const tab = new URLSearchParams(location.search).get('tab') || 'all';
   const id = /^\/tools\/([a-z0-9_-]+)\/?$/.exec(location.pathname)?.[1];
+  const key=new URLSearchParams(location.search).get('tool')||registered.find(item=>item.channel==='local'&&item.id===id)?.key;
+  if(key){
+    directoryControls.hidden=true;
+    for(const card of cards)card.hidden=true;
+    directory.replaceChildren(Object.assign(document.createElement('a'),{href:'/tools',textContent:'返回工具目录'}));
+    localHost.hidden=false;
+    const spec=registered.find(item=>item.key===key);
+    if(!spec){nativeDetail?.life.abort();nativeDetail=null;localHost.textContent=ready?'此工具未登记、不可见或依赖未连接，请返回目录重新读取。':'正在读取工具定义…';return;}
+    if(nativeDetail?.id!==key){
+      nativeDetail?.life.abort();const life=new AbortController();nativeDetail={id:key,life};
+      mountToolDetail(localHost,spec,{catalog,signal:life.signal}).catch(error=>{if(!life.signal.aborted)localHost.textContent=error.message;});
+    }
+    recordTool(key);return;
+  }
   for (const card of cards) card.hidden = card.dataset.toolId !== id;
+  const service={matlab:'matlab',crawler:'public-page'}[id];
+  if(nativeDetail?.id!==service){
+    nativeDetail?.life.abort();nativeDetail=null;
+    if(service){
+      const card=cards.find(card=>card.dataset.toolId===id);
+      const host=card.querySelector('[data-mcp-detail]');
+      const reload=card.querySelector('[data-mcp-reload]');
+      const life=new AbortController();nativeDetail={id:service,life};
+      import('../settings/McpWorkspace/McpWorkspace.js?v=b027d982e87f8a43').then(({mountMcpWorkspace})=>{
+        if(!life.signal.aborted)return mountMcpWorkspace(host,reload,{signal:life.signal,serverId:service});
+      }).catch(error=>{if(!life.signal.aborted)host.textContent=error.message;});
+    }
+  }
   directory.replaceChildren();
   localHost.hidden = true;
   if (id) {
+    directoryControls.hidden=true;
     const back = document.createElement('a');
-    back.href = '/tools?tab=' + (Object.keys(groups).find(group => groups[group].includes(id)) || 'system');
+    back.href = '/tools';
     back.textContent = '返回工具目录';
     directory.append(back);
-    const local = registered.find(item => item.id === id);
-    if (local) {
-      localHost.hidden = false;
-      local.show();
-    } else if (!cards.some(card => card.dataset.toolId === id)) {
+    if (!cards.some(card => card.dataset.toolId === id)) {
       directory.append(Object.assign(document.createElement('p'), {
-        textContent: localError || '正在读取已登记的本机工具…',
+        textContent: ready?'此工具未登记或不属于当前账号的可见目录。':localError || '正在读取已登记的本机工具…',
       }));
     }
-    if (local || cards.some(card => card.dataset.toolId === id)) recordTool(id);
     return;
   }
   let recent = [];
   try { recent = JSON.parse(sessionStorage.getItem(recentKey) || '[]'); } catch { /* Optional history. */ }
-  const descriptions = new Map([
-    ...cards.map(card => [card.dataset.toolId, card.querySelector('h2').textContent]),
-    ...registered.map(item => [item.id, item.label]),
-  ]);
-  const ids = tab === 'recent' ? (recent.length ? recent : Object.values(groups).flat())
-    : [...(groups[tab] || []), ...(tab === 'system' ? registered.map(item => item.id) : [])];
-  for (const item of ids) if (descriptions.has(item)) directory.append(toolLink(item, descriptions.get(item)));
+  const items=tab==='all'?registered:tab==='recent'?(recent.some(key=>registered.some(item=>item.key===key))?
+    recent.map(key=>registered.find(item=>item.key===key)).filter(Boolean):registered):registered.filter(item=>item.group===tab);
+  directoryControls.hidden=false;
+  const term=toolSearch.value.trim().toLocaleLowerCase();
+  for (const item of items.filter(item=>(!toolSources.value||item.channel===toolSources.value)&&(!term||[item.label,item.description,item.id].filter(Boolean).join(' ').toLocaleLowerCase().includes(term))))directory.append(toolLink(item.key,item.label+(item.available?'':' · 需配置')));
   if (!directory.childElementCount) {
     const note = document.createElement('p');
-    note.textContent = tab === 'recent' ? '还没有最近使用的工具。' : localError || '正在读取本机工具…';
+    note.textContent = ready ? localError||'当前分组没有可读取的已登记工具。' : '正在读取工具目录…';
     directory.append(note);
     if (tab === 'recent') {
       const link = document.createElement('a');
@@ -75,59 +125,8 @@ function render() {
 
 window.addEventListener('popstate', render);
 render();
-mountLocalTools(localHost).then(items => { registered = items; localError = '该工具不可用或未登记。'; render(); })
-  .catch(error => { localError = error.message; render(); });
+loadToolCatalog({signal:page.signal}).then(result=>{catalog=result;registered=[...builtins,...result.items];ready=true;localError=result.errors.join(' ');render();})
+  .catch(error=>{if(!page.signal.aborted){ready=true;localError=error.message;render();}});
 
-const form = document.getElementById('crawl-form');
-const output = document.getElementById('crawl-command');
-const status = document.getElementById('crawl-status');
-
-form.addEventListener('submit', event => {
-  event.preventDefault(); output.hidden = true; output.textContent = '';
-  try {
-    const target = new URL(document.getElementById('crawl-url').value);
-    if (target.protocol !== 'https:' || !target.hostname.includes('.') || target.username || target.password ||
-        (target.port && target.port !== '443') || document.getElementById('crawl-ack').checked !== true) {
-      throw new Error('仅能为已核对使用规则的公开 HTTPS 域名生成命令。');
-    }
-    if (/(?:token|auth|session|cookie|password|secret|api[_-]?key|code)/i.test([...target.searchParams.keys()].join(' '))) {
-      throw new Error('网址疑似含凭据参数，请先移除。');
-    }
-    // Single-quote escaping is for PowerShell display only; the Python CLI
-    // performs its own domain, DNS, robots and response checks before fetching.
-    const quote = value => `'${value.replaceAll("'", "''")}'`;
-    const parser = document.getElementById('crawl-engine').value === 'scrapling' ? ' --engine scrapling' : '';
-    output.textContent = `python -m tools.crawler.safe_fetch ${quote(target.href)} --allow-host ${quote(target.hostname)} --ack-policy${parser}`;
-    output.hidden = false;
-    status.textContent = '命令已生成；运行前仍须人工核对站点规则，CLI 会再次校验。';
-  } catch (error) {
-    status.textContent = error instanceof TypeError ? '网址格式无效。' : error.message;
-  }
-});
-
-document.getElementById('matlab-form').addEventListener('submit', event => {
-  event.preventDefault();
-  const result = document.getElementById('matlab-command');
-  const status = document.getElementById('matlab-status');
-  result.hidden = true; result.textContent = '';
-  try {
-    const raw = document.getElementById('matlab-coefficients').value.split(',').map(value => value.trim());
-    if (raw.length < 2 || raw.length > 8 || raw.some(value => !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value)))
-      throw new Error('请填写 2–8 个有限数值系数，用英文逗号分隔。');
-    const coefficients = raw.map(Number), xMin = Number(document.getElementById('matlab-min').value);
-    const xMax = Number(document.getElementById('matlab-max').value);
-    const samples = Number(document.getElementById('matlab-samples').value);
-    if (coefficients.some(value => !Number.isFinite(value) || Math.abs(value) > 1e6) || coefficients[0] === 0 ||
-        !Number.isFinite(xMin) || !Number.isFinite(xMax) || Math.abs(xMin) > 1e6 || Math.abs(xMax) > 1e6 ||
-        xMin >= xMax || xMax - xMin > 1e4 || !Number.isInteger(samples) || samples < 2 || samples > 501)
-      throw new Error('系数或范围超限；请检查首项不为零、x 最小值小于最大值。');
-    const spec = {coefficients, x_min:xMin, x_max:xMax, samples};
-    const blob = new Blob([JSON.stringify(spec, null, 2) + '\n'], {type:'application/json'});
-    const url = URL.createObjectURL(blob), link = document.createElement('a');
-    link.href = url; link.download = 'matlab-worksheet.json'; link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-    result.textContent = 'python -m tools.matlab.worksheet .\\matlab-worksheet.json --png .\\plot.png --result .\\matlab-result.json --script .\\worksheet.m';
-    result.hidden = false;
-    status.textContent = '题目 JSON 已下载；在项目根目录运行显示的本机命令。没有 MATLAB/Engine 时会明确报错。';
-  } catch (error) { status.textContent = error.message; }
-});
+window.addEventListener('pagehide',()=>{page.abort();nativeDetail?.life.abort();},{once:true});
+window.addEventListener('nebula:user',()=>{page.abort();nativeDetail?.life.abort();directory.textContent='账号已改变，请刷新工具目录。';localHost.replaceChildren();for(const card of cards)card.hidden=true;},{signal:page.signal});

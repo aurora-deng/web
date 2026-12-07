@@ -1,10 +1,20 @@
-import {mountStudyOcrBridge} from '../StudyOcrBridge/StudyOcrBridge.js?v=140e684974d82ee4';
-import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=140e684974d82ee4';
-import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=140e684974d82ee4';
-import { accountEntry } from '../../shared/AccountSession/AccountSession.js?v=140e684974d82ee4';
+import {mountStudyOcrBridge} from '../StudyOcrBridge/StudyOcrBridge.js?v=b027d982e87f8a43';
+import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=b027d982e87f8a43';
+import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=b027d982e87f8a43';
+import { accountEntry } from '../../shared/AccountSession/AccountSession.js?v=b027d982e87f8a43';
+import { studyViews } from '../../shared/DesignSystem/StudyNavigation.js?v=b027d982e87f8a43';
+import { mountTheme } from '../../shared/Theme/Theme.js?v=b027d982e87f8a43';
 
 const api = new BusinessApi();
 mountNavigation('study', { api });
+if(new URLSearchParams(location.search).get('demo')==='1'){
+  const demo=document.createElement('button');demo.type='button';demo.textContent='导入演示数据（仅追加）';demo.dataset.importDemo='';
+  document.querySelector('.study-actions').prepend(demo);
+  demo.onclick=async()=>{demo.disabled=true;try{const {importStudyDemo}=await import('./StudyDemoData.js?v=b027d982e87f8a43');const result=await importStudyDemo();demo.textContent=result.added?'已追加 '+result.added+' 条演示记录，刷新查看':'演示记录已存在';}catch(error){document.getElementById('study-sync-state').textContent=error.message;}finally{demo.disabled=false;}};
+}
+const themeButton=document.createElement('button');
+themeButton.type='button';themeButton.className='icon-button';
+document.querySelector('.study-actions').append(themeButton);mountTheme(themeButton);
 const element = id => document.getElementById(id);
 const status = element('study-sync-state');
 const surface = element('study-surface');
@@ -12,12 +22,7 @@ const entry = element('study-entry');
 const download = element('study-download-settings');
 const switchAccount = element('study-switch-account');
 const sections = element('study-sections');
-const views = new Map([
-  ['overview', '概览'], ['timeline', '时间线'], ['schools', '院校'], ['scores', '分数线'],
-  ['papers', '试卷'], ['resources', '资料'], ['mistakes', '错题'], ['review', '复习'],
-  ['mindmaps', '导图'], ['mood', '心情'], ['exams', '考试'], ['notifications', '通知'],
-  ['assistant', '助手'], ['connection', '连接'],
-]);
+const views = new Map(studyViews);
 const scopePath = /^\/api\/study\/[a-f0-9]{32}\/$/;
 const accountId = /^[1-9][0-9]{0,19}$/;
 const current = () => location.pathname + location.search + location.hash;
@@ -36,6 +41,7 @@ function requestedView() {
 }
 
 function markView(view) {
+  document.querySelector('.study-toolbar h1').textContent=views.get(view)||'研途备考';
   for (const link of sections.querySelectorAll('a')) {
     if (link.dataset.studyView === view) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -102,7 +108,9 @@ function mountWorkspace(session) {
   scope = session.scope;
   frame = document.createElement('iframe');
   frame.title = '研途学习工作区';
-  frame.src = session.url + (location.hash === '#download-settings' ? location.hash : '');
+  frame.style.visibility='hidden';
+  frame.setAttribute('aria-busy','true');
+  frame.src = session.url + '?view='+encodeURIComponent(requestedView())+'&embed=v5'+ (location.hash === '#download-settings' ? location.hash : '');
   frame.addEventListener('load', () => {
     const view = requestedView();
     markView(view);
@@ -173,6 +181,10 @@ element('study-progress').addEventListener('click', event => {
 });
 window.addEventListener('message', event => {
   if (!frame || event.origin !== location.origin || event.source !== frame.contentWindow) return;
+  if(event.data?.type==='nebula-study-ready'&&views.has(event.data.view)){
+    if(event.data.view!==requestedView())return;
+    frame.dataset.ready='true';frame.style.visibility='visible';frame.removeAttribute('aria-busy');
+  }
   if (event.data?.type === 'nebula-study-session-changed') refreshIdentity();
   if (event.data?.type === 'nebula-study-progress') {
     const {todo,done,streakDays} = event.data;
@@ -190,6 +202,7 @@ window.addEventListener('message', event => {
     }
   }
   if (event.data?.type === 'nebula-study-view' && views.has(event.data.view)) {
+    if(frame.dataset.ready!=='true')return;
     const view = event.data.view;
     if (requestedView() !== view) {
       const url = new URL(location.href);

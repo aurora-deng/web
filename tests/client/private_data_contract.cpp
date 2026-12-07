@@ -21,5 +21,13 @@ int main(){try{
     knowledge.configure(docId,false,true);check(knowledge.search("Reactor").empty(),"disabled document retrieved");knowledge.configure(docId,true,true);
     check(LocalKnowledge::terms("hello 世界").contains("世界"),"CJK bigram missing");}
     {SqliteStore db(file);LocalKnowledge knowledge(db);PrivateHistory history(db);check(history.messages(friendId).size()==2,"local history lost after reopen");check(knowledge.documents().size()==1,"local documents lost after reopen");knowledge.remove(docId);check(knowledge.search("网络").empty(),"deleted chunks/terms remain");}
+    {SqliteStore db(file);PrivateHistory history(db);const auto separate=history.createThread("friend","删除校验");
+    const auto one=history.append(separate.id,"delete-one","user","仅删除这一条","completed");
+    history.append(separate.id,"keep-two","assistant","应保留","completed");
+    history.removeMessage(separate.id,one.id);check(history.messages(separate.id).size()==1,"single delete removed wrong records");
+    check(history.messages(friendId).size()==2,"delete crossed thread boundary");history.clearMessages(separate.id);
+    const auto study=history.createThread("study","学习入口独立历史");history.append(study.id,"study-one","user","学习记录","completed");
+    check(history.threads("study").size()==1,"study history missing");for(const auto&t:history.threads("friend"))check(t.id!=study.id,"study history leaked into friend entry");
+    check(history.messages(separate.id).empty(),"clear did not remove local records");check(history.memories().size()==1,"clear removed long-term memories");}
     std::cout<<"PASS separate private histories, terminal cancellation, confirmed memory, authorized CJK lexical retrieval and restart persistence\n";
 }catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}}

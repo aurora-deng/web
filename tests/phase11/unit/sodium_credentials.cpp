@@ -15,6 +15,24 @@ using namespace webserver::phase11;
 namespace
 {
 
+class RecordingDeviceSessions final : public IDeviceSessions
+{
+public:
+    explicit RecordingDeviceSessions(ISessionRepository& sessions):sessions_(sessions){}
+    DeviceClaim issued;
+    void issue(const Session& session,const DeviceClaim& device,TimePoint)override {
+        requireValid(device);issued=device;sessions_.createSession(session);
+    }
+    bool heartbeat(const std::string&,TimePoint)override{return true;}
+    void activity(const std::string&,TimePoint)override{}
+    std::string endReason(const std::string&)const override{return {};}
+    std::vector<AccountDevice> list(UserId,TimePoint)const override{return {};}
+    void revoke(UserId,const std::string&,TimePoint)override{}
+private:
+    ISessionRepository& sessions_;
+    static void requireValid(const DeviceClaim& claim){if(!validDevice(claim))throw std::runtime_error("invalid issued device ID");}
+};
+
 constexpr std::string_view kTestTokenHashKey =
     "000102030405060708090a0b0c0d0e0f"
     "101112131415161718191a1b1c1d1e1f";
@@ -113,8 +131,12 @@ void verifyAuthFlow()
                 "wrong password returned the wrong application error");
     }
 
+    auto devices=std::make_shared<RecordingDeviceSessions>(store);
+    auth.setDeviceSessions(devices);
     const auto login = auth.login(
         "sodium_user", "strong-password", now, "127.0.0.1");
+    require(validDevice(devices->issued) && devices->issued.label=="浏览器",
+            "legacy login must generate a valid opaque device ID from the versioned hash");
     require(auth.authenticate(login.sessionToken, now).has_value(),
             "fresh session did not authenticate");
     require(auth.verifyCsrf(login.sessionToken, login.csrfToken, now),

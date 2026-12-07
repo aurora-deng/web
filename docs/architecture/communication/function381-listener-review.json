@@ -1,0 +1,21 @@
+{
+  "schema": "reviewed-frozen-core-evolution-v1",
+  "baseCommit": "861d4dd008bd2c043ea0f7f0be1508c06abcb09d",
+  "scope": "explicit IPv4 listener binding for an approved loopback-only test preview",
+  "authorization": "The exact two source files were included in the approved integration inventory; no additional core changes are introduced by this baseline record.",
+  "compatibility": "Default IPv4 all-interface behavior is unchanged; explicit addresses are validated with inet_pton before startup. The configured address applies to HTTP and TLS listeners.",
+  "unchangedFrozenFiles": 150,
+  "files": [
+    {
+      "path": "backend/server/Runtime/ServerRuntime.cpp",
+      "before": "d0c0d3b2e0b0c7fbd0f75e8242c53f04c360dc4ecfc6326252f802ffdbed48a4",
+      "after": "13137d10aed5fc2c5abd8badee107cfb1a344ffda7495a780a62e1ed1b9e91c1"
+    },
+    {
+      "path": "backend/server/Runtime/ServerRuntime.h",
+      "before": "bf581fb7c16e46a13d51142f54108f7d28ff51e77c2488db514c0c6ac2dbdaa2",
+      "after": "0b89634f3dd42b6b1ca91aaa86580f8b0b6e6c16c7914746c5f2dcbacf9a8176"
+    }
+  ],
+  "validation": "The corresponding VM candidate was built and its seven test service ports were verified as loopback-only. The unchanged strict frozen-file check is rerun against the updated approved baseline."
+}

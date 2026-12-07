@@ -43,11 +43,21 @@ class AgentRoutes(unittest.TestCase):
     def test_control_page_and_assets_stay_native_with_public_snapshot_enabled(self):
         for serve in (False, True):
             config = self.config(serve)
-            for path in ('/phase11/agent-control', '/phase11/agent-control/', '/phase11/agent-control/app.js'):
+            for path in ('/phase11/agent-control', '/phase11/agent-control/', '/phase11/agent-control/app.js',
+                         '/phase11/agent-control/WorkflowCanvas.js', '/phase11/agent-control/SchemaForm/SchemaForm.js'):
                 with self.subTest(serve=serve, path=path):
                     route = selected(config, path)
                     self.assertEqual(route['name'], 'agent_control_page')
                     self.assertNotEqual(route['route']['cluster'], 'nebula_study')
+
+    def test_native_script_allowlist_keeps_auth_and_javascript_mime(self):
+        source = (ROOT / 'backend/application/modules/agentcontrol/transport/AgentControlHttp/AgentControlHttp.cpp').read_text(encoding='utf-8')
+        for asset in ('WorkflowCanvas.js', 'SchemaForm/SchemaForm.js'):
+            self.assertIn('router.GET("/phase11/agent-control/' + asset + '"', source)
+            self.assertTrue((ROOT / 'frontend/phase11/agent-control' / asset).is_file())
+        self.assertIn('(void)requireAccess(context);', source)
+        self.assertIn('std::filesystem::path(name).extension() == ".js"', source)
+        self.assertIn('text/javascript; charset=utf-8', source)
 
     def test_permission_workspace_stays_native_with_public_snapshot_enabled(self):
         for serve in (False, True):
@@ -66,11 +76,11 @@ class AgentRoutes(unittest.TestCase):
             root = Path(folder)
             for rel in ('index.html', 'study/index.html', 'asset-manifest.json',
                         'agent-control/index.html', 'agent-control/app.js', 'agent-control/style.css',
+                        'agent-control/WorkflowCanvas.js', 'agent-control/SchemaForm/SchemaForm.js',
                         'admin/permissions/index.html', 'admin/permissions/app.js', 'admin/permissions/style.css'):
                 p = root / rel
                 p.parent.mkdir(parents=True, exist_ok=True)
-                p.write_text('{"version":"0123456789abcdef"}' if rel == 'asset-manifest.json'
-                             else 'fixture', encoding='utf8')
+                p.write_text('{"version":"0000000000000000"}' if rel == 'asset-manifest.json' else 'fixture', encoding='utf8')
             snapshot = FrontendSnapshot(root)
             self.assertIsNotNone(snapshot.asset('/phase11/'))
             self.assertIsNotNone(snapshot.asset('/phase11/study/'))

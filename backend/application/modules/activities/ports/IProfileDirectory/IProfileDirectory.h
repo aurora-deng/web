@@ -6,6 +6,7 @@ struct PublicProfile {
     Id id{};std::string username,name,biography,avatarUrl;
     bool self{},ai{},showBiography{true},showAvatar{true};
     bool allowTreeFriendRequests{},friendship{},blocked{},pendingRequest{};
+    std::uint64_t following{},followers{},activities{},stories{},publicWishes{};
 };
 class IProfileDirectory {
 public:

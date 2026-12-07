@@ -1,5 +1,5 @@
-import { contactsApi } from "../ContactsApi/ContactsApi.js?v=140e684974d82ee4";
-import { createChatScope } from '../../chat/ChatScope/ChatScope.js?v=140e684974d82ee4';
+import { contactsApi } from "../ContactsApi/ContactsApi.js?v=b027d982e87f8a43";
+import { createChatScope } from '../../chat/ChatScope/ChatScope.js?v=b027d982e87f8a43';
 export const dependencies={"resources":["$","elements"],"commands":["setStatus","setButtonBusy","api","loadContacts","loadMoreFollows","submitFollow"],"types":[],"events":true};
 /** Contacts UI subscriptions. All listeners belong to the page lifecycle. */
 export function bindContacts(context) {
@@ -32,6 +32,7 @@ listen($('#friend-request-form'), 'submit', async event => {
     await api(contactsApi.postFriendRequests({}), { method: 'POST', body: JSON.stringify({ receiverId }) });
     form.reset();
     setStatus($('#friend-status'), '好友申请已发送。', 'success');
+    await loadContacts();
   } catch (error) { setStatus($('#friend-status'), error.message, 'error'); }
   finally { setButtonBusy(button, false); }
 });

@@ -115,6 +115,12 @@ int main()
          "new sanitized response", "consent-v1", true}, now);
     CHECK(resubmitted.id != candidate.id);
     CHECK(training.trainingCandidates(owner.id).size() == 2);
+    const auto personalResponse=chat.sendText(ai.id,conversation.id,"training-personal-source","synthetic",now);
+    const auto protectedCandidate=training.submitTrainingCandidate(
+        {owner.id,personalResponse.message.id,"联系 learner@example.test", "电话 19900000000", "consent-v1",true},now);
+    CHECK(protectedCandidate.sanitizedPrompt.find("learner@example.test")==std::string::npos);
+    CHECK(protectedCandidate.sanitizedResponse.find("19900000000")==std::string::npos);
+    CHECK(training.revokeTrainingCandidate(protectedCandidate.id,owner.id).state==TrainingCandidateState::Revoked);
 
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);

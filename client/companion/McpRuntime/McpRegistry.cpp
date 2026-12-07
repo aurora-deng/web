@@ -26,6 +26,11 @@ void addServer(ServerCatalog& result,const j::object& record) {
     server.id=required(record,"id",40);
     server.label=required(record,"label",120);
     server.transport=required(record,"transport",8);
+    if(record.contains("group")){
+        server.group=required(record,"group",8);
+        if(server.group!="study"&&server.group!="career"&&server.group!="data"&&server.group!="system")
+            throw std::runtime_error("MCP 工具分组无效。");
+    }
     if(!mcpName(server.id,40)) throw std::runtime_error("MCP 服务编号无效。");
     server.connection={{"transport",server.transport}};
     if(server.transport=="stdio") {
@@ -90,6 +95,8 @@ ServerCatalog loadMcpRegistry(const std::filesystem::path& path,const std::files
         for(auto& argument:arguments) args.push_back(std::move(argument));
         addServer(result,{{"id",id},{"label",label},{"transport","stdio"},{"program",utf8(python)},
             {"args",std::move(args)},{"tools",std::move(tools)}});
+        result.at(id).trustedBuiltin=true;
+        result.at(id).group=std::string_view(id)=="matlab"?"study":std::string_view(id)=="public-page"?"data":"system";
     };
     add("matlab","MATLAB 多项式",L"worksheet.py",{j::object{{"name","polynomial"},{"effect","read"}}});
     add("public-page","合规单页采集",L"safe_fetch.py",{j::object{{"name","collect_public_page"},{"effect","read"}}});

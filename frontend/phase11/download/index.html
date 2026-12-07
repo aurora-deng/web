@@ -5,17 +5,22 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark light">
   <title>下载客户端 · NEBULA</title>
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=140e684974d82ee4">
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=140e684974d82ee4">
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/workspaces.css?v=140e684974d82ee4">
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/components.css?v=140e684974d82ee4">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=b027d982e87f8a43">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=b027d982e87f8a43">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/workspaces.css?v=b027d982e87f8a43">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/components.css?v=b027d982e87f8a43">
 </head>
 <body class="download-page">
   <main class="download-state" aria-labelledby="download-title">
     <p class="download-eyebrow">NEBULA · 客户端</p>
-    <h1 id="download-title">桌面客户端尚未发布</h1>
-    <p>目前没有经过签名与验收的安装包。你可以继续使用网页版；安装包准备好后，这里会显示经过校验的下载入口。</p>
+    <h1 id="download-title">正在检查客户端状态…</h1>
+    <p id="download-status" role="status" aria-live="polite">正在读取本站发布信息。</p>
+    <ul id="download-details"></ul>
+    <button id="download-package" class="ds-button" data-variant="primary" hidden>下载并校验安装包</button>
+    <button id="download-cancel" class="ds-button" hidden>取消下载</button>
+    <button id="download-retry" class="ds-button" disabled>重新检查</button>
     <a class="ds-button" data-variant="primary" href="/study">继续使用网页版</a>
+    <noscript>目前没有公开安装包。请启用 JavaScript 后检查发布状态，或继续使用网页版。</noscript>
   </main>
   <style>
     .download-page { display:grid; place-items:center; min-height:100dvh; margin:0; padding:24px; background:var(--bg); color:var(--text); font-family:var(--font-sans); }
@@ -25,5 +30,6 @@
     .download-state p:not(.download-eyebrow) { color:var(--text-muted); line-height:1.6; }
     .download-state .ds-button { margin-top:12px; }
   </style>
+  <script type="module" src="/phase11/download/DownloadWorkspace.js?v=b027d982e87f8a43"></script>
 </body>
 </html>

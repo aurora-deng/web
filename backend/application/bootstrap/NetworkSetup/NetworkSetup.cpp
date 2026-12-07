@@ -19,6 +19,8 @@ void configureNetwork(ServerRuntime&server,bool productionMode){
                 throw std::invalid_argument("WEB_SERVER_PORT must be in [1, 65535]");
             server.setPort(static_cast<int>(value));
         }
+        if (const char *address = std::getenv("WEB_SERVER_BIND_ADDRESS"))
+            server.setBindAddress(address);
         // 同时设置证书和私钥才开启独立 HTTPS 端口。ALPN 在此端口选 h2/http/1.1；
         // 8080 明文入口仍保留 HTTP/1.1 与 prior-knowledge h2c。
         if (const char *cert = std::getenv("WEB_TLS_CERT")) {

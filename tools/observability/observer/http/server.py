@@ -66,6 +66,8 @@ def stop_requested(*_):
 PATHS = {"/": ("index.html", "text/html; charset=utf-8"),
          "/app.js": ("app.js", "text/javascript; charset=utf-8"),
          "/workspace.js": ("workspace.js", "text/javascript; charset=utf-8"),
+         "/reference-v5.js": ("reference-v5.js", "text/javascript; charset=utf-8"),
+         "/reference-v5.css": ("reference-v5.css", "text/css; charset=utf-8"),
          "/explore.js": ("explore.js", "text/javascript; charset=utf-8"),
          "/query_editor.js": ("query_editor.js", "text/javascript; charset=utf-8"),
          "/logs.js": ("logs.js", "text/javascript; charset=utf-8"),

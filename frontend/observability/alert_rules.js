@@ -69,7 +69,7 @@ function showRule(rule,ctx) {
     ()=>perform("alert/save",{...rule,enabled:!rule.enabled})),button("删除",()=>{
     if(confirm("删除告警规则「"+rule.name+"」？"))perform("alert/delete",{id:rule.id,revision:rule.revision});
   }));
-  panel.append(header,command,el("p",brief(rule.result,rule.unit),"notice"));
+  panel.append(header,command,el("p",brief(rule.result,rule.unit),"notice"),el('p','ⓘ 规则触发 ≠ 通知已发送。当前卡片只表示规则判定，通知渠道需另行确认。','muted'));
   if(rule.impact)panel.append(el("p",rule.impact));
   if(rule.result.labels)panel.append(el("p",labelText(rule.result.labels),"muted"));
   if(rule.result.error)panel.append(el("p",rule.result.error,"bad"));

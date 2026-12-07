@@ -1,5 +1,6 @@
-import {LocalAssistantApi} from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=140e684974d82ee4';
-import {mcpParameters} from './McpParameters.js?v=140e684974d82ee4';
+import {LocalAssistantApi} from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=b027d982e87f8a43';
+import {mcpParameters} from './McpParameters.js?v=b027d982e87f8a43';
+import {showToolResult} from '../../shared/ToolCatalog/ToolResult.js?v=b027d982e87f8a43';
 
 const states={queued:'已排队',running:'正在运行',completed:'已完成',failed:'执行失败',cancelled:'已取消',uncertain:'待核对'};
 const running=new Set(['queued','running']);
@@ -47,16 +48,15 @@ function resultExcerpt(task, chunks, result) {
   return (text || (result ? JSON.stringify(result) : '')).slice(0, 2000);
 }
 
-export async function mountMcpWorkspace(root,reload,{signal,onResult}={}) {
+export async function mountMcpWorkspace(root,reload,{signal,onResult,serverId,toolId,api=new LocalAssistantApi()}={}) {
   if (!document.querySelector('[data-mcp-style]')) {
     const link = element('link');
     link.rel = 'stylesheet';
-    link.href = new URL('./McpWorkspace.css?v=140e684974d82ee4', import.meta.url).href;
+    link.href = new URL('./McpWorkspace.css?v=b027d982e87f8a43', import.meta.url).href;
     link.dataset.mcpStyle = '';
     document.head.append(link);
   }
   root.classList.add('mcp-workspace');
-  const api=new LocalAssistantApi();
   const life=new AbortController();
   const status=element('p','正在确认本机连接…');
   status.setAttribute('role','status');
@@ -108,7 +108,7 @@ export async function mountMcpWorkspace(root,reload,{signal,onResult}={}) {
   }
 
   const stop = control('停止全部 MCP 操作', async () => {
-    if (!confirm('停止当前账号排队或运行的 MCP 操作，并撤销全部临时授权？')) return;
+    if (!confirm('停止当前账号排队或运行的 MCP 操作，并撤销包括长期许可在内的全部工具授权？')) return;
     await command('/stop-all', { confirmed: true });
     status.textContent = '已撤销全部授权并请求停止。被中断的写入会在回执中标为待核对。';
     await Promise.all([loadServers(), pollTasks()]);
@@ -119,7 +119,7 @@ export async function mountMcpWorkspace(root,reload,{signal,onResult}={}) {
   async function loadAudit() {
     const data = await call('/audit');
     if (life.signal.aborted) return;
-    auditList.replaceChildren(...data.items.map(item => {
+    auditList.replaceChildren(...data.items.filter(item=>!serverId||item.server===serverId).map(item => {
       const date = new Date(item.at).toLocaleString('zh-CN');
       const outcome = states[item.outcome] || item.outcome;
       const row = element('li');
@@ -148,18 +148,24 @@ export async function mountMcpWorkspace(root,reload,{signal,onResult}={}) {
     const remote=server.transport==='https';
     const effect=server.id === 'office' ? '生成可下载的文件' : tool.effect==='write'?'可能修改目标服务的数据':'登记为只读';
     block.append(element('p',effect),schema,actions);
+    if(server.transport==='stdio')block.append(element('small','此程序沿用当前 Windows 用户权限。NEBULA 的进程限制不等于操作系统沙箱；外部程序可能自行联网。'));
     const revoke=control('撤销授权',async()=>{
       await command('/revoke',{server:server.id,tool:tool.name});
       status.textContent='已撤销此工具的授权。';
       await loadServers();
     });
     if(tool.authorized)actions.append(revoke);
-    else actions.append(control('授权 2 分钟',async()=>{
-      if(!confirm('授权 '+tool.name+'。'+effect+'，每次执行仍需核对参数。'))return;
-      await command('/authorize',{server:server.id,tool:tool.name,confirmed:true});
-      status.textContent='已授权 2 分钟。';
-      await loadServers();
-    }));
+    else {
+      const modes=[['once','仅本次']];
+      if(tool.effect==='read')modes.push(['session','当前会话 · 最长 2 小时']);
+      if(tool.effect==='read'&&server.trustedBuiltin)modes.push(['always','长期允许此内置只读工具']);
+      for(const [mode,label] of modes)actions.append(control(label,async()=>{
+        if(!confirm('授权 '+tool.name+'：'+label+'。'+effect+'，执行前仍需核对参数。'))return;
+        await command('/authorize',{server:server.id,tool:tool.name,confirmed:true,mode});
+        status.textContent='授权已保存，可预览本次参数。';
+        await loadServers();
+      }));
+    }
     const key = server.id + ':' + tool.name;
     const input = mcpParameters(server.id, tool.name, inputs.get(key));
     const preview=control('预览参数',async()=>{
@@ -169,12 +175,19 @@ export async function mountMcpWorkspace(root,reload,{signal,onResult}={}) {
       const draft=await command('/preview',{server:server.id,tool:tool.name,arguments:args});
       openPreview(server,draft);
     });
-    preview.disabled=!tool.authorized || tool.cooldownSeconds > 0;
+    preview.disabled=!tool.authorized || tool.cooldownSeconds > 0 || tool.available===false;
+    if(tool.available===false)block.append(element('p',tool.unavailableReason||'工具依赖未就绪，请先核对安装指引。'));
     if (tool.cooldownSeconds > 0) block.append(element('p',
-      '连续两次执行失败，预计 ' + tool.cooldownSeconds + ' 秒后可重试。到时请重新读取。'));
-    for (const field of input.form.elements) field.disabled = !tool.authorized;
+      '此服务连续三次执行失败，预计 ' + tool.cooldownSeconds + ' 秒后可重试。到时请重新读取。'));
+    for (const field of input.form.elements) field.disabled = !tool.authorized || tool.available===false;
+    const validation=element('p');validation.setAttribute('role','status');
+    const update=()=>{
+      const issue=input.issue();preview.disabled=!tool.authorized||tool.cooldownSeconds>0||tool.available===false||Boolean(issue);
+      validation.textContent=tool.authorized&&tool.available!==false?issue:'';
+    };
+    input.form.addEventListener('input',update);input.form.addEventListener('change',update);update();
     if(remote)block.append(element('small','执行时会把确认卡内的参数发送给所选服务。'));
-    block.append(input.form,preview);
+    block.append(input.form,validation,preview);
     return block;
   }
 
@@ -193,6 +206,7 @@ export async function mountMcpWorkspace(root,reload,{signal,onResult}={}) {
       status.textContent='已提交，执行状态和结果保存在本机任务中。';
       if (pollInFlight) await pollInFlight.catch(() => {});
       await pollTasks().catch(() => {});
+      await loadServers();
     }
     const check=control('查询这次回执',async()=>{
       try {
@@ -229,13 +243,15 @@ export async function mountMcpWorkspace(root,reload,{signal,onResult}={}) {
   async function loadServers() {
     const data=await call('');
     if(life.signal.aborted)return;
-    const items=data.servers.slice().sort((a,b)=>Number(b.id===focusServer)-Number(a.id===focusServer));
+    const items=data.servers.filter(server=>!serverId||server.id===serverId)
+      .sort((a,b)=>Number(b.id===focusServer)-Number(a.id===focusServer));
     servers.replaceChildren();
     if(data.configurationWarning)servers.append(element('p',data.configurationWarning));
     if(!data.available) {
       servers.append(element('p','此客户端需要已配置的 Python 和配套的 MCP 组件。'));
       return;
     }
+    if(serverId&&!items.length)servers.append(element('p','此工具尚未登记或依赖未就绪，请在 MCP 管理中核对。'));
     for(const server of items) {
       const row=element('article',undefined,'mcp-server');
       const heading=element('header');
@@ -249,10 +265,10 @@ export async function mountMcpWorkspace(root,reload,{signal,onResult}={}) {
         status.textContent='工具目录已更新。';
       }));
       if(server.connected&&!server.tools.length) row.append(element('p','没有发现白名单内的工具。'));
-      for(const tool of server.tools)row.append(showTool(server,tool));
+      for(const tool of server.tools.filter(tool=>!toolId||tool.name===toolId))row.append(showTool(server,tool));
       servers.append(row);
     }
-    if(!items.length)servers.append(element('p','这台电脑还没有登记 MCP 服务。'));
+    if(!items.length&&!serverId)servers.append(element('p','这台电脑还没有登记 MCP 服务。'));
   }
 
   function showImage(item,container) {
@@ -279,6 +295,11 @@ export async function mountMcpWorkspace(root,reload,{signal,onResult}={}) {
       throw error;
     });
     if(life.signal.aborted||version!==receiptVersion||id!==selected)return;
+    if(task&&((serverId&&task.server!==serverId)||(toolId&&task.tool!==toolId))){
+      selected=null;
+      details.replaceChildren(element('p','此回执属于其他工具，请在任务中心查看。'));
+      return;
+    }
     displayedReceipt=task;
     clearUrls();
     if (!task) {
@@ -309,11 +330,16 @@ export async function mountMcpWorkspace(root,reload,{signal,onResult}={}) {
       }));
     }
     const chunks=Array.isArray(task.result?.content)?task.result.content:[];
-    for(const chunk of chunks) {
-      if(chunk?.type==='text'&&typeof chunk.text==='string') details.append(element('p',chunk.text));
-      if(chunk?.type==='image') showImage(chunk,details);
-    }
+    if(task.result?._meta?.nebula?.truncated)details.append(element('p','回执超过 1 MiB，已保留可显示的文字，部分内容已省略。'));
     const value=task.result?.structuredContent;
+    if(task.result){
+      const presentation=element('div');
+      showToolResult(presentation,value??{状态:states[task.state]||task.state},{
+        logs:chunks.filter(chunk=>chunk?.type==='text'&&typeof chunk.text==='string').map(chunk=>chunk.text).join('\n'),
+        graphic:host=>{for(const chunk of chunks)if(chunk?.type==='image')showImage(chunk,host);},
+      });
+      details.append(presentation);
+    }
     if (task.state === 'completed' && task.server === 'office' && Object.hasOwn(officeMime, value?.name ?? '')) {
       const name = value.name;
       const file = chunks.find(chunk => chunk?.type === 'resource' &&
@@ -357,7 +383,8 @@ export async function mountMcpWorkspace(root,reload,{signal,onResult}={}) {
       const data=await call('/tasks',{timeout:8000});
       if(life.signal.aborted)return;
       jobs.replaceChildren();
-      for(const task of data.items) {
+      const items=data.items.filter(task=>(!serverId||task.server===serverId)&&(!toolId||task.tool===toolId));
+      for(const task of items) {
         const row=element('li');
         const wait=task.state==='queued' ? ' · 已等待 '+Math.max(0,Math.floor((Date.now()-task.createdAt)/1000))+' 秒' : '';
         row.append(element('span',task.tool+' · '+(states[task.state]||task.state)+wait),
@@ -365,14 +392,14 @@ export async function mountMcpWorkspace(root,reload,{signal,onResult}={}) {
         jobs.append(row);
       }
       if(!jobs.childElementCount) jobs.append(element('li','还没有本机 MCP 回执。'));
-      const summary = data.items.find(task => task.id === selected);
+      const summary = items.find(task => task.id === selected);
       if (selected && (displayedReceipt?.id !== selected ||
           displayedReceipt?.updatedAt !== summary?.updatedAt || displayedReceipt?.state !== summary?.state)) {
         await showReceipt(selected);
       }
       if(pollFailures)connectionStatus.textContent='连接已恢复，回执状态已更新。';
       pollFailures=0;
-      if(data.items.some(task=>running.has(task.state))) schedulePoll(1600);
+      if(items.some(task=>running.has(task.state))) schedulePoll(1600);
     })().catch(error=>{
       if(!life.signal.aborted&&temporaryConnectionError(error)) {
         const delay=Math.min(12000,1600 * 2 ** Math.min(pollFailures++,3));

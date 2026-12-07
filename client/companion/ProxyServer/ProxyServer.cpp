@@ -2,6 +2,7 @@
 #include "client/companion/LoopbackPolicy/LoopbackPolicy.h"
 #include "client/companion/BoundedPool/BoundedPool.h"
 #include "client/storage/WindowsProtection/WindowsProtection.h"
+#include "client/companion/ClientVersion/ClientVersion.h"
 #include <boost/beast.hpp>
 #include <boost/json.hpp>
 #include <atomic>
@@ -16,9 +17,31 @@ struct Ticket{std::function<void()>release;~Ticket(){if(release)release();}};
 struct Closeable{virtual~Closeable()=default;virtual void close()=0;virtual bool stale(std::uint64_t)const{return false;}};
 std::string pathOf(const ProxyRequest&request){std::string result(request.target());result.resize(result.find('?')==std::string::npos?result.size():result.find('?'));return result;}
 bool writing(const ProxyRequest&r){return r.method()!=http::verb::get&&r.method()!=http::verb::head;}
+bool privateControlAsset(std::string_view path){
+    return path=="/phase11/agent-control"||path=="/phase11/agent-control/"||
+        path=="/phase11/agent-control/app.js"||path=="/phase11/agent-control/style.css"||
+        path=="/phase11/agent-control/WorkflowCanvas.js"||path=="/phase11/agent-control/SchemaForm/SchemaForm.js";
+}
 class HttpClient;
 void startStream(const std::shared_ptr<ProxyServer::State>&state,beast::tcp_stream socket,ProxyRequest request,std::shared_ptr<Ticket>connection);
 void startWebSocket(const std::shared_ptr<ProxyServer::State>&state,beast::tcp_stream socket,ProxyRequest request,std::shared_ptr<Ticket>connection);
+unsigned short bindLoopback(tcp::acceptor& v4,tcp::acceptor& v6,ProxyServerConfig& config) {
+    if(config.autoPort && config.port!=18091) throw std::runtime_error("自动端口范围必须从 18091 开始");
+    const auto last=config.autoPort?18100:config.port;
+    for(unsigned candidate=config.port; candidate<=last; ++candidate) {
+        try {
+            v4.open(tcp::v4());v4.set_option(net::socket_base::reuse_address(false));
+            v4.bind({net::ip::make_address_v4("127.0.0.1"),static_cast<unsigned short>(candidate)});v4.listen(32);
+            v6.open(tcp::v6());v6.set_option(net::ip::v6_only(true));v6.set_option(net::socket_base::reuse_address(false));
+            v6.bind({net::ip::make_address_v6("::1"),static_cast<unsigned short>(candidate)});v6.listen(32);
+            config.port=static_cast<unsigned short>(candidate);return config.port;
+        } catch(const boost::system::system_error& error) {
+            boost::system::error_code ignored;v4.close(ignored);v6.close(ignored);
+            if(!config.autoPort || error.code()!=net::error::address_in_use) throw;
+        }
+    }
+    throw std::runtime_error("18091–18100 已被占用，请释放端口或显式指定 --port");
+}
 }
 struct ProxyServer::State:std::enable_shared_from_this<State>{
     net::io_context io;tcp::acceptor listener,listener6;ProxyServerConfig config;UpstreamTransport&upstream;LocalAssistantHandler local;LoopbackPolicy policy;
@@ -27,12 +50,13 @@ struct ProxyServer::State:std::enable_shared_from_this<State>{
     std::atomic<std::size_t>connections{},streams{},bodyBytes{};std::atomic_bool stopping{};
     std::vector<std::weak_ptr<Closeable>>open;
     std::map<std::string,std::pair<std::filesystem::path,std::string>>assets;
-    State(ProxyServerConfig c,UpstreamTransport&u,LocalAssistantHandler l):listener(io),listener6(io),config(std::move(c)),upstream(u),local(std::move(l)),policy(config.port),siteScope(sha256(u.origin())){
+    State(ProxyServerConfig c,UpstreamTransport&u,LocalAssistantHandler l):listener(io),listener6(io),config(std::move(c)),upstream(u),local(std::move(l)),policy(bindLoopback(listener,listener6,config)),siteScope(sha256(u.origin())){
         if(!config.port||!config.connections||config.connections>32||!config.streams||config.streams>8)throw std::runtime_error("Invalid loopback limits");
         const auto root=std::filesystem::canonical(config.frontend);
         for(const auto&entry:std::filesystem::recursive_directory_iterator(root)){
             if(entry.is_symlink()||!entry.is_regular_file())continue;const auto extension=entry.path().extension().string();
-            std::string mime=extension==".js"?"text/javascript; charset=utf-8":extension==".css"?"text/css; charset=utf-8":extension==".html"?"text/html; charset=utf-8":extension==".svg"?"image/svg+xml":extension==".png"?"image/png":"";
+            std::string mime=extension==".js"?"text/javascript; charset=utf-8":extension==".css"?"text/css; charset=utf-8":extension==".html"?"text/html; charset=utf-8":extension==".svg"?"image/svg+xml":extension==".png"?"image/png":
+                (extension==".jpg"||extension==".jpeg")?"image/jpeg":extension==".webp"?"image/webp":extension==".gif"?"image/gif":"";
             const auto relative=entry.path().lexically_relative(root).generic_string();
             if(mime.empty()&&relative.starts_with("vendor/pdfjs-6.5.438/")){
                 if(extension==".wasm")mime="application/wasm";
@@ -43,10 +67,8 @@ struct ProxyServer::State:std::enable_shared_from_this<State>{
             assets.emplace("/phase11/"+relative,std::make_pair(entry.path(),mime));
             if(entry.path().filename()=="index.html")assets.emplace("/phase11/"+relative.substr(0,relative.size()-10),std::make_pair(entry.path(),mime));
         }
-        listener.open(tcp::v4());listener.set_option(net::socket_base::reuse_address(false));listener.bind({net::ip::make_address_v4("127.0.0.1"),config.port});listener.listen(32);
         // localhost 在 Windows 常先解析到 ::1。只监听 IPv4 会让每次新连接先等 IPv6 失败，
         // 实测约多2秒；两个 acceptor 共用连接/流/缓冲预算，均只绑定回环地址。
-        listener6.open(tcp::v6());listener6.set_option(net::ip::v6_only(true));listener6.set_option(net::socket_base::reuse_address(false));listener6.bind({net::ip::make_address_v6("::1"),config.port});listener6.listen(32);
     }
     auto asset(const std::string& path) const {
         if(auto exact=assets.find(path);exact!=assets.end()) return exact;
@@ -109,7 +131,7 @@ public:
         head_=r.method()==http::verb::head;
         if(!s->policy.validHost(r)||!s->policy.validOrigin(r,writing(r)||beast::websocket::is_upgrade(r)))return reply(localJson(403,{{"message","本机入口拒绝了未知Host或Origin"}}));
         localAuthenticated_=s->policy.authenticated(r);
-        const bool api=path.starts_with("/api/")||path=="/events"||path=="/ws"||path=="/metrics"||path=="/fast"||path.starts_with("/health/");
+        const bool api=path.starts_with("/api/")||path=="/events"||path=="/ws"||path=="/metrics"||path=="/fast"||path.starts_with("/health/")||privateControlAsset(path);
         if(api&&path!="/api/local/session/info"&&path!="/api/local/session/bootstrap"&&!s->policy.authenticated(r))return reply(localJson(401,{{"message","请从本机入口重新打开网页"}}));
         if(path.starts_with("/api/local/assistant/")&&writing(r)&&!s->policy.csrf(r))return reply(localJson(403,{{"message","本机CSRF校验失败"}}));
         const auto length=parser_.content_length().value_or(parser_.chunked()?10*1024*1024:0);
@@ -128,12 +150,14 @@ public:
         }
         if(path=="/api/local/session/info"){
             const bool authenticated=s->policy.authenticated(request);const auto session=s->upstream.session();
-            boost::json::object info{{"available",true},{"authenticated",authenticated}};
-            if(authenticated){info["csrfToken"]=s->policy.csrfToken();info["accountId"]=session.account;info["sessionVersion"]=session.epoch;info["siteScope"]=s->siteScope;
+            boost::json::object info{{"available",true},{"authenticated",authenticated},
+                                    {"clientVersion",clientVersion},{"protocolVersion",clientProtocolVersion}};
+            if(authenticated){info["csrfToken"]=s->policy.csrfToken();info["accountId"]=session.account;info["sessionVersion"]=session.epoch;info["siteScope"]=s->siteScope;info["deviceId"]=s->config.deviceId;info["runtime"]="desktop";
                 const auto pool=s->upstream.httpStatistics();info["httpPool"]=boost::json::object{{"connected",pool.connected},{"reused",pool.reused},{"discarded",pool.discarded},{"readRetries",pool.readRetries},{"failures",pool.failures},{"active",pool.active},{"idle",pool.idle}};}
             return reply(localJson(200,std::move(info)));
         }
         if(path=="/"){ProxyResponse redirect{http::status::see_other,11};redirect.set(http::field::location,"/phase11/");return reply(std::move(redirect));}
+        if(privateControlAsset(path)&&request.method()!=http::verb::get&&request.method()!=http::verb::head)return reply(localJson(405,{{"message","控制台资源仅支持读取"}}));
         if(const auto found=s->asset(path);found!=s->assets.end()){
             if(request.method()!=http::verb::get&&request.method()!=http::verb::head)return reply(localJson(405,{{"message","仅支持读取页面"}}));
             const auto size=std::filesystem::file_size(found->second.first);if(size>4*1024*1024)return reply(localJson(413,{{"message","静态资源超过限制"}}));
@@ -159,7 +183,7 @@ public:
             (path.find("/api/files/",11)!=std::string::npos||path.ends_with("/api/export")||path.ends_with("/api/protection/backup-file"));
         const bool download=studyDownload||path.starts_with("/api/files/")||path.find("/media/")!=std::string::npos||path.starts_with("/api/announcements/")||path.starts_with("/api/admin/speech/audio/")||path.starts_with("/api/me/speech/audio/");
         if(path=="/events"||(download&&request.method()==http::verb::get))return startStream(s,std::move(socket_),std::move(request),connection_);
-        if(!(path.starts_with("/api/")||path.starts_with("/health/")||path=="/metrics"||path=="/fast"))return reply(localJson(404,{{"message","没有这个页面或接口"}}));
+        if(!(path.starts_with("/api/")||path.starts_with("/health/")||path=="/metrics"||path=="/fast"||privateControlAsset(path)))return reply(localJson(404,{{"message","没有这个页面或接口"}}));
         auto self=shared_from_this();auto bodyPermit=bodyPermit_;
         if(!s->work.submit([weak=state_,self,request=std::move(request),bodyPermit]{if(auto state=weak.lock()){
             const auto previous=state->upstream.session().epoch;ProxyResponse response;
@@ -181,4 +205,6 @@ ProxyServer::~ProxyServer(){stop();if(state_){state_->io.poll();state_->shutdown
 void ProxyServer::run(){state_->io.run();state_->shutdown();}
 void ProxyServer::stop(){if(state_)state_->stop();}
 std::string ProxyServer::launchUrl()const{return state_->policy.origin()+"/phase11/#companion="+state_->policy.launchToken();}
+unsigned short ProxyServer::port()const{return state_->config.port;}
+BrowserIdentity ProxyServer::browserIdentity()const{const auto session=state_->upstream.session();return {state_->siteScope,session.account,session.epoch};}
 }

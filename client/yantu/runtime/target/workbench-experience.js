@@ -14,8 +14,8 @@
     let prefs = {...defaults}, initialized = false, current = 'overview', generation = 0, refreshQueued = false;
     let lastInteraction, draftTail = Promise.resolve(), prefTail = Promise.resolve(), transfer = null, editingSummary = false;
     let baseline = null, noticeTimer, keyboardFrame, preferenceRevision = 0;
-    let shellTheme, shellView;
-    const hostedViews = new Set(['overview','timeline','schools','scores','papers','resources','mistakes','review','mindmaps','mood','exams','notifications','assistant','connection']);
+    let shellTheme, shellView = new URLSearchParams(location.search).get('view');
+    const hostedViews = new Set(['overview','timeline','schools','scores','papers','resources','mistakes','review','mindmaps','mood','exams','notifications','assistant','connection','planning','capture','knowledge','boards','search','studyReview','practice','exam-sessions','weekly','subjectTools','assistant-workspace']);
     const data = () => typeof state === 'object' ? state : {};
     const viewRoot = id => el('view-' + id);
     const date = () => window.PrepLocal?.dateText(PrepLocal.nowDate()) || new Date().toISOString().slice(0,10);

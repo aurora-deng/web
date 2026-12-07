@@ -228,3 +228,57 @@
   --tree-sky-middle:#e3d8e6;
   --tree-sky-edge:#d1cadb;
 }
+
+/* Shared palette for the opt-in v5 surface and editor roles. */
+:root {--v5-modal-backdrop:rgb(0 0 0 / 55%);--v5-chat-bubble:#1b252c;--v5-drawer-shadow:rgb(0 0 0 / 15%);--assistant-flyout-shadow:#0006;--workflow-grid-line:rgba(128,150,170,.12);--workflow-node-information:#6ea8fe;--workflow-node-proposal:#b792ff;}
+:root[data-theme=light] {--v5-chat-bubble:#e5edf1;}
+:root {
+  --v5-bg-base:#0e1116;
+  --v5-bg-side:rgb(11 15 19 / 78%);
+  --v5-bg-card:rgb(20 26 32 / 70%);
+  --v5-bg-inset:rgb(14 17 22 / 62%);
+  --v5-text-1:#e9eef2;
+  --v5-text-2:#9aa9b4;
+  --v5-text-3:#6b7c88;
+  --v5-line:#24303a;
+  --v5-signal-done:#e7ce6a;
+  --v5-signal-care:#f2798c;
+  --v5-danger:#e5555f;
+  --v5-danger-text:#f08e96;
+  --v5-surface-2:rgb(25 34 41 / 64%);
+  --v5-surface-3:rgb(36 48 58 / 72%);
+  --v5-border-strong:#364955;
+  --v5-accent:#4fe3f5;
+  --v5-accent-solid:#0b7c93;
+  --v5-accent-solid-hover:#096d81;
+  --v5-accent-text:#4fe3f5;
+  --v5-accent-soft:rgb(11 124 147 / 15%);
+  --v5-accent-softer:rgb(11 124 147 / 8%);
+  --v5-bubble-own-bg:#0b7c93;
+  --v5-bubble-own-text:#fff;
+  --v5-on-accent:#fff;
+  --v5-landscape-edge:rgb(14 17 22 / 20%);
+}
+
+:root[data-theme=light] {
+  --v5-bg-base:#f5f7f9;
+  --v5-bg-side:rgb(237 241 244 / 78%);
+  --v5-bg-card:rgb(255 255 255 / 73%);
+  --v5-bg-inset:rgb(245 247 249 / 64%);
+  --v5-text-1:#18252e;
+  --v5-text-2:#4c616e;
+  --v5-text-3:#596e7b;
+  --v5-line:#cbd6dd;
+  --v5-surface-2:rgb(237 242 245 / 68%);
+  --v5-surface-3:rgb(224 232 237 / 76%);
+  --v5-border-strong:#9aadb8;
+  --v5-landscape-edge:rgb(245 247 249 / 16%);
+  --v5-accent:#076a80;
+  --v5-accent-text:#076a80;
+  --v5-signal-done:#856300;
+  --v5-signal-care:#b73652;
+  --v5-danger:#ba293a;
+  --v5-danger-text:#a42535;
+  --v5-bubble-own-bg:#0b7c93;
+  --v5-bubble-own-text:#fff;
+}

@@ -24,7 +24,20 @@ PublicProfile ActivityPostgresViews::profile(Id viewer,Id user)const {
         "EXISTS(SELECT 1 FROM friend_requests r WHERE r.state='pending' AND ((r.sender_id=$1 AND r.receiver_id=$2) OR (r.sender_id=$2 AND r.receiver_id=$1))) FROM users u LEFT JOIN profile_display_settings s ON s.user_id=u.id WHERE u.id=$1 AND NOT u.disabled",{std::to_string(user),std::to_string(viewer)});
     if(rows.empty())throw BusinessError(Failure::NotFound,"profile not found");
     const auto&r=rows.front();PublicProfile result{user,r[0],r[1],r[2],r[3].empty()?"":"/api/files/"+r[3],viewer==user,r[4]=="t",r[5]=="t",r[6]=="t",r[7]=="t",r[8]=="t",r[9]=="t",r[10]=="t"};
-    if(!result.self){if(!result.showBiography)result.biography.clear();if(!result.showAvatar)result.avatarUrl.clear();}return result;
+    if(!result.self){if(!result.showBiography)result.biography.clear();if(!result.showAvatar)result.avatarUrl.clear();}
+    const auto counts=sql_.query("SELECT "
+        "(SELECT count(*) FROM user_follows WHERE owner_id=$1),"
+        "(SELECT count(*) FROM user_follows WHERE target_id=$1),"
+        "(SELECT count(*) FROM tree_posts p WHERE p.author_id=$1 AND p.state='published' AND p.profile_channel "
+        "AND (p.author_id=$2 OR p.visibility='members' OR (NOT $3::boolean AND ((p.visibility='friends' AND $4::boolean) "
+        "OR (p.visibility='followers' AND EXISTS(SELECT 1 FROM user_follows f WHERE f.owner_id=$2 AND f.target_id=$1)))))),"
+        "(SELECT count(*) FROM tree_posts WHERE author_id=$1 AND state='published' AND tree_channel AND visibility='members'),"
+        "(SELECT count(DISTINCT w.id) FROM personal_wishes w JOIN personal_wish_shares s ON s.wish_id=w.id "
+        "JOIN tree_posts p ON p.id=s.post_id WHERE w.owner_id=$1 AND w.status IN ('active','fulfilled') AND NOT s.withdrawn "
+        "AND p.state='published' AND p.tree_channel AND p.visibility='members')",
+        {std::to_string(user),std::to_string(viewer),result.blocked?"true":"false",result.friendship?"true":"false"});
+    if(!counts.empty()){const auto&c=counts.front();result.following=std::stoull(c[0]);result.followers=std::stoull(c[1]);result.activities=std::stoull(c[2]);result.stories=std::stoull(c[3]);result.publicWishes=std::stoull(c[4]);}
+    return result;
 }
 void ActivityPostgresViews::configure(Id user,bool biography,bool avatar,std::optional<bool> treeRequests) {
     sql_.requireTransaction();sql_.query("INSERT INTO profile_display_settings(user_id,show_biography,show_avatar,allow_tree_friend_requests) VALUES($1,$2,$3,COALESCE(NULLIF($4,'')::boolean,false)) ON CONFLICT(user_id) DO UPDATE SET show_biography=EXCLUDED.show_biography,show_avatar=EXCLUDED.show_avatar,allow_tree_friend_requests=COALESCE(NULLIF($4,'')::boolean,profile_display_settings.allow_tree_friend_requests)",{std::to_string(user),biography?"true":"false",avatar?"true":"false",treeRequests?(*treeRequests?"true":"false"):""});

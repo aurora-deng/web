@@ -29,7 +29,7 @@ std::string canonical(const PublishPost &request) {
 }
 bool TreeService::canView(const TreePost& post, Id viewer) const {
     const auto& visibility=post.content.visibility;
-    if (post.author==viewer || (post.content.treeChannel && visibility=="members")) return true;
+    if (post.author==viewer || visibility=="members") return true;
     if (!audience_ || visibility=="private") return false;
     return visibility=="followers" ? audience_->followersCanView(post.author,viewer)
                                    : audience_->friendsCanView(post.author,viewer);
@@ -102,6 +102,24 @@ TreePost TreeService::get(Id actor, Id post) const {
     const webserver::telemetry::BusinessOperation observation(webserver::telemetry::Series::TreeGet);
     const auto viewer=activeActor(actors_,actor);
     return capabilities(requirePublished(post, actor),viewer);
+}
+TreePost TreeService::changeVisibility(Id actor,Id id,std::string visibility,std::uint64_t version,bool publicConfirmed,Milliseconds now) {
+    if(visibility!="members"&&visibility!="friends"&&visibility!="private")throw BusinessError(Failure::Invalid,"请选择公开、仅好友或仅自己");
+    TreePost result;
+    work_.transact([&]{
+        const auto owner=activeActor(actors_,actor);auto post=requirePublished(id,actor);
+        if(post.author!=actor)throw BusinessError(Failure::Forbidden,"只能修改自己的动态范围");
+        if(post.version!=version)throw BusinessError(Failure::Conflict,"动态已在其他位置更新，请刷新后重试");
+        if(post.content.visibility==visibility){result=capabilities(std::move(post),owner);return;}
+        if(visibility=="members"&&!publicConfirmed)throw BusinessError(Failure::Invalid,"公开前请确认所有登录用户均可查看");
+        if(post.version>=9223372036854775807ULL)throw BusinessError(Failure::Conflict,"动态版本已达上限");
+        const bool wasPublic=post.content.visibility=="members";
+        post.content.visibility=std::move(visibility);++post.version;repository_.savePost(post);
+        if(wasPublic)events_.appendEvent({0,"tree.post.updated","tree.post",post.id,post.version,{{"postId",std::to_string(post.id)},{"authorId",std::to_string(post.author)}},now});
+        else changed(post,"tree.post.updated",now);
+        result=capabilities(std::move(post),owner);
+    });
+    return result;
 }
 TreePost TreeService::capabilities(TreePost post, const Actor &viewer) const {
     post.canDelete = post.author == viewer.id || viewer.role == Role::Administrator;

@@ -119,5 +119,9 @@ export function mcpParameters(serverId, toolName, initial) {
   return {
     form,
     read() { return form.reportValidity() ? parse() : null; },
+    issue() {
+      try { if(form.checkValidity&&!form.checkValidity())return '请补齐符合范围的必填参数。';parse();return ''; }
+      catch(error) { return error.message; }
+    },
   };
 }

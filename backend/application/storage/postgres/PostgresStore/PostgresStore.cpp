@@ -252,6 +252,12 @@ std::vector<FriendRequest> PostgresStore::pendingRequests(UserId receiver) const
     return PostgresContactsRepository::pendingRequests(scope.connection, std::move(receiver));
 }
 
+std::vector<FriendRequest> PostgresStore::outgoingRequests(UserId sender) const
+{
+    auto scope=connection();
+    return PostgresContactsRepository::outgoingRequests(scope.connection,sender);
+}
+
 bool PostgresStore::removeFriendship(UserId first, UserId second)
 {
     auto scope=connection();

@@ -18,6 +18,7 @@ public:
     static bool areFriends(PGconn *connection, UserId first, UserId second);
     static std::vector<UserId> listFriendIds(PGconn *connection, UserId user);
     static std::vector<FriendRequest> pendingRequests(PGconn *connection, UserId receiver);
+    static std::vector<FriendRequest> outgoingRequests(PGconn *connection, UserId sender);
     static bool removeFriendship(PGconn *connection, UserId first, UserId second);
     static ContactSettings contactSettings(PGconn *connection, UserId owner, UserId contact);
     static bool updateContactSettings(PGconn *connection, UserId owner, UserId contact, std::string remark, bool notificationsMuted);

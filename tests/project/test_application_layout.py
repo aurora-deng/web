@@ -39,7 +39,14 @@ class ApplicationLayout(unittest.TestCase):
                 self.assertNotIn(name, actual)
                 actual[name] = hashlib.sha256(definition.encode('utf-8')).hexdigest()
         self.assertEqual(set(actual), set(migration.CONTRACTS))
-        self.assertEqual(actual, self.manifest['contractDefinitions'])
+        expected = dict(self.manifest['contractDefinitions'])
+        review = json.loads((ROOT / 'docs/function3/function381-social-contract-review.json').read_text(encoding='utf-8'))
+        self.assertEqual(review['schema'], 'reviewed-function381-social-contract-v1')
+        self.assertEqual(review['name'], 'ISocialBusiness')
+        self.assertEqual(review['migrationSha256'], expected['ISocialBusiness'])
+        self.assertRegex(review['implementationSha256'], r'^[0-9a-f]{64}$')
+        expected['ISocialBusiness'] = review['implementationSha256']
+        self.assertEqual(actual, expected)
 
     def test_existing_generated_artifacts_are_unchanged(self):
         for name, expected in self.manifest['preservedArtifacts'].items():
@@ -48,7 +55,8 @@ class ApplicationLayout(unittest.TestCase):
                 if name == 'frontend/phase11/asset-manifest.json':
                     for record in ('frontend-lazy-assistant-evolution.json', 'frontend-dag-deadline-evolution.json',
                                    'frontend-xiaoyan-output-evolution.json', 'frontend-function3-7-expansion-evolution.json',
-                                   'frontend-ux-v2-evolution.json', 'frontend-ux-v26-evolution.json'):
+                                   'frontend-ux-v2-evolution.json', 'frontend-ux-v26-evolution.json',
+                                   'frontend-n1-desktop-evolution.json'):
                         evolution = json.loads((ROOT / 'docs/function3' / record).read_text(encoding='utf-8'))
                         original = subprocess.check_output(['git', 'show', evolution['baseCommit'] + ':' + name], cwd=ROOT)
                         self.assertTrue(matches_text_digest(original, expected), 'reviewed manifest baseline changed')
@@ -105,10 +113,25 @@ class ApplicationLayout(unittest.TestCase):
                         ('POST','/api/me/model-registry/connections'): 'postMeModelRegistryConnections',
                         ('PATCH','/api/me/model-registry/default'): 'patchMeModelRegistryDefault',
                     }
+                    next_plan_additions = {
+                        ('GET','/api/me/preferences'): ('getMePreferences','accounts','backend/application/modules/accounts/transport/AccountPreferencesHttp/AccountPreferencesHttp.cpp'),
+                        ('PATCH','/api/me/preferences'): ('patchMePreferences','accounts','backend/application/modules/accounts/transport/AccountPreferencesHttp/AccountPreferencesHttp.cpp'),
+                        ('GET','/api/client/releases/latest'): ('getClientReleasesLatest','shared','backend/application/modules/client/transport/ClientReleasesHttp/ClientReleasesHttp.cpp'),
+                        ('GET','/api/me/devices'): ('getMeDevices','accounts','backend/application/modules/accounts/transport/Phase11AuthHttp/Phase11AuthHttp.cpp'),
+                        ('POST','/api/me/devices/activity'): ('postMeDevicesActivity','accounts','backend/application/modules/accounts/transport/Phase11AuthHttp/Phase11AuthHttp.cpp'),
+                        ('DELETE','/api/me/devices/:device'): ('deleteMeDevicesDevice','accounts','backend/application/modules/accounts/transport/Phase11AuthHttp/Phase11AuthHttp.cpp'),
+                    }
+                    function381_additions = {
+                        ('DELETE','/api/friend-requests/:id'): ('deleteFriendRequestsId','contacts','backend/application/modules/contacts/transport/ContactsHttp/ContactsHttp.cpp'),
+                        ('GET','/api/friend-requests/outgoing'): ('getFriendRequestsOutgoing','contacts','backend/application/modules/contacts/transport/ContactsHttp/ContactsHttp.cpp'),
+                        ('PATCH','/api/activities/:post'): ('patchActivitiesPost','activities','backend/application/modules/activities/transport/ActivityHttp/ActivityHttp.cpp'),
+                    }
                     additions.update({key: value[0] for key, value in ux_v26_additions.items()})
                     additions.update(contact_additions)
                     additions.update(hot_topic_additions)
                     additions.update(model_registry_additions)
+                    additions.update({key:value[0] for key,value in next_plan_additions.items()})
+                    additions.update({key:value[0] for key,value in function381_additions.items()})
                     new_routes = {(route['method'], route['path']): route for route in payload['routes']
                                   if (route['method'], route['path']) in additions}
                     self.assertEqual(set(new_routes), set(additions))
@@ -124,6 +147,10 @@ class ApplicationLayout(unittest.TestCase):
                         if key in model_registry_additions:
                             domain = 'accounts'
                             source = 'backend/application/modules/assistant/transport/AssistantModelsHttp/AssistantModelsHttp.cpp'
+                        if key in next_plan_additions:
+                            _,domain,source=next_plan_additions[key]
+                        if key in function381_additions:
+                            _,domain,source=function381_additions[key]
                         self.assertEqual((route['domain'], route['operation']), (domain, additions[key]))
                         self.assertEqual(route['sources'], [source])
                     payload['routes'] = [route for route in payload['routes'] if (route['method'], route['path']) not in additions]

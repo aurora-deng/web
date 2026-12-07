@@ -1,4 +1,9 @@
 #include "Function3Runtime.h"
+#include "backend/application/modules/client/transport/ClientReleasesHttp/ClientReleasesHttp.h"
+#include "backend/application/modules/client/infrastructure/ClientReleasesPostgres/ClientReleasesPostgres.h"
+#include "backend/application/modules/accounts/infrastructure/AccountDevicePostgres/AccountDevicePostgres.h"
+#include "backend/application/modules/accounts/infrastructure/AccountPreferencesPostgres/AccountPreferencesPostgres.h"
+#include "backend/application/modules/accounts/transport/AccountPreferencesHttp/AccountPreferencesHttp.h"
 #include "backend/application/modules/tasks/transport/TaskReceiptsHttp/TaskReceiptsHttp.h"
 #include "backend/application/modules/chat/transport/ConversationViewHttp/ConversationViewHttp.h"
 #include "backend/application/modules/reading/transport/ReadingProgressHttp/ReadingProgressHttp.h"
@@ -37,9 +42,9 @@
 namespace webserver::function3 {
 namespace {
 bool requireSchema(SqlContext& sql) {
-    if (sql.query("SELECT 1 FROM phase11_schema_migrations WHERE version=40 AND "
+    if (sql.query("SELECT 1 FROM phase11_schema_migrations WHERE version=43 AND (SELECT count(*) FROM phase11_schema_migrations WHERE version BETWEEN 40 AND 42)=3 AND "
                   "(SELECT count(*) FROM phase11_schema_migrations WHERE version BETWEEN 1 AND 35)=35").empty())
-        throw std::runtime_error("Function3 requires database migrations 001–035 and 040; no automatic migrations performed");
+        throw std::runtime_error("Function3 requires database migrations 001–035 and 040–043; no automatic migrations performed");
     return true;
 }
 
@@ -58,6 +63,7 @@ struct Function3Runtime::Impl {
     SqlContext sql;
     // Must run before constructing services that launch workers.
     const bool schemaReady;
+    std::shared_ptr<AccountDevicePostgres> devices;
     Phase11Bridge bridge;
     std::unique_ptr<IQueryCache> cache;
     CommunityDeliveryRuntime delivery;
@@ -70,6 +76,10 @@ struct Function3Runtime::Impl {
     ReadingProgressHttp readingProgressHttp;
     ConversationViewHttp conversationViewHttp;
     TaskReceiptsHttp taskReceiptsHttp;
+    ClientReleasesPostgres clientReleases;
+    ClientReleasesHttp clientReleasesHttp;
+    AccountPreferencesPostgres accountPreferences;
+    AccountPreferencesHttp accountPreferencesHttp;
     AnnouncementPostgresRepository announcementRepository;
     AnnouncementService announcements;
     RankingService ranking;
@@ -111,13 +121,15 @@ struct Function3Runtime::Impl {
          phase11::ModelRegistryService& registry, phase11::ModelEvaluationService& evaluation,
          std::function<void(Id)> invalidatePrivateKnowledge)
         : sql({std::move(connection), 4, std::chrono::milliseconds(2000)}),
-          schemaReady(requireSchema(sql)), bridge(sql), cache(buildCache()),
+          schemaReady(requireSchema(sql)),devices(std::make_shared<AccountDevicePostgres>(sql)),bridge(sql),cache(buildCache()),
           delivery(sql, bridge, authorization, executor),
           content(sql, bridge, delivery.writer(), authorization, executor, files, social),
           rankSource(sql), rankRepository(sql), hotTopics(sql), hotTopicHttp(authorization, executor, hotTopics),
           readingProgressHttp(authorization, executor, sql),
           conversationViewHttp(authorization, executor, sql),
           taskReceiptsHttp(authorization, executor, sql),
+          clientReleases(sql),clientReleasesHttp(executor,clientReleases),
+          accountPreferences(sql),accountPreferencesHttp(authorization,executor,accountPreferences),
           announcementRepository(sql),
           announcements(sql, bridge, announcementRepository, delivery.writer()),
           ranking(sql, rankRepository, rankSource, announcements),
@@ -136,6 +148,9 @@ struct Function3Runtime::Impl {
           assistantModelsRepository(sql), privateModelDirectory(assistantModelsRepository),
           assistantModelsHttp(authorization, executor, privateModelDirectory),
           sse(sessions), auth(authorization), httpExecutor(executor) {
+        // Existing realtime registries are account-scoped. Close those channels
+        // after commit so every device reauthenticates; valid devices reconnect.
+        devices->setOnRevoked([&sessions,&websockets](phase11::UserId user){sessions.closeClient(user);websockets.closeUser(user);});
         content.setCache(cache.get());
         announcementHttp.setCache(cache.get());
         rankWorker = std::thread([this] {
@@ -184,6 +199,7 @@ Function3Runtime::Function3Runtime(
                                    std::move(invalidatePrivateKnowledge))) {}
 Function3Runtime::~Function3Runtime() = default;
 void Function3Runtime::stop() noexcept { impl_->stop(); }
+std::shared_ptr<phase11::IDeviceSessions> Function3Runtime::deviceSessions()const{return impl_->devices;}
 void Function3Runtime::stopMessaging() noexcept { impl_->delivery.stop(); }
 std::function<void()> Function3Runtime::commitNotifier() const { return impl_->delivery.commitNotifier(); }
 
@@ -192,6 +208,8 @@ void Function3Runtime::registerRoutes(Router& router) {
     impl_->readingProgressHttp.registerRoutes(router);
     impl_->conversationViewHttp.registerRoutes(router);
     impl_->taskReceiptsHttp.registerRoutes(router);
+    impl_->clientReleasesHttp.registerRoutes(router);
+    impl_->accountPreferencesHttp.registerRoutes(router);
     impl_->privateArchiveHttp.registerRoutes(router);
     impl_->assistantModelsHttp.registerRoutes(router);
     {

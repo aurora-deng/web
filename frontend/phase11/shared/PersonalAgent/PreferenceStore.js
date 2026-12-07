@@ -1,5 +1,5 @@
-import { emptyProfile } from './PreferenceProfile.js?v=140e684974d82ee4';
-import { readCheckpoint } from './ContextWindow.js?v=140e684974d82ee4';
+import { emptyProfile } from './PreferenceProfile.js?v=b027d982e87f8a43';
+import { readCheckpoint } from './ContextWindow.js?v=b027d982e87f8a43';
 
 const storeName = 'profiles';
 let connection;

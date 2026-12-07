@@ -1,10 +1,11 @@
 const entries = new Map();
 const suspended = new Set();
 let popBound = false;
+const inline = dialog => dialog.dataset.uiLayer === 'inline';
 
 function stack() {
   const saved = history.state?.nebulaUiLayers;
-  return Array.isArray(saved) ? saved.filter(id => entries.has(id)) : [];
+  return Array.isArray(saved) ? saved.filter(id => entries.has(id) && !inline(entries.get(id).dialog)) : [];
 }
 
 function write(next, replace = false) {
@@ -20,6 +21,7 @@ function write(next, replace = false) {
 function syncHistory() {
   const retained = new Set(stack());
   for (const [id, entry] of entries) {
+    if (inline(entry.dialog)) continue;
     if (entry.dialog.open && !retained.has(id)) entry.dialog.close();
     else if (!entry.dialog.open && retained.has(id)) {
       if (entry.restore) entry.dialog.showModal();
@@ -30,11 +32,13 @@ function syncHistory() {
 }
 
 export function registerDialog(dialog, { kind = 'dialog', key = dialog.id, restore = true } = {}) {
+  if (inline(dialog)) return;
   if (!key || entries.has(key) || !['drawer','sheet','dialog'].includes(kind)) return;
   entries.set(key, { dialog, kind, restore });
   dialog.dataset.uiLayer = kind;
   let previous = dialog.open;
   const observer = new MutationObserver(() => {
+    if (inline(dialog)) { previous = dialog.open; suspended.delete(key); return; }
     const open = dialog.open;
     if (open === previous) return;
     previous = open;
@@ -44,7 +48,7 @@ export function registerDialog(dialog, { kind = 'dialog', key = dialog.id, resto
     if (open && !current.includes(key)) {
       write([...current, key]);
       for (const [otherId, entry] of entries) {
-        if (otherId === key || !entry.dialog.open) continue;
+        if (otherId === key || inline(entry.dialog) || !entry.dialog.open) continue;
         suspended.add(otherId);
         entry.dialog.close();
       }

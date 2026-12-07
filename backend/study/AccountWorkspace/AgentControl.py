@@ -92,6 +92,7 @@ def dispatch(handler, args, target, accounts, ledger, fleet, bridge, origins, or
                 value["preconditions"]=[item.value for item in spec.preconditions]
                 value["timeoutMs"]=value.pop("timeout_ms")
                 value["availability"]="configured" if not spec.name.startswith(("fleet.","workflow.","metrics.")) or fleet else "unavailable"
+                value["group"]="study" if spec.name.startswith("study.") else "system"
                 skills.append(value)
             return reply(handler,{"skills":skills,"operations":EXTRA,"planner":"rules","simulationOnly":True,"fleetConfigured":fleet is not None})
         if path == "requests" and not changed:

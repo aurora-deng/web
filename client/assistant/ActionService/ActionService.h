@@ -11,6 +11,8 @@ public:
     explicit ActionService(SqliteStore&store);
     boost::json::value propose(const std::string&tool,const boost::json::object&arguments);
     boost::json::value list();
+    void recordRead(const std::string&tool,const boost::json::value&result);
+    boost::json::value reads(const std::string&tool);
     boost::json::value confirm(const std::string&id,const std::string&digest,ConfirmedActionExecutor execute);
     void cancel(const std::string&id);
     static boost::json::value capabilities();

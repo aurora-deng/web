@@ -143,10 +143,47 @@ def subject_for(state, record):
     return names[0]['id'] if len(names) == 1 else ''
 
 
+def practice_kind(record):
+    value = re.sub(r'[\s_-]', '', str(record.get('questionType', '')).strip().lower())
+    supported = {
+        'single': {'单选', '单选题', '单项选择', '单项选择题', '选择题', 'single', 'singlechoice', 'choice', 'mcq'},
+        'multiple': {'多选', '多选题', '多项选择', '多项选择题', 'multiple', 'multiplechoice'},
+        'fill': {'填空', '填空题', 'fill', 'fillin', 'cloze'},
+    }
+    return next((kind for kind, values in supported.items() if value in values), '')
+
+
+def original_paper(state, record, visited=None):
+    """Resolve an explicitly linked, existing original paper, without guessing."""
+    visited = set() if visited is None else visited
+    if not isinstance(record, dict) or id(record) in visited or len(visited) > 8:
+        return ''
+    visited.add(id(record))
+    source = record.get('sourceSnapshot') if isinstance(record.get('sourceSnapshot'), dict) else {}
+    for key in (record.get('sourcePaperId'), record.get('paperId'), source.get('sourcePaperId'), source.get('paperId')):
+        if key and find(state, 'papers', key):
+            return key
+    for ref in record.get('sourceRefs', []):
+        target = find(state, ref.get('collection', ''), ref.get('id'))
+        if result := original_paper(state, target, visited):
+            return result
+    if record.get('sourceId'):
+        for collection in ('mistakes', 'questionBank'):
+            if result := original_paper(state, find(state, collection, record['sourceId']), visited):
+                return result
+    return original_paper(state, source, visited)
+
+
+def practice_eligible(state, record):
+    return bool(practice_kind(record) and original_paper(state, record))
+
+
 def snapshot_item(entry):
     rest = {key: copy.deepcopy(entry[key]) for key in ('title', 'content', 'options', 'solution', 'subjectId', 'knowledgeIds', 'questionType', 'files')}
     if entry.get('localQuestionPhoto'):
         rest['localQuestionPhoto'] = True
+    if entry.get('sourcePaperId'):
+        rest['sourcePaperId'] = entry['sourcePaperId']
     source = next((ref['id'] for ref in entry['sourceRefs'] if ref['collection'] == 'mistakes'), entry['id'])
     return {'id': entry['id'], 'bankId': entry['id'], 'sourceId': source,
             'sourceSnapshot': {**rest, 'id': entry['id']}, 'anchors': [], 'hints': [], **rest}
@@ -259,6 +296,11 @@ class QuestionWorkflow:
                       'questionType': text(item.get('questionType', source.get('questionType', '')), 100),
                       'solution': text(item.get('solution', source.get('solution', '')), 20000),
                       'knowledgeIds': list(dict.fromkeys(knowledge)), 'files': files}
+            paper_id = item.get('sourcePaperId', original_paper(state, source))
+            if paper_id and (not identity(paper_id) or not find(state, 'papers', paper_id)):
+                raise ValueError('原试卷已不存在，请重新关联')
+            if paper_id:
+                values['sourcePaperId'] = paper_id
             if use_photo or source.get('localQuestionPhoto'):
                 values['localQuestionPhoto'] = True
             fingerprint = question_key(subject, values)
@@ -442,8 +484,8 @@ class QuestionWorkflow:
         existing_topic = find(state, 'knowledgeTopics', topic)
         return {'count': count if type(count) is int and 1 <= count <= 100 else 10,
                 'topic': topic if existing_topic and not existing_topic.get('mergedInto') else '',
-                'questionType': rules.get('questionType') or '', 'basedOn': (previous or {}).get('title'),
-                'questionTypes': sorted({row['questionType'] for row in bank.values() if row['questionType']})}
+                'questionType': rules.get('questionType') if practice_kind(rules) else '', 'basedOn': (previous or {}).get('title'),
+                'questionTypes': sorted({row['questionType'] for row in bank.values() if practice_eligible(state, row)})}
 
     def _paper(self, snapshot, draft):
         state = snapshot['state']
@@ -457,7 +499,7 @@ class QuestionWorkflow:
         if not isinstance(topic, str) or (topic and (not (target := find(state, 'knowledgeTopics', topic)) or target.get('mergedInto'))):
             raise ValueError('请重新选择知识点')
         bank, _, latest, recent = self._history(state, subject)
-        eligible = [row for row in bank.values() if (not question_type or row['questionType'] == question_type)
+        eligible = [row for row in bank.values() if practice_eligible(state, row) and (not question_type or row['questionType'] == question_type)
                     and (not topic or topic in row['knowledgeIds'])]
         eligible.sort(key=lambda row: (row['id'] in recent, row['id'] in latest, latest.get(row['id'], UNKNOWN_TIME), row['id']))
         unique = {}

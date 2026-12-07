@@ -1,8 +1,9 @@
-import { treeApi } from '../TreeApi/TreeApi.js?v=140e684974d82ee4';
-import { wishesApi } from '../../wishes/WishesApi/WishesApi.js?v=140e684974d82ee4';
-import { treeCard, playTreeCard } from '../../wishes/TreeCard/TreeCard.js?v=140e684974d82ee4';
-import { storyText } from '../StoryPreview/StoryPreview.js?v=140e684974d82ee4';
-import { hangingPlaque, mountTreeViewport } from '../TreeViewport/TreeViewport.js?v=140e684974d82ee4';
+import { treeApi } from '../TreeApi/TreeApi.js?v=b027d982e87f8a43';
+import { wishesApi } from '../../wishes/WishesApi/WishesApi.js?v=b027d982e87f8a43';
+import { treeCard, playTreeCard } from '../../wishes/TreeCard/TreeCard.js?v=b027d982e87f8a43';
+import { storyText } from '../StoryPreview/StoryPreview.js?v=b027d982e87f8a43';
+import { hangingPlaque, mountTreeViewport } from '../TreeViewport/TreeViewport.js?v=b027d982e87f8a43';
+import {PublicTreeFeed} from './PublicTreeFeed.js?v=b027d982e87f8a43';
 const capacity=36;
 
 export function mountPublicTree(root, api, openStory) {
@@ -11,7 +12,8 @@ export function mountPublicTree(root, api, openStory) {
   const status = root.querySelector('[data-tree-status]');
   const retry = root.querySelector('[data-tree-retry]');
   const dialog = root.querySelector('[data-tree-cg]');
-  let inflight, showing, previousSnapshot;
+  let showing, previousSnapshot, category='';
+  const feed=new PublicTreeFeed(api);
   const viewed = new Set();
 
   function card(post, rank, hanging=false) {
@@ -60,37 +62,29 @@ export function mountPublicTree(root, api, openStory) {
   }
 
   async function refresh() {
-    inflight ??= (async()=>{
+    const selected=category;
       retry.hidden=true;
       status.textContent='正在读取公开故事…';
       try {
-        const [feed, allRanks, wishRanks] = await Promise.all([
-          api.request(treeApi.getTreePosts({},'limit=36&publicOnly=true')),
-          api.request(treeApi.getTreeRanking({})),
-          api.request(wishesApi.getWishesRank({})),
-        ]);
-        const ids=[...new Set([...wishRanks,...allRanks.entries].map(item=>item.postId))];
-        const pages=[];
-        for (let index=0;index<ids.length;index+=10) {
-          const batch=ids.slice(index,index+10);
-          pages.push(api.request(treeApi.getTreePosts({},new URLSearchParams({
-            limit:String(batch.length),ids:batch.join(','),publicOnly:'true',
-          }))));
-        }
-        const ranked=(await Promise.all(pages)).flatMap(page=>page.posts);
-        const posts=[...new Map([...ranked,...feed.posts]
-          .filter(post=>post.treeChannel===true && post.visibility==='members')
-          .map(post=>[post.id,post])).values()];
-        paint(posts,allRanks.entries,wishRanks);
+        const snapshot=await feed.read(selected);
+        if(!snapshot||selected!==category)return;
+        const {posts,ranks,wishes}=snapshot;
+        paint(posts,ranks,wishes);
+        if(!posts.length&&selected)status.textContent='这个领域还没有公开故事。';
         if (posts.length && status.textContent==='正在读取公开故事…')
           status.textContent=`挂了 ${Math.min(posts.length,capacity)} 篇故事`;
       } catch (error) {
+        if(selected!==category)return;
         status.textContent=error.message;
         retry.hidden=false;
       }
-    })().finally(()=>{inflight=null;});
-    return inflight;
   }
+  function setCategory(value,{reload=true}={}) {
+    const next=String(value||'');
+    if(next!==category){category=next;feed.cancel();previousSnapshot=undefined;viewport.replace([]);ranking.hidden=true;}
+    return reload?refresh():Promise.resolve();
+  }
+  addEventListener('pagehide',()=>feed.cancel(),{once:true});
   retry.onclick=refresh;
-  return {refresh,show:viewport.show};
+  return {refresh,setCategory,show:viewport.show};
 }

@@ -13,13 +13,14 @@ import subprocess
 import sys
 import threading
 import time
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urljoin
 
 
-VERSIONS = ('2025-11-25', '2025-06-18', '2025-03-26')
+VERSIONS = ('2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05')
 MAX_REPLY = 8 * 1024 * 1024
+MAX_RESULT = 1024 * 1024
 MAX_TOOLS = 128
-TIMEOUT = 105
+TIMEOUT = 30
 RECOVERABLE_STREAM_ERRORS = (
     ConnectionError, TimeoutError, ssl.SSLEOFError, http.client.IncompleteRead,
 )
@@ -29,8 +30,40 @@ class McpError(Exception):
     pass
 
 
+class LegacyTransportRequired(McpError):
+    pass
+
+
 def encode(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode('utf-8')
+
+
+def bounded_result(value):
+    """Keep a valid MCP result instead of returning a broken JSON prefix."""
+    size=len(encode({'result':value}))
+    if size<=MAX_RESULT:
+        return value
+    result={'content':[], 'isError':value.get('isError') is True,
+        '_meta':{'nebula':{'truncated':True,'originalBytes':size}}}
+    chunks=value.get('content',[])
+    for item in chunks[:128] if isinstance(chunks,list) else []:
+        if not isinstance(item,dict) or item.get('type')!='text' or not isinstance(item.get('text'),str):
+            continue
+        text=item['text'];low,high=0,len(text)
+        result['content'].append({'type':'text','text':''})
+        while low<high:
+            middle=(low+high+1)//2
+            result['content'][-1]['text']=text[:middle]
+            if len(encode({'result':result}))<=MAX_RESULT:low=middle
+            else:high=middle-1
+        result['content'][-1]['text']=text[:low]
+        if low<len(text):break
+    if not result['content']:
+        result['content']=[{'type':'text','text':'工具已返回结果，内容超过回执上限，结构化或二进制部分已省略。'}]
+    # Reserve metadata even when several empty text chunks would exceed the cap.
+    while len(encode({'result':result}))>MAX_RESULT and result['content']:
+        result['content'].pop()
+    return result
 
 
 def response(message, request_id):
@@ -234,7 +267,10 @@ class Https:
         try:
             conn.request('POST',self.path,body=encode(message),headers={**self._headers(),'Content-Type':'application/json'})
             res = conn.getresponse()
+            if message.get('method')=='initialize' and not self.session and res.status in (400,404,405):
+                raise LegacyTransportRequired('服务需要旧 SSE 握手。')
             self._check_response(res)
+            if getattr(conn,'sock',None):conn.sock.settimeout(TIMEOUT)
             if 'id' not in message:
                 return None
             content_type = self._content_type(res)
@@ -270,6 +306,105 @@ class Https:
             pass
         finally:
             conn.close()
+
+
+class LegacyHttps(Https):
+    """Deprecated HTTP+SSE, restricted to the registered HTTPS origin."""
+    def __init__(self,server):
+        super().__init__(server)
+        self.messages=queue.Queue(maxsize=8);self.stopped=threading.Event()
+        self.connection=self._connect()
+        try:
+            self.connection.request('GET',self.path,headers={'Accept':'text/event-stream'})
+            self.stream=self.connection.getresponse();self._check_response(self.stream)
+            if getattr(self.connection,'sock',None):self.connection.sock.settimeout(TIMEOUT)
+            if self._content_type(self.stream)!='text/event-stream':
+                raise McpError('旧 MCP 服务未返回 SSE 通道。')
+            self.events=self._events()
+            for kind,data in self.events:
+                if kind!='endpoint':continue
+                endpoint=urlsplit(urljoin(server['url'],data))
+                if endpoint.scheme!='https' or endpoint.hostname!=self.host or (endpoint.port or 443)!=self.port or endpoint.username or endpoint.password or endpoint.fragment:
+                    raise McpError('旧 MCP 消息端点超出了已登记服务。')
+                if not endpoint.path.startswith('/') or any(c in endpoint.path+endpoint.query for c in '\r\n\\') or len(data)>2048:
+                    raise McpError('旧 MCP 消息端点格式无效。')
+                self.post_path=endpoint.path+('?' + endpoint.query if endpoint.query else '')
+                break
+            else:raise McpError('旧 MCP 服务没有公布消息端点。')
+            self.reader=threading.Thread(target=self._read,daemon=True);self.reader.start()
+        except BaseException:
+            self.connection.close();raise
+
+    def _events(self):
+        kind='message';data=[];size=0;remaining=MAX_REPLY*2
+        while not self.stopped.is_set():
+            line=self.stream.readline(MAX_REPLY+1)
+            if not line:raise McpError('旧 MCP SSE 通道已断开，原请求状态待核对。')
+            size+=len(line);remaining-=len(line)
+            if size>MAX_REPLY or remaining<0:raise McpError('旧 MCP SSE 数据超过上限。')
+            text=line.decode('utf-8').rstrip('\r\n')
+            if not text:
+                if data:yield kind,'\n'.join(data)
+                kind='message';data=[];size=0;continue
+            if text.startswith(':'):continue
+            field,_,value=text.partition(':');value=value[1:] if value.startswith(' ') else value
+            if field=='event':kind=value
+            elif field=='data':data.append(value)
+
+    def _read(self):
+        try:
+            for kind,data in self.events:
+                if kind=='message':
+                    message=json.loads(data)
+                    while not self.stopped.is_set():
+                        try:self.messages.put(message,timeout=.1);break
+                        except queue.Full:continue
+        except (McpError,OSError,ValueError,http.client.HTTPException):
+            try:self.messages.put_nowait(None)
+            except queue.Full:pass
+
+    def _post(self,message):
+        connection=self._connect()
+        try:
+            connection.request('POST',self.post_path,body=encode(message),headers={'Content-Type':'application/json','Accept':'application/json, text/event-stream'})
+            result=connection.getresponse();self._check_response(result)
+            if result.status not in (200,202,204):raise McpError('旧 MCP 消息未被接收。')
+        finally:connection.close()
+
+    def transfer(self,message):
+        self._post(message)
+        if 'id' not in message:return None
+        deadline=time.monotonic()+TIMEOUT
+        while time.monotonic()<deadline:
+            try:value=self.messages.get(timeout=max(.01,deadline-time.monotonic()))
+            except queue.Empty:raise McpError('等待旧 MCP 回执超时。') from None
+            if value is None:raise McpError('旧 MCP SSE 中断，原请求状态待核对。')
+            if isinstance(value,dict) and 'method' in value and 'id' in value:
+                self._post({'jsonrpc':'2.0','id':value['id'],'error':{'code':-32601,'message':'Client capability unavailable'}})
+                continue
+            found=response(value,message['id'])
+            if found is not None:return found
+        raise McpError('等待旧 MCP 回执超时。')
+
+    def close(self):
+        self.stopped.set();self.connection.close()
+        if hasattr(self,'reader'):self.reader.join(timeout=.3)
+
+
+class NegotiatingHttps(Https):
+    def __init__(self,server):
+        super().__init__(server);self.server=server;self.legacy=None
+    def transfer(self,message):
+        if self.legacy:return self.legacy.transfer(message)
+        try:return super().transfer(message)
+        except LegacyTransportRequired:
+            # Only initialization may fall back. A tools/call is never replayed.
+            if message.get('method')!='initialize':raise
+            self.legacy=LegacyHttps(self.server)
+            return self.legacy.transfer(message)
+    def close(self):
+        if self.legacy:self.legacy.close()
+        else:super().close()
 
 
 def rpc(wire, request_id, method, params):
@@ -308,6 +443,10 @@ def tools(wire, authorized):
                     'description':description[:800] if isinstance(description,str) else '',
                     'inputSchema':schema,'schemaDigest':hashlib.sha256(definition).hexdigest(),
                     'effect':authorized[name]}
+                metadata=tool.get('_meta',{}).get('nebula',{}) if isinstance(tool.get('_meta'),dict) else {}
+                if isinstance(metadata,dict) and metadata.get('available') is False:
+                    reason=metadata.get('unavailableReason')
+                    verified[name].update(available=False,unavailableReason=reason[:160] if isinstance(reason,str) else '工具依赖未就绪。')
         cursor=page.get('nextCursor')
         if cursor is None:
             return verified,request_id
@@ -317,9 +456,14 @@ def tools(wire, authorized):
 
 
 def operate(request):
+    global TIMEOUT
+    duration=request.get('timeoutSeconds',30)
+    if type(duration) is not int or duration not in (30,120):
+        raise McpError('MCP 超时设置无效。')
+    TIMEOUT=duration
     server=request['server']
     registered={item['name']:item['effect'] for item in server['tools']}
-    wire=Stdio(server) if server['transport']=='stdio' else Https(server)
+    wire=Stdio(server) if server['transport']=='stdio' else NegotiatingHttps(server)
     try:
         started=rpc(wire,1,'initialize',{'protocolVersion':VERSIONS[0],'capabilities':{},
             'clientInfo':{'name':'NEBULA Companion','version':'2.6.1'}})
@@ -335,8 +479,10 @@ def operate(request):
         target=catalog.get(request['tool'])
         if target is None or target['schemaDigest']!=request['schemaDigest']:
             raise McpError('MCP 工具或参数定义已变更，请刷新目录后重新确认。')
+        if target.get('available') is False:
+            raise McpError(target['unavailableReason'])
         value=rpc(wire,next_id,'tools/call',{'name':target['name'],'arguments':request['arguments']})
-        return {'result':value}
+        return {'result':bounded_result(value)}
     finally:
         wire.close()
 
@@ -348,7 +494,7 @@ def main():
             raise McpError('MCP 请求过大。')
         result=operate(json.loads(source.read_text(encoding='utf-8')))
         encoded=encode(result)
-        if len(encoded)>MAX_REPLY:
+        if len(encoded)>MAX_RESULT:
             raise McpError('MCP 回执超过本机存储上限。')
     except McpError as error:
         encoded=encode({'error':str(error)})

@@ -64,6 +64,33 @@
     },
     {
       "method": "GET",
+      "path": "/api/me/devices",
+      "domain": "accounts",
+      "operation": "getMeDevices",
+      "sources": [
+        "backend/application/modules/accounts/transport/Phase11AuthHttp/Phase11AuthHttp.cpp"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/me/devices/:device",
+      "domain": "accounts",
+      "operation": "deleteMeDevicesDevice",
+      "sources": [
+        "backend/application/modules/accounts/transport/Phase11AuthHttp/Phase11AuthHttp.cpp"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/me/devices/activity",
+      "domain": "accounts",
+      "operation": "postMeDevicesActivity",
+      "sources": [
+        "backend/application/modules/accounts/transport/Phase11AuthHttp/Phase11AuthHttp.cpp"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/me/model-registry",
       "domain": "accounts",
       "operation": "getMeModelRegistry",
@@ -91,6 +118,24 @@
     },
     {
       "method": "GET",
+      "path": "/api/me/preferences",
+      "domain": "accounts",
+      "operation": "getMePreferences",
+      "sources": [
+        "backend/application/modules/accounts/transport/AccountPreferencesHttp/AccountPreferencesHttp.cpp"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/me/preferences",
+      "domain": "accounts",
+      "operation": "patchMePreferences",
+      "sources": [
+        "backend/application/modules/accounts/transport/AccountPreferencesHttp/AccountPreferencesHttp.cpp"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/activities",
       "domain": "activities",
       "operation": "getActivities",
@@ -112,6 +157,15 @@
       "path": "/api/activities/:post",
       "domain": "activities",
       "operation": "getActivitiesPost",
+      "sources": [
+        "backend/application/modules/activities/transport/ActivityHttp/ActivityHttp.cpp"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/activities/:post",
+      "domain": "activities",
+      "operation": "patchActivitiesPost",
       "sources": [
         "backend/application/modules/activities/transport/ActivityHttp/ActivityHttp.cpp"
       ]
@@ -756,10 +810,28 @@
       ]
     },
     {
+      "method": "DELETE",
+      "path": "/api/friend-requests/:id",
+      "domain": "contacts",
+      "operation": "deleteFriendRequestsId",
+      "sources": [
+        "backend/application/modules/contacts/transport/ContactsHttp/ContactsHttp.cpp"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/friend-requests/:id",
       "domain": "contacts",
       "operation": "postFriendRequestsId",
+      "sources": [
+        "backend/application/modules/contacts/transport/ContactsHttp/ContactsHttp.cpp"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/friend-requests/outgoing",
+      "domain": "contacts",
+      "operation": "getFriendRequestsOutgoing",
       "sources": [
         "backend/application/modules/contacts/transport/ContactsHttp/ContactsHttp.cpp"
       ]
@@ -1050,6 +1122,15 @@
       "operation": "getClientCapabilities",
       "sources": [
         "backend/application/modules/chat/transport/ChatWorkspaceHttp/ChatWorkspaceHttp.cpp"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/client/releases/latest",
+      "domain": "shared",
+      "operation": "getClientReleasesLatest",
+      "sources": [
+        "backend/application/modules/client/transport/ClientReleasesHttp/ClientReleasesHttp.cpp"
       ]
     },
     {

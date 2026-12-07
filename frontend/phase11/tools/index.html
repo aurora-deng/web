@@ -3,50 +3,36 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>工具箱 · NEBULA</title>
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=140e684974d82ee4">
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=140e684974d82ee4">
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/workspaces.css?v=140e684974d82ee4">
-  <link rel="stylesheet" href="/phase11/tools/ToolsWorkspace.css?v=140e684974d82ee4">
-  <script type="module" src="/phase11/tools/ToolsWorkspace.js?v=140e684974d82ee4"></script>
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=b027d982e87f8a43">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=b027d982e87f8a43">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/workspaces.css?v=b027d982e87f8a43">
+  <link rel="stylesheet" href="/phase11/tools/ToolsWorkspace.css?v=b027d982e87f8a43">
+  <script type="module" src="/phase11/tools/ToolsWorkspace.js?v=b027d982e87f8a43"></script>
+<link rel="stylesheet" data-reference-ui href="/phase11/shared/DesignSystem/reference-v5.css?v=b027d982e87f8a43">
 </head>
-<body data-workspace="tools">
+<body data-ui="v5" data-workspace="tools">
   <main class="tools-workspace">
     <header><h1>工具箱</h1><a href="/tasks">任务与回执</a></header>
     <nav id="tools-directory" class="tool-card tools-directory" aria-label="工具目录">
-      <a class="ds-button" href="/tools/matlab">MATLAB 计算</a>
-      <a class="ds-button" href="/tools/reader">阅读与听书</a>
-      <a class="ds-button" href="/tools/crawler">单页采集</a>
-      <a class="ds-button" href="/tools/jobs">求职工作台</a>
+      <p role="status">正在读取已登记工具…</p>
     </nav>
+    <p id="tools-directory-status" role="status"></p>
+    <nav aria-label="阅读与求职入口"><a href="/read">书架与专题读物</a> · <a href="/career">求职工作台</a> · <a href="/settings/mcp">管理 MCP 服务</a></nav>
     <section id="tools-local" class="tool-card" hidden></section>
     <section class="tool-card" data-tool-id="jobs" hidden><h2>求职工作台</h2><p>BOSS 执行脚本、岗位备份整理和 JD 学习对照。</p><a href="/career">进入求职板块 ↗</a></section>
     <section class="tool-card" data-tool-id="crawler" hidden aria-labelledby="crawl-title">
       <h2 id="crawl-title">合规单页采集</h2>
-      <p>填写公开网址，本页只生成本机命令；不会从浏览器抓取或向本站发送网址。运行前请自己核对目标站点的条款、许可和数据使用范围。</p>
-      <form id="crawl-form">
-        <label for="crawl-url">公开 HTTPS 网址</label><input id="crawl-url" type="url" required placeholder="https://example.org/public/page">
-        <label for="crawl-engine">HTML 解析器</label><select id="crawl-engine"><option value="builtin">标准解析器</option><option value="scrapling">Scrapling 0.5.2（需本机安装）</option></select>
-        <label class="confirm"><input id="crawl-ack" type="checkbox" required> 我已核对目标网站的使用条款与采集权限，不抓取私有、付费或需要登录的内容。</label>
-        <button type="submit">生成本机采集命令</button>
-      </form>
-      <p id="crawl-status" role="status">只支持单个页面；必须显式批准精确域名，robots 不可确认时停止。</p>
-      <pre id="crawl-command" hidden></pre>
-      <p><a href="/settings/mcp?server=public-page">通过本机 MCP 执行单页采集</a></p>
-      <p class="hint">在项目根目录运行生成的命令。采集结果只输出到终端，需人工审核并决定是否保存；不自动进入 RAG 或训练。脚本位置：<code>tools/crawler/safe_fetch.py</code>。</p>
+      <p>在本页核对网址、许可与使用范围，再通过已登记的本机服务执行。只读公开单页，沿用域名、TLS、robots 和限流校验；结果不自动进入训练。</p>
+      <p><a href="/download">连接桌面客户端</a> · <a href="/settings/mcp?server=public-page">管理此服务</a></p>
+      <button type="button" class="ds-button" data-mcp-reload>刷新工具与依赖状态</button>
+      <div data-mcp-detail role="region" aria-label="单页采集执行与回执"></div>
     </section>
     <section class="tool-card" data-tool-id="matlab" hidden aria-labelledby="matlab-title">
       <h2 id="matlab-title">MATLAB 多项式演示</h2>
-      <p>输入从最高次到常数项的系数，例如 <code>1,-3,2</code> 表示 x²−3x+2。本页只生成本机 JSON 题目文件与运行命令；计算必须在已安装 MATLAB 和 MATLAB Engine for Python 的电脑上进行，不执行任意 MATLAB 代码。</p>
-      <form id="matlab-form">
-        <label for="matlab-coefficients">多项式系数（2–8 个）</label><input id="matlab-coefficients" type="text" required placeholder="1,-3,2">
-        <label for="matlab-min">最小 x</label><input id="matlab-min" type="number" step="any" value="-5" required>
-        <label for="matlab-max">最大 x</label><input id="matlab-max" type="number" step="any" value="5" required>
-        <label for="matlab-samples">取样点数（2–501）</label><input id="matlab-samples" type="number" min="2" max="501" step="1" value="101" required>
-        <button type="submit">生成题目 JSON 和命令</button>
-      </form>
-      <p id="matlab-status" role="status">生成后在项目根目录运行；本页不上传题目，也不连接 MATLAB 服务。</p>
-      <pre id="matlab-command" hidden></pre>
-      <p><a href="/settings/mcp?server=matlab">通过本机 MCP 执行 MATLAB</a></p>
+      <p>输入从最高次到常数项的系数，例如 <code>1,-3,2</code> 表示 x²−3x+2。通过已登记的 MATLAB 服务计算并在本页显示结果，不执行任意 MATLAB 代码。</p>
+      <p><a href="/download">连接桌面客户端</a> · <a href="/settings/mcp?server=matlab">管理此服务</a></p>
+      <button type="button" class="ds-button" data-mcp-reload>刷新工具与依赖状态</button>
+      <div data-mcp-detail role="region" aria-label="MATLAB 执行与回执"></div>
       <details>
         <summary>查看本机计算结果</summary>
         <label>选择结果 JSON<input id="matlab-result-file" type="file" accept=".json,application/json"></label>
@@ -55,7 +41,7 @@
         <pre id="matlab-import-result" hidden></pre>
         <img id="matlab-import-plot" alt="MATLAB 多项式曲线" hidden>
       </details>
-      <p class="hint">本机命令会输出根与取样点；加 <code>--png plot.png</code> 可生成曲线图片（不覆盖现有文件）。结果仍需按题意人工复核。详见 <code>docs/function3/matlab-worksheet.md</code>。</p>
+      <p class="hint">计算依赖当前电脑已有 MATLAB 与 Python Engine。缺少组件时请先在 MCP 管理中核对。结果仍需按题意复核。</p>
     </section>
     <section class="tool-card" data-tool-id="reader" hidden aria-labelledby="reader-title">
       <h2 id="reader-title">本地阅读与听书</h2>
@@ -66,13 +52,12 @@
       <p id="reader-status" role="status">尚未导入文档。</p>
       <details><summary>播放本机生成的音频</summary>
         <p>GPT-SoVITS 从文字和获准的参考音频生成朗读。RVC 可转换已有朗读录音的音色。引擎须在本机安装，生成后选取 WAV 即可播放。</p>
-        <pre>python -m tools.voice.reader_audio gpt-sovits --help
-python -m tools.voice.reader_audio rvc --help</pre>
+        <p>当前可播放已生成的 WAV；合成引擎须另外安装并授权。</p>
         <label for="reader-wav-file">选择本机 WAV</label><input id="reader-wav-file" type="file" accept=".wav,audio/wav">
         <p id="reader-wav-status" role="status"></p>
         <audio id="reader-wav-player" controls preload="metadata" hidden></audio>
       </details>
-      <div class="reader-layout"><nav id="reader-chapters" aria-label="章节目录"></nav><article id="reader-paper" aria-label="阅读正文"></article></div>
+      <div class="reader-layout"><nav id="reader-chapters" aria-label="章节目录"></nav><article id="reader-paper" data-read-scope aria-label="阅读正文"></article></div>
     </section>
   </main>
 </body>

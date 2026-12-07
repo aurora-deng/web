@@ -1,7 +1,7 @@
-import { VoiceRecorder } from '../../shared/VoiceRecorder/VoiceRecorder.js?v=140e684974d82ee4';
-import { filesApi } from "../../files/FilesApi/FilesApi.js?v=140e684974d82ee4";
-import { createChatScope } from '../ChatScope/ChatScope.js?v=140e684974d82ee4';
-import { clearSubmittedDraft, writeConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=140e684974d82ee4';
+import { VoiceInput } from '../../shared/VoiceInput/VoiceInput.js?v=b027d982e87f8a43';
+import { filesApi } from "../../files/FilesApi/FilesApi.js?v=b027d982e87f8a43";
+import { createChatScope } from '../ChatScope/ChatScope.js?v=b027d982e87f8a43';
+import { clearSubmittedDraft, writeConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=b027d982e87f8a43';
 export const dependencies={"resources":["$","elements","state","sender"],"commands":["setStatus","toast","createClientId","setButtonBusy","api","declaredMediaType","uploadFile","formatBytes","appendMessage","failPendingMessage","sendSocket","readAiTarget","refreshCancelButton","showSelectedFile"],"types":[],"events":true};
 /** Composer UI subscriptions. All listeners belong to the page lifecycle. */
 export function bindComposer(context) {
@@ -14,12 +14,8 @@ const input = elements.messageForm.elements.message;
 const acceptAll = fileInput.accept;
 const pendingFiles=new WeakMap();
 const record=$('#message-record-voice');
-if(record) new VoiceRecorder(record,$('#message-record-state'),file=>{
-  fileInput.value='';
-  showSelectedFile(file);
-},{
+if(record) new VoiceInput({button:record,input,host:elements.messageForm,status:$('#message-record-state'),
   context:()=>state.me?.id && state.conversation?.id ? String(state.me.id)+':'+String(state.viewVersion) : '',
-  hint:'语音已就绪，可以预览或发送。',
 });
 for (const button of tools.querySelectorAll('[data-attachment]')) {
   listen(button, 'click', () => {

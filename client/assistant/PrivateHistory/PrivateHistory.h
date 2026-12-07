@@ -14,6 +14,8 @@ public:
     PrivateMessage append(const std::string&thread,std::string requestId,std::string role,std::string body,std::string state);
     void finish(const std::string&thread,const std::string&requestId,std::string body,std::string state);
     void removeThread(const std::string&thread);
+    void removeMessage(const std::string&thread,const std::string&message);
+    void clearMessages(const std::string&thread);
     PrivateMemory remember(std::string text,bool confirmed);
     std::vector<PrivateMemory>memories();
     void updateMemory(const std::string&id,std::string text,bool enabled);

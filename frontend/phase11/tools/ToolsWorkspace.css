@@ -24,3 +24,8 @@ body[data-workspace=tools]{background:var(--bg);color:var(--text);font-family:sy
 .tool-card textarea{min-height:6rem;width:100%;box-sizing:border-box;background:var(--surface-2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px}
 
 #matlab-import-plot{max-width:100%;height:auto}#matlab-import-result{max-height:24rem;overflow:auto}
+.tools-workspace table,.mcp-workspace table{width:100%;border-collapse:collapse;font-size:.9rem}
+.tools-workspace th,.tools-workspace td,.mcp-workspace th,.mcp-workspace td{padding:.6rem;text-align:left;border-bottom:1px solid var(--line);overflow-wrap:anywhere;vertical-align:top}
+.tools-workspace [role=tablist],.mcp-workspace [role=tablist]{display:flex;gap:.5rem;flex-wrap:wrap;margin:1rem 0}
+.tools-workspace [role=tab][aria-selected=true],.mcp-workspace [role=tab][aria-selected=true]{outline:2px solid var(--brand);outline-offset:2px}
+.tools-workspace pre,.mcp-workspace pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:30rem;overflow:auto}

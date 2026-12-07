@@ -54,6 +54,7 @@
 #include <string>
 #include <utility>
 #include <cstddef>
+#include <cstdint>
 #include <atomic>
 #include "backend/server/Route/Router.h"
 #include "backend/server/Executor/Executor.h"
@@ -110,6 +111,8 @@ public:
 
     /** @brief 设置监听端口，默认 8080 */
     void setPort(int port) { port_ = port; }
+    /** Set the IPv4 listener address before start; defaults to all interfaces. */
+    void setBindAddress(const std::string &address);
     // 证书和私钥均提供时启用独立 HTTPS 监听端口；明文端口继续服务 h1/h2c。
     void setTls(std::string certificate, std::string privateKey, int port = 8443) {
         tlsCertificate_ = std::move(certificate);
@@ -179,6 +182,7 @@ private:
     std::unique_ptr<ProtocolSessionFactory> sessionFactory_; // 统一创建 WebSocket/SSE 长会话
     std::unique_ptr<ReactorGroup> reactorGroup_;
     int port_ = 8080;                                // 监听端口
+    std::uint32_t bindAddress_{0};                   // IPv4 network byte order
     size_t reactorCount_ = 0;                        // SubReactor 数量（0=自动）
     size_t maxConnections_ = 10000;                  // 全局最大连接数（限流）
     std::chrono::milliseconds shutdownDrain_{500};   // GOAWAY/Close/SSE shutdown 排空上限

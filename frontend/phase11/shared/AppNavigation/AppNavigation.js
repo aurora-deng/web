@@ -1,16 +1,17 @@
-import { sharedApi } from '../SharedApi/SharedApi.js?v=140e684974d82ee4';
-import { readAdminRole } from '../../admin/AdminAccess/AdminAccess.js?v=140e684974d82ee4';
-import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=140e684974d82ee4';
-import { accountEntry, protectRestoredWorkspace } from '../AccountSession/AccountSession.js?v=140e684974d82ee4';
-import { mountTheme } from '../Theme/Theme.js?v=140e684974d82ee4';
-import { companionSession } from '../ClientBootstrap/ClientBootstrap.js?v=140e684974d82ee4';
-import { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=140e684974d82ee4';
-import { mountChatBackdrop } from '../../chat/ChatBackdrop/ChatBackdrop.js?v=140e684974d82ee4';
-import { icon } from '../DesignSystem/Icon.js?v=140e684974d82ee4';
-import { mountSharedDropdowns } from '../DesignSystem/Dropdown.js?v=140e684974d82ee4';
-import { registerDialog } from '../DesignSystem/DialogHistory.js?v=140e684974d82ee4';
-import { mountMessagePrivacy } from '../../contacts/MessagePrivacy/MessagePrivacy.js?v=140e684974d82ee4';
-import { mountQuickSearchTopics } from '../../search/QuickSearchTopics.js?v=140e684974d82ee4';
+import { sharedApi } from '../SharedApi/SharedApi.js?v=b027d982e87f8a43';
+import { readAdminRole } from '../../admin/AdminAccess/AdminAccess.js?v=b027d982e87f8a43';
+import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=b027d982e87f8a43';
+import { accountEntry, protectRestoredWorkspace } from '../AccountSession/AccountSession.js?v=b027d982e87f8a43';
+import { mountTheme } from '../Theme/Theme.js?v=b027d982e87f8a43';
+import { companionSession } from '../ClientBootstrap/ClientBootstrap.js?v=b027d982e87f8a43';
+import { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=b027d982e87f8a43';
+import { mountChatBackdrop } from '../../chat/ChatBackdrop/ChatBackdrop.js?v=b027d982e87f8a43';
+import { icon } from '../DesignSystem/Icon.js?v=b027d982e87f8a43';
+import { mountSharedDropdowns } from '../DesignSystem/Dropdown.js?v=b027d982e87f8a43';
+import { registerDialog } from '../DesignSystem/DialogHistory.js?v=b027d982e87f8a43';
+import { mountMessagePrivacy } from '../../contacts/MessagePrivacy/MessagePrivacy.js?v=b027d982e87f8a43';
+import { mountQuickSearchTopics } from '../../search/QuickSearchTopics.js?v=b027d982e87f8a43';
+import { mountReferenceUi, mountReferenceNavigation } from '../DesignSystem/ReferenceUi.js?v=b027d982e87f8a43';
 
 const sections = [
   { page:'study', title:'升学', icon:'study', href:'/study' },
@@ -34,7 +35,7 @@ const secondaryBranches = {
   jobs: [['推荐', 'recommend'], ['已投', 'submitted'], ['收藏', 'saved'], ['公司', 'companies'], ['简历', 'resume']],
   interest: [['编程', 'programming'], ['机器人', 'robotics'], ['考研', 'graduate-exam'], ['阅读', 'reading'], ['摄影', 'photography']],
   tree: [['全部', 'all'], ['学习', 'study'], ['求职', 'career'], ['兴趣', 'interest'], ['树洞', 'tree-hole'], ['同校', 'campus']],
-  tools: [['最近使用', 'recent'], ['学习', 'study'], ['求职', 'career'], ['数据', 'data'], ['系统', 'system']],
+  tools: [['全部', 'all'], ['最近使用', 'recent'], ['学习', 'study'], ['求职', 'career'], ['数据', 'data'], ['系统', 'system']],
   search: [['热搜', 'hot'], ['帖子', 'posts'], ['话题', 'topics'], ['同学', 'users']],
   read: [['在读', 'reading'], ['想读', 'want'], ['读完', 'finished']],
   settings: [['模型管理', 'models'], ['技能管理', 'skills'], ['MCP 管理', 'mcp']],
@@ -122,7 +123,7 @@ function bindShell(header, active) {
   const shortcuts = new Map([['s', sections[0].href], ['c', community.href], ['i', sections[2].href], ['t', sections[3].href]]);
   const showCommandPalette = async () => {
     if (document.querySelector('.command-palette[open]')) return;
-    const {openCommandPalette} = await import('../CommandPalette/CommandPalette.js?v=140e684974d82ee4');
+    const {openCommandPalette} = await import('../CommandPalette/CommandPalette.js?v=b027d982e87f8a43');
     if (!document.querySelector('.command-palette[open]')) openCommandPalette();
   };
   let jumpUntil = 0;
@@ -164,15 +165,16 @@ export function mountNavigation(active, { api = new BusinessApi() } = {}) {
   mountSharedDropdowns();
   if (document.getElementById('nebula-navigation')) return;
   protectRestoredWorkspace();
-  const styles=['/phase11/shared/DesignSystem/components.css?v=140e684974d82ee4', '/phase11/shared/AppNavigation/AppNavigation.css?v=140e684974d82ee4'];
+  const styles=['/phase11/shared/DesignSystem/components.css?v=b027d982e87f8a43', '/phase11/shared/AppNavigation/AppNavigation.css?v=b027d982e87f8a43'];
   for (const href of styles) {
-    if (document.querySelector(`link[href="${href}"],link[href^="/phase11/shared/DesignSystem/workspaces.css?v=140e684974d82ee4"]`)) continue;
+    if (document.querySelector(`link[href="${href}"],link[href^="/phase11/shared/DesignSystem/workspaces.css?v=b027d982e87f8a43"]`)) continue;
     const sheet = document.createElement('link');
     sheet.rel = 'stylesheet';
     sheet.href = href;
     document.head.append(sheet);
   }
   document.body.dataset.workspace = active;
+  mountReferenceUi(active);
   mountChatBackdrop(document.body);
 
   const header = document.createElement('header');
@@ -186,7 +188,7 @@ export function mountNavigation(active, { api = new BusinessApi() } = {}) {
         <div class="workspace-nav-group">${sections.map(link).join('')}</div>
         <div class="workspace-nav-group">${[community, contacts].map(link).join('')}</div>
         <div class="workspace-privileged workspace-nav-group" aria-label="管理入口" hidden></div>
-        <div class="workspace-nav-footer"><a class="workspace-download-card" href="/download">
+        <div class="workspace-nav-footer"><a class="workspace-download-card" href="/download" hidden>
           <span class="workspace-download-thumb">${icon('download')}</span>
           <span class="workspace-download-copy"><strong>下载桌面客户端</strong><small>消息免打扰 · 开机自启</small></span>
           <span class="workspace-download-cta">立即下载</span>
@@ -208,7 +210,7 @@ export function mountNavigation(active, { api = new BusinessApi() } = {}) {
         <a class="ds-button ds-icon-button workspace-reader" href="/read/shelf" title="书架" aria-label="书架">${icon('book')}</a>
         <a class="ds-button ds-icon-button workspace-mobile-bell" href="/chat?panel=notifications" title="通知" aria-label="通知">${icon('bell')}</a>
         <a class="ds-button workspace-publish" data-variant="primary" href="/community?compose=1" title="发布话题" hidden>${icon('plus')}<span>发布</span></a>
-        <a class="ds-button workspace-download" href="/download" title="下载客户端">${icon('download')}<span>下载</span></a>
+        <a class="ds-button workspace-download" href="/download" title="下载客户端" hidden>${icon('download')}<span>下载</span></a>
         ${button('settings', '设置', 'settings')}
         <button class="ds-button ds-icon-button workspace-theme" type="button" title="切换主题" aria-label="切换主题"></button>
       </div>
@@ -260,6 +262,14 @@ export function mountNavigation(active, { api = new BusinessApi() } = {}) {
       </div>
     </dialog>`;
   document.body.prepend(header);
+  mountReferenceNavigation(header,active);
+  // Local runtime identity is independent of the cloud login state. Keep both
+  // promotions hidden until the same-origin handshake finishes to avoid a flash.
+  const displayDownloads = companion => {
+    const installed = companion?.available === true && companion.authenticated === true && companion.runtime === 'desktop';
+    for (const entry of header.querySelectorAll('.workspace-download-card, .workspace-download')) entry.hidden = installed;
+  };
+  void probingCompanion.then(displayDownloads, () => displayDownloads(null));
   const tools = header.querySelector('.workspace-tools');
   mountGlobalAssistant(tools, { fullPage:active === 'assistant' });
   tools.insertBefore(tools.querySelector('.workspace-assistant'), tools.querySelector('.workspace-publish'));
@@ -357,9 +367,6 @@ export function mountNavigation(active, { api = new BusinessApi() } = {}) {
     drawerNav.hidden = true;
     drawerNav.replaceChildren();
     userId = user?.id;
-    void probingCompanion.then(companion=>{
-      if (current===generation) header.querySelector('.workspace-download-card').hidden=Boolean(user?.id && companion.available);
-    }).catch(()=>{});
     updateQuickSearch();
     account.removeAttribute('aria-busy');
     accountName.textContent = user?.displayName || '登录';
@@ -373,7 +380,7 @@ export function mountNavigation(active, { api = new BusinessApi() } = {}) {
     if (!user?.id) return { user: null, role: null };
 
     if (active !== 'read' && 'indexedDB' in window) {
-      import('../Reading/ContinueReading.js?v=140e684974d82ee4').then(module => module.continueReading(user.id)).then(book => {
+      import('../Reading/ContinueReading.js?v=b027d982e87f8a43').then(module => module.continueReading(user.id)).then(book => {
         if (!book || current !== generation) return;
         const url = '/read/' + encodeURIComponent(book.id);
         continueLink.href = url;

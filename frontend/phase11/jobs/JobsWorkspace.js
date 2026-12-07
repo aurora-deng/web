@@ -1,16 +1,17 @@
-import {applicationReceiptState,jobWorkspaceHistory} from './JobWorkspaceHistory.js?v=140e684974d82ee4';
-import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=140e684974d82ee4';
-import { jobPlatforms } from './JobPlatforms.js?v=140e684974d82ee4';
-import { evidenceLines, makeResumeDraft, modelLatexItems, parseModelLatex, redactForModel, renderLatex } from './ResumeDraft.js?v=140e684974d82ee4';
-import { makeOverleafPackage } from './OverleafPackage.js?v=140e684974d82ee4';
-import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=140e684974d82ee4';
-import { privateAiApi } from '../ai/PrivateAiApi/PrivateAiApi.js?v=140e684974d82ee4';
-import { assistantInference } from '../shared/PersonalAgent/AssistantInference.js?v=140e684974d82ee4';
-import { buildJobLearningPlan } from './JobLearningPlan.js?v=140e684974d82ee4';
-import { shareJobCounts } from './JobResponseSummary.js?v=140e684974d82ee4';
-import { enhanceSelect } from '../shared/DesignSystem/Dropdown.js?v=140e684974d82ee4';
-import { registerDialog } from '../shared/DesignSystem/DialogHistory.js?v=140e684974d82ee4';
-import { matchingJobs } from './JobBrowse.js?v=140e684974d82ee4';
+import {mountJobReference} from './JobReference.js?v=b027d982e87f8a43';
+import {applicationReceiptState,jobWorkspaceHistory} from './JobWorkspaceHistory.js?v=b027d982e87f8a43';
+import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=b027d982e87f8a43';
+import { jobPlatforms } from './JobPlatforms.js?v=b027d982e87f8a43';
+import { evidenceLines, makeResumeDraft, modelLatexItems, parseModelLatex, redactForModel, renderLatex } from './ResumeDraft.js?v=b027d982e87f8a43';
+import { makeOverleafPackage } from './OverleafPackage.js?v=b027d982e87f8a43';
+import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=b027d982e87f8a43';
+import { privateAiApi } from '../ai/PrivateAiApi/PrivateAiApi.js?v=b027d982e87f8a43';
+import { assistantInference } from '../shared/PersonalAgent/AssistantInference.js?v=b027d982e87f8a43';
+import { buildJobLearningPlan } from './JobLearningPlan.js?v=b027d982e87f8a43';
+import { shareJobCounts } from './JobResponseSummary.js?v=b027d982e87f8a43';
+import { enhanceSelect } from '../shared/DesignSystem/Dropdown.js?v=b027d982e87f8a43';
+import { registerDialog } from '../shared/DesignSystem/DialogHistory.js?v=b027d982e87f8a43';
+import { matchingJobs } from './JobBrowse.js?v=b027d982e87f8a43';
 
 mountNavigation('jobs');
 const el = id => document.getElementById(id);
@@ -483,7 +484,7 @@ pdfRender.addEventListener('click', async () => {
   pdfRender.disabled = true;
   pdfStatus.textContent = '正在读取本机 PDF…';
   try {
-    const {renderResumePages} = await import('./ResumePdf.js?v=140e684974d82ee4');
+    const {renderResumePages} = await import('./ResumePdf.js?v=b027d982e87f8a43');
     const pages = await renderResumePages(file, {signal:controller.signal,
       onProgress:(page, total) => { if (selection === pdfSelection) pdfStatus.textContent = `正在生成第 ${page} / ${total} 页`; }});
     if (selection !== pdfSelection) return;
@@ -517,7 +518,7 @@ pdfBundle.addEventListener('click', async () => {
   const selection = pdfSelection, file = pdfFile, pages = pageBlobs;
   pdfBundle.disabled = true;
   try {
-    const {compiledResumeZip} = await import('./ResumePdf.js?v=140e684974d82ee4');
+    const {compiledResumeZip} = await import('./ResumePdf.js?v=b027d982e87f8a43');
     const data = await compiledResumeZip(file, pages);
     if (selection === pdfSelection) saveFile('nebula-resume-compiled.zip', data, 'application/zip');
   } catch (error) {
@@ -581,3 +582,5 @@ el('resume-model').addEventListener('click', async () => {
     if (!controller.signal.aborted) resumeStatus(`${error.message}；未生成模型草稿，可改用本地规则。`);
   } finally { if (resumeController === controller) resumeController = null; button.disabled = false; }
 });
+
+mountJobReference();

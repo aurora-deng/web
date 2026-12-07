@@ -60,6 +60,14 @@ class ObserverLayout(unittest.TestCase):
                 text = (ROOT / name).read_bytes().decode('utf-8')
                 if name == 'tools/observability/observer/contracts/operation_catalog.py':
                     text = catalog_before_followup(text)
+                if name == 'tools/observability/observer/http/server.py':
+                    # The later v5 asset registrations are exercised by the real
+                    # Observer browser fixture. Keep all other move AST frozen.
+                    for asset, mime in (('reference-v5.js', 'text/javascript'),
+                                        ('reference-v5.css', 'text/css')):
+                        addition = f'         "/{asset}": ("{asset}", "{mime}; charset=utf-8"),'
+                        self.assertEqual(text.count(addition), 1)
+                        text = text.replace(addition, '')
                 if name == 'tools/observability/observer/logs/gateway_logs.py':
                     # The later workspace alias is covered by test_gateway.py.
                     # Reverse only that addition to retain the original move evidence.

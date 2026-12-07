@@ -14,7 +14,7 @@
     const selectedValues = select => [...select.selectedOptions].map(item => item.value).filter(Boolean);
     const fresh = () => crypto.randomUUID();
     const field = (root, name) => root.querySelector('[name="' + name + '"]');
-    const textDraftFields = {title:300, content:40000, questionType:100, solution:20000};
+    const textDraftFields = {title:300, content:40000, questionType:100, solution:20000,sourcePaperId:100};
 
     function suggestedQuestions(raw) {
         const value=raw.trim();
@@ -146,6 +146,7 @@
                 options: field(card, 'options').value.split(/\r?\n/).map(item => item.trim()).filter(Boolean),
                 solution: field(card, 'solution').value, subjectId: field(card, 'subjectId').value,
                 questionType: field(card, 'questionType').value, knowledgeIds: selectedValues(field(card, 'knowledgeIds')),
+                sourcePaperId: field(card, 'sourcePaperId').value,
                 targets: [...card.querySelectorAll('input[name="targets"]:checked')].map(input => input.value),
             }));
         }
@@ -161,10 +162,12 @@
                     '<div class="question-input-tools"><label>科目<select name="subjectId">' + subjectOptions(value.subjectId) + '</select></label>' +
                     '<label>题型<input name="questionType" maxlength="100"></label><label>知识点<select name="knowledgeIds" multiple size="3">' +
                     topicOption(value.knowledgeIds || []) + '</select></label></div>' +
+                    '<label>关联原试卷（在线练习必需）<select name="sourcePaperId"><option value="">未关联 · 仅归档与打印</option>'+ (state.papers||[]).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.title)+'</option>').join('')+'</select></label>'+
                     '<div class="workspace-actions">' + [['mistakes','存错题本'],['notes','挂到所选知识点'],['questionBank','加入题库']].map(([key, label]) =>
                         '<label class="workflow-checkbox"><input type="checkbox" name="targets" value="' + key + '"' +
                         ((value.targets || ['questionBank']).includes(key) ? ' checked' : '') + (editMode && key !== 'questionBank' ? ' disabled' : '') + '>' + label + '</label>').join('') + '</div>';
                 for (const key of ['title','content','solution','questionType']) field(card, key).value = value[key] || '';
+                field(card,'sourcePaperId').value=QuestionPracticePolicy.paperId(value,state);
                 field(card, 'options').value = (value.options || []).join('\n');
                 if (!editMode && !value.source) {
                     const controls = document.createElement('div');

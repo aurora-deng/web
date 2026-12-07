@@ -1,17 +1,19 @@
-import { wishesApi } from '../../wishes/WishesApi/WishesApi.js?v=140e684974d82ee4';
-import { enhanceSelect } from '../../shared/DesignSystem/Dropdown.js?v=140e684974d82ee4';
-import { contactsApi } from '../../contacts/ContactsApi/ContactsApi.js?v=140e684974d82ee4';
-import { chatApi } from '../../chat/ChatApi/ChatApi.js?v=140e684974d82ee4';
-import { treeApi } from "../../tree/TreeApi/TreeApi.js?v=140e684974d82ee4";
-import { profilesApi } from "../ProfilesApi/ProfilesApi.js?v=140e684974d82ee4";
-import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=140e684974d82ee4";
-import { mountProfileSettings } from '../ProfileSettings/ProfileSettings.js?v=140e684974d82ee4';
-import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=140e684974d82ee4';
-import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=140e684974d82ee4';
-import { ActivityPublisher } from '../../shared/ActivityPublisher/ActivityPublisher.js?v=140e684974d82ee4';
-import { ActivityDetail } from '../../shared/ActivityDetail/ActivityDetail.js?v=140e684974d82ee4';
-import { AnnouncementPlayer } from '../../shared/AnnouncementPlayer/AnnouncementPlayer.js?v=140e684974d82ee4';
-import { formatShortDateTime } from '../../shared/TimeFormat/TimeFormat.js?v=140e684974d82ee4';
+import { wishesApi } from '../../wishes/WishesApi/WishesApi.js?v=b027d982e87f8a43';
+import { enhanceSelect } from '../../shared/DesignSystem/Dropdown.js?v=b027d982e87f8a43';
+import { contactsApi } from '../../contacts/ContactsApi/ContactsApi.js?v=b027d982e87f8a43';
+import { chatApi } from '../../chat/ChatApi/ChatApi.js?v=b027d982e87f8a43';
+import { treeApi } from "../../tree/TreeApi/TreeApi.js?v=b027d982e87f8a43";
+import { profilesApi } from "../ProfilesApi/ProfilesApi.js?v=b027d982e87f8a43";
+import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=b027d982e87f8a43";
+import { mountProfileSettings } from '../ProfileSettings/ProfileSettings.js?v=b027d982e87f8a43';
+import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=b027d982e87f8a43';
+import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=b027d982e87f8a43';
+import { ActivityPublisher } from '../../shared/ActivityPublisher/ActivityPublisher.js?v=b027d982e87f8a43';
+import { ActivityDetail } from '../../shared/ActivityDetail/ActivityDetail.js?v=b027d982e87f8a43';
+import { AnnouncementPlayer } from '../../shared/AnnouncementPlayer/AnnouncementPlayer.js?v=b027d982e87f8a43';
+import { formatShortDateTime } from '../../shared/TimeFormat/TimeFormat.js?v=b027d982e87f8a43';
+import { ServerRefresh } from '../../shared/ServerRefresh/ServerRefresh.js?v=b027d982e87f8a43';
+import { ProfileReference } from '../ProfileReference/ProfileReference.js?v=b027d982e87f8a43';
 mountNavigation('profile');
 const $=s=>document.querySelector(s),api=new BusinessApi();
 const state={owner:'',self:false,channel:'all',section:'timeline',before:'0',rows:[],audience:''};
@@ -33,13 +35,13 @@ function render() {
     const body=element('button',p.body||'分享了一段生活记录','timeline-body');body.onclick=()=>detail.open(p.id).catch(error);
     const media=element('div',undefined,'timeline-media');for(const m of p.media||[]){const item=element(m.kind==='image'?'img':'audio');item.src=m.url;if(m.kind==='image'){item.loading='lazy';item.alt='动态图片';item.onclick=()=>detail.open(p.id).catch(error);}else{item.controls=true;item.preload='none';}media.append(item);}
     const footer=element('footer');footer.append(element('span',p.treeChannel?'✿ 树上故事':p.visibility==='friends'?'♧ 好友可见':p.visibility==='private'?'♢ 仅自己':'◎ 登录用户可见'));
-    const open=element('button',`♡ ${p.likes}　回应 ${p.repliers}`);open.onclick=()=>detail.open(p.id).catch(error);footer.append(open);card.append(header,body,media,footer);list.append(card);
+    const open=element('button',`♡ ${p.likes}　回应 ${p.repliers}`);open.onclick=()=>detail.open(p.id).catch(error);footer.append(open);if(state.self)footer.append(reference.visibilityControl(p));card.append(header,body,media,footer);list.append(card);
   }
 }
 let version=0;
-async function load(older=false) {
+async function load(older=false,{quiet=false}={}) {
   if (!state.owner || (state.section !== 'timeline' && state.section !== 'favorites')) return;
-  const current=++version;$('#profile-status').textContent=older?'正在加载更多动态…':'正在加载动态…';
+  const current=++version;if(!quiet)$('#profile-status').textContent=older?'正在加载更多动态…':'正在加载动态…';
   const before=older?state.before:'0';let rows,next;
   if(state.section==='favorites'){const result=await api.request(activitiesApi.getActivitiesFavorites({}, "before=" + String(before)));rows=result.items;next=result.nextCursor;}
   else{rows=await api.request(activitiesApi.getActivities({}, "author=" + String(state.owner) + "&before=" + String(before) + "&channel=" + String(state.channel)));next=rows.length===24?rows.at(-1).id:'0';}
@@ -52,6 +54,7 @@ function showSection(section) {
   if (!Object.hasOwn(titles, section) || !state.owner) return;
   if (!state.self && (section === 'settings' || section === 'favorites')) return;
   state.section = section;
+  reference.section(section);
   ++version;
   for (const button of document.querySelectorAll('[data-section]')) {
     const selected = button.dataset.section === section;
@@ -81,6 +84,7 @@ $('#older-activities').onclick=()=>load(true).catch(error);
 $('#publish-activity').onclick=()=>$('#profile-publish-dialog').showModal();
 document.querySelectorAll('[data-close-publisher]').forEach(b=>b.onclick=()=>$('#profile-publish-dialog').close());
 new ActivityPublisher($('#profile-publish-form'),api,{files:()=>[...$('#profile-media-files').files],status:$('#profile-publish-status'),onPublished:async()=>{$('#profile-publish-dialog').close();await load();}});
+const reference=new ProfileReference(api,{reload:()=>load(),onError:error});
 async function loadRelationship(profile) {
   const follow = $('#profile-follow');
   const message = $('#profile-message');
@@ -175,13 +179,14 @@ wishPolicy.onsubmit=async event=>{
   finally {button.disabled=false;}
 };
 
-async function profile() {
+async function profile({background=false}={}) {
   const p=await api.request(profilesApi.getProfilesUser({"user":(state.owner)}));$('#public-name').textContent=p.displayName;$('#public-handle').textContent='@'+p.username;const biography = $('#public-biography');
   biography.textContent = p.biography || '';
   biography.hidden = !p.biography;
   const avatar=$('#public-avatar');avatar.replaceChildren();if(p.avatarUrl){const img=element('img');img.src=p.avatarUrl;img.alt=p.displayName;avatar.append(img);}else avatar.textContent=[...p.displayName][0]||'N';
   state.self = p.self === true && String(p.id) === String(api.user?.id);
   state.audience = p.audience;
+  reference.update({...p,self:state.self});
   if (p.audience === 'tree-only') state.channel='tree';
   $('#favorites-tab').hidden = !state.self;
   $('#publish-activity').hidden = !state.self;
@@ -189,8 +194,7 @@ async function profile() {
   $('.profile-tabs').hidden = false;
   if (!state.self) void loadRelationship(p);
   $('#settings-tab').hidden = !state.self;
-  settings.setProfile(state.self ? p : null);
-  void setupWishTree({...p,self:state.self});
+  if(!background){settings.setProfile(state.self ? p : null);void setupWishTree({...p,self:state.self});}
   const list=$('#public-information');list.replaceChildren();for(const [label,value] of [['显示名称',p.displayName],['用户名','@'+p.username],['简介',p.biography||'未公开']])list.append(element('dt',label),element('dd',value));
 }
 async function start() {
@@ -214,6 +218,17 @@ async function start() {
       }
     }
     await load();
+    new ServerRefresh({events:['tree.post.created','tree.post.updated','tree.post.removed'],onError:error,
+      refresh:async({signal})=>{
+        // Never overwrite an unfinished settings form or collapse loaded history.
+        if(state.section==='settings'||$('#profile-publish-dialog').open)return;
+        await profile({background:true});
+        if(state.rows.length<=24)await load(false,{quiet:true});
+        if(detail.dialog.open){
+          try{await detail.refresh({notify:false,signal});if(!signal.aborted)await detail.comments();}
+          catch(failure){if([401,403,404].includes(failure.status))detail.dialog.close();throw failure;}
+        }
+      }});
     const post = url.searchParams.get('post');
     if (post && state.section === 'timeline') await detail.open(post);
   } catch (e) { error(e); }

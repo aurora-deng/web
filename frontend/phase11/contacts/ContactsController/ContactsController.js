@@ -1,6 +1,7 @@
-import { contactsApi } from "../ContactsApi/ContactsApi.js?v=140e684974d82ee4";
-import { createFollowContacts } from "../FollowContacts/FollowContacts.js?v=140e684974d82ee4";
-export const dependencies={"resources":["$","elements","state"],"commands":["setStatus","toast","initials","setButtonBusy","api","paintAvatar","loadConversations","actionListEmpty","createDirectConversation"],"types":[]};
+import { contactsApi } from "../ContactsApi/ContactsApi.js?v=b027d982e87f8a43";
+import { createFollowContacts } from "../FollowContacts/FollowContacts.js?v=b027d982e87f8a43";
+import {xiaoYanFriendRow} from '../../shared/XiaoYan/XiaoYanFriend.js?v=b027d982e87f8a43';
+export const dependencies={"resources":["$","elements","state"],"commands":["setStatus","toast","initials","setButtonBusy","api","paintAvatar","loadConversations","actionListEmpty","createDirectConversation","openXiaoYanConversation"],"types":[]};
 /** ContactsController: explicit use cases; shared state/other controllers arrive through context. */
 export function createContactsController(context) {
   const {$,elements,state,actions}=context;
@@ -17,6 +18,10 @@ export function createContactsController(context) {
   const followContacts = createFollowContacts({
     $, request: api, account: () => state.me?.id, reloadFriends: loadContacts,
   });
+  const outgoingSection=document.createElement('section');outgoingSection.className='v5-outgoing-requests';
+  const outgoingHeading=document.createElement('h3');outgoingHeading.textContent='我发出的申请';
+  const outgoingList=document.createElement('ul');outgoingList.className='action-list';outgoingList.id='friend-outgoing-list';
+  outgoingSection.append(outgoingHeading,outgoingList);$('#friend-request-list').parentElement.append(outgoingSection);
 function contactName(user) {
   return user.remark || user.displayName || user.username;
 }
@@ -50,6 +55,7 @@ async function saveContact(user, changes) {
 
 function contactRow(user) {
   const item = document.createElement('li');
+  item.dataset.userId=String(user.id);
   const avatar = document.createElement('span');
   avatar.className = 'avatar';
   paintAvatar(avatar, user, initials(user.displayName || user.username));
@@ -173,20 +179,22 @@ function blockedRow(user) {
 }
 
 function renderContactLists() {
-  $('#friend-count').textContent = String(state.friends.length);
+  $('#friend-count').textContent = String(state.friends.length+(state.me?1:0));
   $('#blocked-count').textContent = String(state.blocked.length);
   $('#friend-list').replaceChildren(...(state.friends.length
     ? state.friends.map(contactRow) : [actionListEmpty('还没有好友')]));
+  if(state.me){if(!state.friends.length)$('#friend-list').replaceChildren();$('#friend-list').prepend(xiaoYanFriendRow({onOpen:()=>actions.openXiaoYanConversation()}));}
   $('#blocked-list').replaceChildren(...(state.blocked.length
     ? state.blocked.map(blockedRow) : [actionListEmpty('黑名单为空')]));
 }
 
 function renderFriendPreview() {
-  $('#sidebar-friend-count').textContent = String(state.friends.length);
+  $('#sidebar-friend-count').textContent = String(state.friends.length+(state.me?1:0));
   const rows = state.friends.length
     ? state.friends.map(sidebarFriendRow)
     : [actionListEmpty('还没有好友，点击“管理”添加')];
   elements.sidebarFriendList.replaceChildren(...rows);
+  if(state.me){if(!state.friends.length)elements.sidebarFriendList.replaceChildren();elements.sidebarFriendList.prepend(xiaoYanFriendRow({onOpen:()=>actions.openXiaoYanConversation()}));}
 }
 
 async function loadFriendsPreview() {
@@ -196,6 +204,7 @@ async function loadFriendsPreview() {
     renderFriendPreview();
   } catch (error) {
     elements.sidebarFriendList.replaceChildren(actionListEmpty(error.message));
+    if(state.me)elements.sidebarFriendList.prepend(xiaoYanFriendRow({onOpen:()=>actions.openXiaoYanConversation()}));
   }
 }
 
@@ -225,7 +234,7 @@ function friendRequestRow(request) {
   copy.append(name, detail);
   const actions = document.createElement('span');
   actions.className = 'mini-actions';
-  for (const [label, accept] of [['接受', 'true'], ['拒绝', 'false']]) {
+  for (const [label, accept] of [['同意', 'true'], ['忽略', 'false']]) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = `mini-button ${accept === 'false' ? 'danger' : ''}`;
@@ -235,7 +244,7 @@ function friendRequestRow(request) {
         await api(contactsApi.postFriendRequestsId({"id":(request.id)}), {
           method: 'POST', body: JSON.stringify({ accept }),
         });
-        toast(accept === 'true' ? '已接受好友申请' : '已拒绝好友申请');
+        toast(accept === 'true' ? '已接受好友申请' : '已忽略好友申请');
         await loadContacts();
       } catch (error) { setStatus($('#friend-status'), error.message, 'error'); }
     });
@@ -249,6 +258,15 @@ async function loadContacts() {
   const account = state.me?.id;
   if (!account) return;
   const follows = followContacts.load();
+  const outgoing=api(contactsApi.getFriendRequestsOutgoing({})).then(requests=>{
+    if(state.me?.id!==account)return;
+    outgoingList.replaceChildren(...(requests.length?requests.map(request=>{
+      const row=document.createElement('li'),copy=document.createElement('span'),withdraw=document.createElement('button');
+      copy.textContent=`用户 ${request.receiverId} · 等待对方处理`;withdraw.type='button';withdraw.className='mini-button';withdraw.textContent='撤回申请';
+      withdraw.onclick=async()=>{withdraw.disabled=true;try{await api(contactsApi.deleteFriendRequestsId({id:request.id}),{method:'DELETE'});await loadContacts();}catch(error){setStatus($('#friend-status'),error.message,'error');withdraw.disabled=false;}};
+      row.append(copy,withdraw);return row;
+    }):[actionListEmpty('没有等待对方处理的申请')]));
+  }).catch(()=>{if(state.me?.id===account)outgoingList.replaceChildren(actionListEmpty('发出申请列表暂不可读，请刷新后重试。'));});
   const status = $('#friend-status');
   setStatus(status, '正在加载…');
   try {
@@ -267,7 +285,7 @@ async function loadContacts() {
     setStatus(status);
   } catch (error) {
     if (state.me?.id === account) setStatus(status, error.message, 'error');
-  } finally { await follows; }
+  } finally { await Promise.all([follows,outgoing]); }
 }
 
   return {contactName,contactPresence,saveContact,contactRow,sidebarFriendRow,blockedRow,renderContactLists,renderFriendPreview,loadFriendsPreview,openFriendConversation,friendRequestRow,loadContacts,loadMoreFollows:followContacts.loadMore,submitFollow:followContacts.submit};

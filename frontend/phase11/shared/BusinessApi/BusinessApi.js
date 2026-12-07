@@ -1,16 +1,18 @@
-import { accountsApi } from "../../accounts/AccountsApi/AccountsApi.js?v=140e684974d82ee4";
-import { normalizeApplicationRequest } from '../ApiContracts/ApiContracts.js?v=140e684974d82ee4';
-import { readAccountSession } from '../AccountSession/AccountSession.js?v=140e684974d82ee4';
+import { accountsApi } from "../../accounts/AccountsApi/AccountsApi.js?v=b027d982e87f8a43";
+import { normalizeApplicationRequest } from '../ApiContracts/ApiContracts.js?v=b027d982e87f8a43';
+import { readAccountSession } from '../AccountSession/AccountSession.js?v=b027d982e87f8a43';
+import { deviceIdentity,showDeviceReplacement,watchAccountDevice } from '../DeviceIdentity/DeviceIdentity.js?v=b027d982e87f8a43';
 /** Cookie 仍由浏览器保管；这里只缓存当前页面的 CSRF，不持久化密码和 Session。 */
 export class BusinessApi {
   constructor({validateContracts=true}={}) { this.csrf = ''; this.user = null; this.validateContracts=validateContracts; }
-  async restore() { const data = await readAccountSession(() => this.request(accountsApi.getMe({}))); this.csrf = data.csrfToken; this.user = data.user; return this.user; }
+  async restore() { const data = await readAccountSession(() => this.request(accountsApi.getMe({}))); this.csrf = data.csrfToken; this.user = data.user; watchAccountDevice(this);return this.user; }
   async request(path, { method, data, body, signal, headers: supplied = {}, ...options } = {}) {
     // A descriptor owns its HTTP verb; a caller cannot silently turn a read into a write.
     if(this.validateContracts){const request=normalizeApplicationRequest(path,{method});path=request.path;method=request.method;}
     else method = (method||'GET').toUpperCase();
     const headers = new Headers(supplied);
     const writing = !['GET', 'HEAD'].includes(method);
+    if(path==='/api/auth/login'&&data)data={...data,...await deviceIdentity()};
     if (data !== undefined) body = JSON.stringify(data);
     if (body !== undefined && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
     if (writing && this.csrf) headers.set('X-CSRF-Token', this.csrf);
@@ -26,12 +28,14 @@ export class BusinessApi {
     let result = null;
     try { result = text ? JSON.parse(text) : null; } catch { result = { message: text }; }
     if (!response.ok) {
+      if(response.status===401)showDeviceReplacement(result?.message);
       const fallback = {401:'登录已过期，请重新登录',403:'没有执行此操作的权限',409:'内容或状态冲突，请刷新后确认',429:'操作太频繁，请稍后重试'};
       const error = new Error(result?.message || result?.error || fallback[response.status] || `请求失败 (${response.status})`);
       error.status = response.status; error.retryAfter = response.headers.get('Retry-After');
       // HTTP failure is definitive; network failure above may have committed a write.
       error.uncertain = false; throw error;
     }
+    if(path==='/api/auth/login'&&result?.user){this.csrf=result.csrfToken;this.user=result.user;watchAccountDevice(this);}
     return result;
   }
 }

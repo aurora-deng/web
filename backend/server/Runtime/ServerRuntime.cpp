@@ -217,6 +217,14 @@ void ServerRuntime::shutdownComponents() noexcept
  * ④bind 到 0.0.0.0:8080；⑤listen 开始接客；⑥建 epoll 并注册 listenFd + wakeFd_。
  * 失败任何一步都抛异常终止启动。
  */
+void ServerRuntime::setBindAddress(const std::string &address)
+{
+    in_addr parsed{};
+    if (inet_pton(AF_INET, address.c_str(), &parsed) != 1)
+        throw std::invalid_argument("WEB_SERVER_BIND_ADDRESS must be an IPv4 address");
+    bindAddress_ = parsed.s_addr;
+}
+
 void ServerRuntime::setupListener()
 {
     // 忽略管道破裂信号SIGPIPE
@@ -244,7 +252,7 @@ void ServerRuntime::setupListener()
 
     // 定义IPv4地址结构体，{}零初始化所有成员
     struct sockaddr_in addr{};
-    addr.sin_addr.s_addr = INADDR_ANY; // INADDR_ANY=0.0.0.0，监听本机所有网卡IP
+    addr.sin_addr.s_addr = bindAddress_;
     addr.sin_family = AF_INET;         // 地址协议族IPv4
     addr.sin_port = htons(port_);      // htons：主机字节序转网络大端字节序，port_为外部传入监听端口
 
@@ -293,7 +301,7 @@ void ServerRuntime::setupListener()
         setsockopt(tlsListenFd_, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
         sockaddr_in tlsAddr{};
         tlsAddr.sin_family = AF_INET;
-        tlsAddr.sin_addr.s_addr = INADDR_ANY;
+        tlsAddr.sin_addr.s_addr = bindAddress_;
         tlsAddr.sin_port = htons(tlsPort_);
         if (bind(tlsListenFd_, reinterpret_cast<sockaddr *>(&tlsAddr), sizeof(tlsAddr)) < 0 ||
             listen(tlsListenFd_, SOMAXCONN) < 0)

@@ -149,6 +149,11 @@ if(WEBSERVER_ENABLE_POSTGRES)
         messaging/infrastructure/LocalEventBroker/LocalEventBroker.cpp)
     target_link_libraries(function3_community_delivery PRIVATE function3_messaging_driver function3_messaging_http)
     add_library(function3_http bootstrap/Function3Runtime/Function3Runtime.cpp
+        client/transport/ClientReleasesHttp/ClientReleasesHttp.cpp
+        client/infrastructure/ClientReleasesPostgres/ClientReleasesPostgres.cpp
+        accounts/infrastructure/AccountDevicePostgres/AccountDevicePostgres.cpp
+        accounts/infrastructure/AccountPreferencesPostgres/AccountPreferencesPostgres.cpp
+        accounts/transport/AccountPreferencesHttp/AccountPreferencesHttp.cpp
         agentcontrol/transport/AgentControlHttp/AgentControlHttp.cpp
         ranking/transport/HotTopicHttp/HotTopicHttp.cpp
         reading/transport/ReadingProgressHttp/ReadingProgressHttp.cpp

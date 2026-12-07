@@ -1,5 +1,6 @@
 import {drawChart, extrema, formatValue, palette, timestamp} from "./chart.js";
 import {templates, importDashboard} from "./dashboard_templates.js";
+import {observerApi} from './reference-v5.js';
 
 const kinds={nebula:"NEBULA 内置",prometheus:"Prometheus API",metrics:"Prometheus 文本 /metrics",http:"HTTP 可用性",tempo:"Tempo 链路",
   loki:"Loki 日志",jaeger:"Jaeger v3 链路",pyroscope:"Pyroscope 持续剖析"};
@@ -64,7 +65,7 @@ function dialog(title) {
   return {modal,content};
 }
 async function post(route,value,signal) {
-  const response=await fetch("/api/v1/workspace/"+route,{method:"POST",headers:{
+  const response=await fetch(observerApi("workspace/"+route),{method:"POST",headers:{
     "Content-Type":"application/json","X-Observer-Workspace":"1"},body:JSON.stringify(value),
     signal:signal ? AbortSignal.any([signal,AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000)});
   const payload=await response.json();
@@ -88,16 +89,21 @@ function setBoard(id) {
 }
 
 function showSource(root,records,simulated,refresh,connection) {
-  const sectionBox=section("已连接的数据源");
+  const sectionBox=section("已配置的数据源");
   const toolbar=el("div",null,"strip");
-  const note=el("p",simulated?"预览入口可使用内置模拟数据。请到实时入口配置 URL。":
+  const note=el("p",simulated?"◇ 当前是模拟预览。真实服务连接请在采集环境中配置。":
     "服务地址由 Observer 后端访问。远端主机需要在允许网段内。","muted");
   if(connection) sectionBox.append(el("p","当前 NEBULA 指标地址 "+connection,"muted"));
   toolbar.append(btn("添加数据源",()=>openSource({},refresh,connection)));
   toolbar.firstChild.disabled=simulated;
   sectionBox.append(note,toolbar);
+  sectionBox.append(el('p','ⓘ 测试连接成功 ≠ 全部指标可用。连接、采样、覆盖范围与更新时间分别核对。','v5-source-note'));
+  const summary=el('div',null,'v5-source-summary');
+  const latest=data=>data.lastCheck?.revision===data.revision?data.lastCheck:null;
+  const counts=[['✓ 最近检查成功',records.filter(data=>latest(data)?.ok).length],['× 最近检查失败',records.filter(data=>latest(data)&&!latest(data).ok).length],['○ 尚未检测',records.filter(data=>!latest(data)).length],['⊘ 尚未配置的类型',Object.keys(kinds).slice(1).filter(kind=>!records.some(data=>data.type===kind)).length]];
+  for(const [title,count]of counts){const cell=el('span',title);cell.append(el('strong',String(count)));summary.append(cell);}sectionBox.append(summary);
   for(const data of [{name:"NEBULA 内置",type:"nebula"},...records]) {
-    const row=el("div",null,"row");
+    const row=el("div",null,"v5-source-record");
     const last=data.lastCheck?.revision===data.revision ? data.lastCheck : null;
     row.append(el("span",data.name),el("small",kinds[data.type]),el("small",data.url || "当前 Observer 采集"),
       el("small",last ? ((last.ok?"采集成功":"采集异常")+" · "+timestamp(last.ts,true)+(last.message?" · "+last.message:"")) :
@@ -106,7 +112,7 @@ function showSource(root,records,simulated,refresh,connection) {
       const state=el("small");
       row.append(btn("测试",feedback(state,async()=>{
         const result=await post("source/test",data);
-        state.textContent=(result.ok?"连接成功":"端点异常")+" · HTTP "+result.code+" · "+result.durationMs+" ms";
+        state.textContent=(result.ok?"✓ 端点连接成功":"× 端点异常")+" · HTTP "+result.code+" · "+result.durationMs+" ms · 指标覆盖尚需核对";
       })),btn("编辑",()=>openSource(data,refresh,connection)),btn("删除",async()=> {
         if (!confirm("删除数据源「"+data.name+"」？")) return;
         await feedback(state,async()=>{await post("source/delete",data);refresh();})();
@@ -115,6 +121,7 @@ function showSource(root,records,simulated,refresh,connection) {
     sectionBox.append(row);
   }
   root.append(sectionBox);
+  const typeCards=el('section',null,'v5-source-types');for(const [type,title]of Object.entries(kinds)){const card=btn(title,()=>openSource({type},refresh,connection));card.append(el('small',type==='nebula'?'内置采集入口':records.some(record=>record.type===type)?'已有配置 · 查看上方检测状态':'可接入 · 尚未配置'));card.disabled=type==='nebula'||simulated;typeCards.append(card);}root.append(typeCards);
 }
 
 function openSource(source,refresh,connection) {

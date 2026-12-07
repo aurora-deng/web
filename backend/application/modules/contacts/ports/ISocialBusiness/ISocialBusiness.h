@@ -24,6 +24,8 @@ public:
         UserId user) const = 0;
     [[nodiscard]] virtual std::vector<FriendRequest> pending(
         UserId receiver) const = 0;
+    [[nodiscard]] virtual std::vector<FriendRequest> outgoing(UserId sender) const = 0;
+    virtual void withdrawFriendship(FriendRequestId request, UserId sender, TimePoint now) = 0;
     virtual FriendContact updateContact(UserId owner, UserId contact,
                                         std::string remark,
                                         bool notificationsMuted,

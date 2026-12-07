@@ -1,35 +1,36 @@
-import { wishesApi } from '../../wishes/WishesApi/WishesApi.js?v=140e684974d82ee4';
-import { mountPublicTree } from '../PublicTree/PublicTree.js?v=140e684974d82ee4';
-import { TreePageNavigation } from '../TreePageNavigation/TreePageNavigation.js?v=140e684974d82ee4';
-import { TreePageTransition } from '../TreePageTransition/TreePageTransition.js?v=140e684974d82ee4';
-import { registerDialog } from '../../shared/DesignSystem/DialogHistory.js?v=140e684974d82ee4';
-import { enhanceSelect } from '../../shared/DesignSystem/Dropdown.js?v=140e684974d82ee4';
-import { readActions } from '../../shared/Reading/ReadActions.js?v=140e684974d82ee4';
-import { treeApi } from "../TreeApi/TreeApi.js?v=140e684974d82ee4";
-import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=140e684974d82ee4";
-import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=140e684974d82ee4';
-import { openTreeAuthor } from '../../shared/TreeAuthorCard/TreeAuthorCard.js?v=140e684974d82ee4';
-import { ActivityPublisher } from '../../shared/ActivityPublisher/ActivityPublisher.js?v=140e684974d82ee4';
-import { CategoryRanking } from '../CategoryRanking/CategoryRanking.js?v=140e684974d82ee4';
-import { trainingConsentControl } from '../TrainingConsent/TrainingConsent.js?v=140e684974d82ee4';
-import { paintDiscussion } from '../../shared/DiscussionThreads/DiscussionThreads.js?v=140e684974d82ee4';
-import { icon } from '../../shared/DesignSystem/Icon.js?v=140e684974d82ee4';
-import { storyText } from '../StoryPreview/StoryPreview.js?v=140e684974d82ee4';
-import { recordPublicCategoryView } from '../../shared/PersonalAgent/PersonalAgent.js?v=140e684974d82ee4';
-import { preferenceSite } from '../../shared/PersonalAgent/PreferenceStore.js?v=140e684974d82ee4';
-import { companionSession } from '../../shared/ClientBootstrap/ClientBootstrap.js?v=140e684974d82ee4';
+import { wishesApi } from '../../wishes/WishesApi/WishesApi.js?v=b027d982e87f8a43';
+import { mountPublicTree } from '../PublicTree/PublicTree.js?v=b027d982e87f8a43';
+import { TreePageNavigation } from '../TreePageNavigation/TreePageNavigation.js?v=b027d982e87f8a43';
+import { TreePageTransition } from '../TreePageTransition/TreePageTransition.js?v=b027d982e87f8a43';
+import { registerDialog } from '../../shared/DesignSystem/DialogHistory.js?v=b027d982e87f8a43';
+import { enhanceSelect } from '../../shared/DesignSystem/Dropdown.js?v=b027d982e87f8a43';
+import { readActions } from '../../shared/Reading/ReadActions.js?v=b027d982e87f8a43';
+import { treeApi } from "../TreeApi/TreeApi.js?v=b027d982e87f8a43";
+import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=b027d982e87f8a43";
+import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=b027d982e87f8a43';
+import { openTreeAuthor } from '../../shared/TreeAuthorCard/TreeAuthorCard.js?v=b027d982e87f8a43';
+import { ActivityPublisher } from '../../shared/ActivityPublisher/ActivityPublisher.js?v=b027d982e87f8a43';
+import { CategoryRanking } from '../CategoryRanking/CategoryRanking.js?v=b027d982e87f8a43';
+import { trainingConsentControl } from '../TrainingConsent/TrainingConsent.js?v=b027d982e87f8a43';
+import { paintDiscussion } from '../../shared/DiscussionThreads/DiscussionThreads.js?v=b027d982e87f8a43';
+import { icon } from '../../shared/DesignSystem/Icon.js?v=b027d982e87f8a43';
+import { storyText } from '../StoryPreview/StoryPreview.js?v=b027d982e87f8a43';
+import { recordPublicCategoryView } from '../../shared/PersonalAgent/PersonalAgent.js?v=b027d982e87f8a43';
+import { preferenceSite } from '../../shared/PersonalAgent/PreferenceStore.js?v=b027d982e87f8a43';
+import { companionSession } from '../../shared/ClientBootstrap/ClientBootstrap.js?v=b027d982e87f8a43';
+import { ServerRefresh } from '../../shared/ServerRefresh/ServerRefresh.js?v=b027d982e87f8a43';
 mountNavigation('tree');
-import { VoiceRecorder } from '../VoiceRecorder/VoiceRecorder.js?v=140e684974d82ee4';
-import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=140e684974d82ee4';
-import { AnnouncementPlayer } from '../../shared/AnnouncementPlayer/AnnouncementPlayer.js?v=140e684974d82ee4';
-import { formatChatTime } from '../../shared/TimeFormat/TimeFormat.js?v=140e684974d82ee4';
+import { VoiceRecorder } from '../VoiceRecorder/VoiceRecorder.js?v=b027d982e87f8a43';
+import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=b027d982e87f8a43';
+import { AnnouncementPlayer } from '../../shared/AnnouncementPlayer/AnnouncementPlayer.js?v=b027d982e87f8a43';
+import { formatChatTime } from '../../shared/TimeFormat/TimeFormat.js?v=b027d982e87f8a43';
 
 const randomId = () => globalThis.crypto?.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,'0')).join('');
 const $ = selector => document.querySelector(selector);
 const api = new BusinessApi();
 const discussionStyle = document.createElement('link');
 discussionStyle.rel = 'stylesheet';
-discussionStyle.href = '/phase11/shared/DiscussionThreads/DiscussionThreads.css?v=140e684974d82ee4';
+discussionStyle.href = '/phase11/shared/DiscussionThreads/DiscussionThreads.css?v=b027d982e87f8a43';
 document.head.append(discussionStyle);
 const state = { posts: [], ranks: [], rankedPosts: [], total: '0', before: '', previous: [], detail: null,
   replyBefore: '', replySort:'latest', categories: [], recorded: null, since: '', keyword: '', following: false, replies: [], authorOnly: false, replyTarget: null, reportPost: null };
@@ -118,11 +119,11 @@ function render() {
   $('#previous-page').disabled=!state.previous.length;$('#next-page').disabled=state.posts.length<24;
   $('#page-info').textContent=`第 ${state.previous.length+1} 分区 · ${state.posts.length} 枚果实`;
 }
-async function load() {
-  const version=++generation;$('#status').textContent='正在树下寻找新的故事…';$('#status').classList.remove('error');
+async function load({quiet=false,signal}={}) {
+  const version=++generation;if(!quiet)$('#status').textContent='正在树下寻找新的故事…';$('#status').classList.remove('error');
   const list = $('#post-list');
-  list.setAttribute('aria-busy','true');$('#previous-page').disabled=true;$('#next-page').disabled=true;
-  if (!state.posts.length) {
+  list.setAttribute('aria-busy','true');if(!quiet){$('#previous-page').disabled=true;$('#next-page').disabled=true;}
+  if (!quiet && !state.posts.length) {
     const placeholders = Array.from({ length:4 }, () => {
       const card = el('div', undefined, 'story-placeholder');
       card.setAttribute('aria-hidden', 'true');
@@ -135,9 +136,11 @@ async function load() {
   if(state.since)q.set('since',state.since);
   if(state.keyword)q.set('q',state.keyword);
   if(state.following)q.set('following','true');
-  try { const data=await api.request(treeApi.getTreePosts({}, String(q)));if(version!==generation)return;state.posts=data.posts;state.total=data.total;render();$('#status').textContent=''; }
+  try { const data=await api.request(treeApi.getTreePosts({}, String(q)),{signal});if(version!==generation||signal?.aborted)return;const changed=JSON.stringify(state.posts)!==JSON.stringify(data.posts)||state.total!==data.total;state.posts=data.posts;state.total=data.total;if(!quiet||changed)render();$('#status').textContent=''; }
   catch(error) {
     if (version === generation) {
+      if(error.name==='AbortError')return;
+      if(error.status===401||error.status===403){state.posts=[];render();$('#post-dialog').close();}
       showError(error);
       $('#status').append(document.createTextNode(' '), button('重试', load));
       list.querySelectorAll('.story-placeholder').forEach(node => node.remove());
@@ -146,6 +149,22 @@ async function load() {
   finally{if(version===generation)$('#post-list').setAttribute('aria-busy','false');}
 }
 function ranking() { return rankingView.refresh().catch(showError); }
+async function refreshPublicContent({signal}) {
+  const id=state.detail?.id, detailVersion=detailGeneration;
+  await Promise.all([load({quiet:true,signal}),ranking(),
+    document.body.dataset.treeView==='tree'?publicTree.refresh():Promise.resolve()]);
+  if(signal.aborted||!id||!$('#post-dialog').open)return;
+  try {
+    const updated=await api.request(activitiesApi.getActivitiesPost({post:id}),{signal});
+    if(signal.aborted||detailVersion!==detailGeneration||state.detail?.id!==id||!$('#post-dialog').open)return;
+    if(JSON.stringify(state.detail)!==JSON.stringify(updated)){state.detail=updated;renderDetail();}
+    await resetReplies();
+  } catch(error) {
+    if(signal.aborted)return;
+    if([401,403,404].includes(error.status)){state.detail=null;$('#post-dialog').close();}
+    showError(error,'#detail-status');
+  }
+}
 async function like(post) {
   const value=await api.request(treeApi.postTreePostsPostLike({post:post.id}),{method:'POST',data:{liked:String(!post.liked)}});
   const updated={liked:value.liked,likes:value.likes,version:value.version};
@@ -415,7 +434,7 @@ function chooseCategory(id) {
   history.replaceState(history.state, '', url);
   $('#rank-scope').textContent=category ? `${category.name}榜` : '全站榜';
   const ranking = rankingView.setCategory(selection).catch(showError);
-  return Promise.all([ranking, firstPage()]);
+  return Promise.all([ranking, firstPage(),publicTree.setCategory(selection,{reload:document.body.dataset.treeView==='tree'})]);
 }
 $('#rank-category').onchange = event => chooseCategory(event.target.value);
 $('#apply-filter').onclick=()=>{switchView('feed');$('#filter-dialog').close();chooseCategory($('#category-filter').value);};$('#open-filter').onclick=()=>$('#filter-dialog').showModal();$('#refresh').onclick=()=>load();
@@ -458,8 +477,8 @@ async function start(){
     }
     const selectedPost=query.get('post')||location.pathname.match(/^\/community\/post\/(\d+)$/)?.[1];if(selectedPost)openPost(selectedPost);
     new AnnouncementPlayer(api,$('#announcements'),{connectEvents:true}).start();
-    const timer=setInterval(()=>{if(!document.hidden)ranking().catch(()=>{});},30000);
-    addEventListener('pagehide',()=>{clearInterval(timer);},{once:true});
+    new ServerRefresh({events:['tree.post.created','tree.post.updated','tree.post.removed','announcement.created'],
+      refresh:refreshPublicContent,onError:showError});
   }catch(error){$('#identity').textContent='暂未登录';showError(error);$('#ranking').replaceChildren(el('li','登录后，和大家在树下相遇。'));}
 }
 for (const dialog of document.querySelectorAll('dialog[id]')) {

@@ -5,6 +5,17 @@ import { modelConnection, requestOwnModel, restoreModelMode, validateConnection 
 import { assistantInference } from '../../../frontend/phase11/shared/PersonalAgent/AssistantInference.js';
 import { storyText } from '../../../frontend/phase11/tree/StoryPreview/StoryPreview.js';
 
+test('study history is isolated and answer provenance never retains connection secrets',()=>{
+  const records=new Map(),storage={getItem:key=>records.get(key),setItem:(key,value)=>records.set(key,value)};
+  const friend=new WebAssistantHistory('78',storage);friend.create('friend-one');friend.append(friend.current,{role:'user',content:'好友对话'});
+  const study=new WebAssistantHistory('78',storage,'origin','study');assert.equal(study.threads.length,0);study.create('study-one');
+  study.append(study.current,{role:'assistant',content:'学习回答',provenance:{provider:'server',model:'model-a',scope:'selected input',key:'never-store',endpoint:'https://never-store.invalid'}});
+  assert.equal(new WebAssistantHistory('78',storage).current.id,'friend-one');
+  const reopened=new WebAssistantHistory('78',storage,'origin','study');assert.equal(reopened.current.id,'study-one');
+  assert.equal(reopened.current.messages[0].provenance.model,'model-a');assert(!storage.getItem(study.key).includes('never-store'));
+  assert.equal(new WebAssistantHistory('79',storage,'origin','study').threads.length,0);
+});
+
 test('XiaoYan keeps both legacy threads and shares the selected conversation across entry points', () => {
   const records = new Map();
   const storage = { getItem: key => records.get(key), setItem: (key, value) => records.set(key, value) };

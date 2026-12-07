@@ -16,6 +16,7 @@ globalThis.nebulaAgentSchemaForm = (() => {
 
   function defaultValue(schema) {
     if (Object.hasOwn(schema, "const")) return schema.const;
+    if (Object.hasOwn(schema, "default")) return structuredClone(schema.default);
     if (schema.type === "object") return {};
     if (schema.type === "array") return [];
     if (schema.type === "boolean") return false;
@@ -142,6 +143,7 @@ globalThis.nebulaAgentSchemaForm = (() => {
       if (!spec?.properties) return;
       const form = field(spec, "参数", initial, () => onChange(form.read()));
       target.append(form.element);
+      target.nebulaSchemaRead = () => form.read();
     },
   };
 })();

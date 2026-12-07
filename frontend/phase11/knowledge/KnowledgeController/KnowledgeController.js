@@ -1,4 +1,4 @@
-import { knowledgeApi } from "../KnowledgeApi/KnowledgeApi.js?v=140e684974d82ee4";
+import { knowledgeApi } from "../KnowledgeApi/KnowledgeApi.js?v=b027d982e87f8a43";
 export const dependencies={"resources":["$","elements","state"],"commands":["setStatus","conversationTitle","api","actionListEmpty"],"types":[]};
 /** KnowledgeController: explicit use cases; shared state/other controllers arrive through context. */
 export function createKnowledgeController(context) {
@@ -26,12 +26,14 @@ function renderKnowledgeDocuments(documents) {
     const title = document.createElement('strong');
     title.textContent = record.title;
     const meta = document.createElement('small');
-    meta.textContent = `${record.sourceName} · ${record.scope === 'private' ? '私人' : '会话共享'} · ${record.state}`;
+    const phase={unparsed:'未解析',parsing:'解析中',parsed:'已解析 · 未索引',unindexed:'未索引',indexing:'正在索引',indexed:'已索引',ready:'已索引',active:'可用',failed:'处理失败',error:'处理失败',disabled:'已停用'}[record.state]||'状态待核对';
+    meta.textContent = `${record.sourceName} · ${record.scope === 'private' ? '私人' : '会话共享'} · ${phase}`;
+    item.dataset.knowledgeState=record.state;
     copy.append(title, meta);
     const checksum = document.createElement('code');
     checksum.className = 'knowledge-checksum';
-    checksum.textContent = record.sha256.slice(0, 10);
-    checksum.title = record.sha256;
+    checksum.textContent = String(record.sha256||'').slice(0, 10)||'校验信息未提供';
+    checksum.title = record.sha256||'';
     item.append(icon, copy, checksum);
     return item;
   });

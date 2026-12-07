@@ -8,9 +8,10 @@
 namespace nebula::client {
 
 struct McpServer {
-    std::string id,label,transport,target;
+    std::string id,label,transport,target,group{"system"};
     boost::json::object connection;
     std::map<std::string,std::string> effects;
+    bool trustedBuiltin{};
 };
 
 using ServerCatalog = std::map<std::string,McpServer>;

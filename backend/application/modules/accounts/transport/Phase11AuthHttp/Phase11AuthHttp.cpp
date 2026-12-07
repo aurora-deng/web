@@ -3,6 +3,7 @@
 #include "backend/server/Route/Router.h"
 #include "backend/server/http/RequestContext/RequestContext.h"
 #include "backend/application/modules/shared/transport/FlatJson/FlatJson.h"
+#include "backend/application/modules/accounts/ports/IDeviceAuthBusiness/IDeviceAuthBusiness.h"
 
 #include <algorithm>
 #include <cctype>
@@ -241,8 +242,15 @@ RestoredSession Phase11AuthHttp::authorizeRequest(
     {
         const auto restored = auth_.restoreSession(token, now());
         if (!restored)
+        {
+            if(auto* devices=dynamic_cast<IDeviceAuthBusiness*>(&auth_)) {
+                const auto reason=devices->deviceEndReason(token);
+                if(reason=="device_replaced"||reason=="device_signed_out")
+                    throw ApplicationError(ErrorCode::Unauthenticated,reason);
+            }
             throw ApplicationError(ErrorCode::Unauthenticated,
                                    "authentication required");
+        }
         if (requireCsrf && !auth_.verifyCsrf(token, csrf, now()))
             throw ApplicationError(ErrorCode::Forbidden,
                                    "invalid CSRF token");
@@ -284,10 +292,13 @@ void Phase11AuthHttp::registerRoutes(Router &router)
             auto username = requireField(fields, "username");
             auto password = requireField(fields, "password");
             auto origin = loginOrigin(context, config_);
+            const DeviceClaim device=fields.contains("deviceId")?DeviceClaim{requireField(fields,"deviceId"),requireField(fields,"deviceClass"),requireField(fields,"deviceLabel")}:DeviceClaim{};
             const auto login = runDatabase(
                 [this, username = std::move(username),
-                 password = std::move(password), origin = std::move(origin)]
+                 password = std::move(password), origin = std::move(origin),device]
                 {
+                    if(auto* devices=dynamic_cast<IDeviceAuthBusiness*>(&auth_))
+                        return devices->loginDevice(username,password,now(),origin,device);
                     return auth_.login(username, password, now(), origin);
                 });
             jsonResponse(context, 200, loginJson(login.user, login.csrfToken));
@@ -305,6 +316,28 @@ void Phase11AuthHttp::registerRoutes(Router &router)
                          loginJson(restored.user, restored.csrfToken));
         });
     });
+
+    router.GET("/api/me/devices",[this](RequestContext& context){return guarded(context,[&]{
+        const auto identity=authorizeRequest(context);
+        const auto rows=runDatabase([&]{auto* devices=dynamic_cast<IDeviceAuthBusiness*>(&auth_);
+            if(!devices)throw ApplicationError(ErrorCode::Unavailable,"device registry unavailable");return devices->devices(identity.user.id,now());});
+        std::string result="{\"devices\":[";
+        for(const auto& d:rows){if(result.back()!='[')result+=',';result+="{\"id\":"+quoteJson(d.id)+",\"kind\":"+quoteJson(d.kind)+",\"label\":"+quoteJson(d.label)+
+            ",\"lastActivity\":"+std::to_string(d.lastActivity)+",\"connected\":"+(d.connected?"true":"false")+"}";}
+        jsonResponse(context,200,result+"]}");
+    });});
+    router.POST("/api/me/devices/activity",[this](RequestContext& context){return guarded(context,[&]{
+        (void)authorizeRequest(context,true);const auto token=sessionToken(context,config_.sessionCookieName);
+        runDatabase([&]{if(auto* devices=dynamic_cast<IDeviceAuthBusiness*>(&auth_))devices->deviceActivity(token,now());});
+        jsonResponse(context,200,"{\"ok\":true}");
+    });});
+    router.DEL("/api/me/devices/:device",[this](RequestContext& context){return guarded(context,[&]{
+        const auto identity=authorizeRequest(context,true);const auto id=context.params.at("device");
+        if(id.size()!=64||id.find_first_not_of("0123456789abcdef")!=std::string::npos)throw ApplicationError(ErrorCode::InvalidArgument,"invalid device id");
+        runDatabase([&]{auto* devices=dynamic_cast<IDeviceAuthBusiness*>(&auth_);
+            if(!devices)throw ApplicationError(ErrorCode::Unavailable,"device registry unavailable");devices->revokeDevice(identity.user.id,id,now());});
+        jsonResponse(context,200,"{\"ok\":true}");
+    });});
 
     router.PATCH("/api/me", [this](RequestContext &context)
     {

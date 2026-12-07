@@ -8,5 +8,8 @@ public:
     virtual TreePost publish(Id actor, PublishPost content, Milliseconds now) = 0;
     virtual TreePost get(Id actor, Id content) const = 0;
     virtual std::vector<TreePost> list(Id actor, PostQuery query) const = 0;
+    virtual TreePost changeVisibility(Id,Id,std::string,std::uint64_t,bool,Milliseconds) {
+        throw BusinessError(Failure::Invalid,"当前内容适配器不支持修改可见范围");
+    }
 };
 }

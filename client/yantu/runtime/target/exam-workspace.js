@@ -111,7 +111,7 @@
         const origin=W.record(item.sourceId||item.id),base=item.sourceSnapshot||source;
         const value={id:uid(),sourceId:item.sourceId||source.id,sourceCollection:origin?.collection||kind,
             sourceSnapshot:clone(base),title:item.title||'题目',content:item.content||'',solution:item.solution||'',
-            questionType:item.questionType||'',knowledgeIds:clone(item.knowledgeIds||[]),anchors:clone(item.anchors||[]),
+            questionType:item.questionType||'',sourcePaperId:QuestionPracticePolicy.paperId(item,state),knowledgeIds:clone(item.knowledgeIds||[]),anchors:clone(item.anchors||[]),
             ...(item.bankId?{bankId:item.bankId}:{}),options:clone(item.options||[]),
             files:clone(item.files||filesOf(source)),subjectId:inferSubject(item,subjects),maximum:numeric(item.maximum),
             awarded:null,answer:'',status:'unanswered',elapsedSeconds:0,revealed:false,causeKinds:[],wrongThought:'',correctionReason:'',nextAction:''};
@@ -121,10 +121,11 @@
         const source=find(kind,id);if(!source)error('请选择已有试卷或题组');
         const subjects=definitions();if(!subjects.length)error('请先启用考试科目');
         let items;
-        if(kind==='questionSets'){if(!source.items?.length)error('题组没有题目');items=source.items.map(item=>snapshotItem(item,source,kind,subjects));}
+        if(kind==='questionSets'){const supported=(source.items||[]).filter(item=>QuestionPracticePolicy.eligible(item,state));if(!supported.length)error('题组没有关联原试卷的选填题；请下载或打印原卷');items=supported.map(item=>snapshotItem(item,source,kind,subjects));}
         else{
-            if(!Number.isInteger(count)||count<1||count>100)error('请输入 1 至 100 道题');
-            items=Array.from({length:count},(_,index)=>snapshotItem({title:'第 '+(index+1)+' 题',content:'',solution:'',subjectId:source.subjectId,path:source.path,files:filesOf(source)},source,kind,subjects));
+            const supported=(state.questionBank||[]).filter(item=>QuestionPracticePolicy.paperId(item,state)===id&&QuestionPracticePolicy.eligible(item,state));
+            if(!supported.length)error('这份原卷还没有校对并关联的选填题，请先归档题目，或下载原卷打印');
+            items=supported.slice(0,100).map(item=>snapshotItem({...item,sourcePaperId:id},source,kind,subjects));
         }
         if(items.length>100)error('本次最多 100 道题');
         preparation={kind,source:clone(source),subjects,items};
@@ -174,6 +175,8 @@
         el('examSourceStatus').textContent=sourceState();el('examQuestionTitle').textContent=item.title+' · '+subject.name;
         el('examQuestionText').textContent=[item.content,...(item.options||[])].filter(Boolean).join('\n')||'题干见原件';
         for(const key of['answer','wrongThought','correctionReason','nextAction','maximum','awarded','status'])form.elements[key].value=item[key]??'';
+        const editable=QuestionPracticePolicy.answerControls(form,item,state);
+        form.querySelectorAll('input,textarea,select').forEach(input=>input.disabled=!editable);
         form.elements.maximum.max=subject.maximum;form.elements.awarded.max=item.maximum??subject.maximum;
         form.querySelectorAll('[name=causeKinds]').forEach(input=>input.checked=item.causeKinds.includes(input.value));
         el('examSolution').textContent=item.revealed?item.solution||'尚未录入解析':'';el('examReveal').hidden=item.revealed;
@@ -181,7 +184,7 @@
         for(const anchor of item.anchors||[]){const file=item.files.find(file=>file.id===anchor.fileId);if(file)attachments.append(button('原题第 '+anchor.page+' 页','location-dot',()=>openAttachment(file,anchor)));}
         for(const file of item.files)attachments.append(button(file.name||'原件','file',()=>openAttachment(file)));
         el('examPrevious').disabled=session.position===0;el('examNext').disabled=session.position===session.items.length-1;
-        el('examPause').innerHTML='<i class="fas fa-'+(active.clock?'pause':'play')+'" aria-hidden="true"></i><span>'+(active.clock?'暂停计时':'继续作答')+'</span>';
+        el('examPause').innerHTML='<i class="fas fa-'+(active.clock?'pause':'play')+'" aria-hidden="true"></i><span>'+(active.clock?'暂停计时':'继续作答')+'</span>';el('examPause').disabled=!editable;
         el('examFinalizedNote').textContent=session.finalization?'本次结果已确认入库。作答仍可修改；修订不会自动改写已入库成绩、错题或反馈。':'交卷后仍可返回修改；查看解析不产生分数或复习反馈。';
         nav();renderClock();links();
     }

@@ -83,10 +83,11 @@ std::vector<TreePost> InMemoryTreeRepository::posts(const PostQuery &q, Id viewe
     const auto matches = [&](const std::string &value) { return fold(value).find(keyword) != std::string::npos; };
     for (auto it = state_.posts.rbegin(); it != state_.posts.rend() && result.size() < q.limit; ++it) {
         const auto &p = it->second;
+        if(!q.keyword.empty()&&p.content.requestId.starts_with("wish:"))continue;
         if (q.followedAuthorsOnly && !state_.follows.contains({viewer, p.author})) continue;
         if(!q.ids.empty()&&std::find(q.ids.begin(),q.ids.end(),p.id)==q.ids.end())continue;
         if (!q.allChannels && (q.profileOnly ? !p.content.profileChannel : !p.content.treeChannel)) continue;
-        if (p.author!=viewer && !(p.content.treeChannel && p.content.visibility=="members") &&
+        if (p.author!=viewer && p.content.visibility!="members" &&
             !(p.content.visibility!="private" && friendsCanView(p.author,viewer))) continue;
         if (p.state != PostState::Published || (q.before && p.id >= q.before) ||
             (q.since && p.createdAt < *q.since) || (q.until && p.createdAt >= *q.until) ||

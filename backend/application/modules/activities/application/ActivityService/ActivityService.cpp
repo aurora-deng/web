@@ -16,9 +16,12 @@ void ActivityService::decorate(Id actor,std::vector<TreePost>&posts)const {
 TreePost ActivityService::get(Id actor,Id id)const {
     auto post=content_.get(actor,id);std::vector<TreePost> posts{post};decorate(actor,posts);return posts.front();
 }
+TreePost ActivityService::visibility(Id actor,Id post,std::string visibility,std::uint64_t version,bool publicConfirmed,Milliseconds now) {
+    return content_.changeVisibility(actor,post,std::move(visibility),version,publicConfirmed,now);
+}
 std::vector<TreePost> ActivityService::profileActivities(Id actor,Id owner,Id before,bool treeOnly,std::size_t limit)const {
-    activeActor(actors_,actor);const auto ownerProfile=profiles_.profile(actor,owner);pageSize(limit);
-    PostQuery q;q.author=owner;q.before=before;q.limit=limit;q.allChannels=!treeOnly && (ownerProfile.self || (ownerProfile.friendship && !ownerProfile.blocked));
+    activeActor(actors_,actor);profiles_.profile(actor,owner);pageSize(limit);
+    PostQuery q;q.author=owner;q.before=before;q.limit=limit;q.profileOnly=!treeOnly;
     auto result=content_.list(actor,q);decorate(actor,result);return result;
 }
 TreePost ActivityService::favorite(Id actor,Id post,bool enabled,Milliseconds now) {

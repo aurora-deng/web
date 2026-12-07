@@ -58,7 +58,7 @@ void AgentControlHttp::registerRoutes(Router& router) {
             (void)requireAccess(context);
             const auto path = (std::filesystem::path("./frontend/phase11/agent-control")/name).string();
             context.response->setHeader("Content-Type", name == "index.html" ? "text/html; charset=utf-8" :
-                name == "app.js" ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8");
+                std::filesystem::path(name).extension() == ".js" ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8");
             context.response->setHeader("Cache-Control", "no-store");
             context.response->setHeader("X-Content-Type-Options", "nosniff");
             context.response->setHeader("Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
@@ -73,6 +73,8 @@ void AgentControlHttp::registerRoutes(Router& router) {
     router.GET("/phase11/agent-control/", [asset](RequestContext& c) { return asset(c,"index.html"); });
     router.GET("/phase11/agent-control/app.js", [asset](RequestContext& c) { return asset(c,"app.js"); });
     router.GET("/phase11/agent-control/style.css", [asset](RequestContext& c) { return asset(c,"style.css"); });
+    router.GET("/phase11/agent-control/WorkflowCanvas.js", [asset](RequestContext& c) { return asset(c,"WorkflowCanvas.js"); });
+    router.GET("/phase11/agent-control/SchemaForm/SchemaForm.js", [asset](RequestContext& c) { return asset(c,"SchemaForm/SchemaForm.js"); });
     router.GET("/api/private/agent-control/access", [this](RequestContext& context) {
         return http::guarded(context, [&] {
             const auto actor = requireAccess(context);

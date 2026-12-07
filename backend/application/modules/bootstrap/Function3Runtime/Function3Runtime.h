@@ -3,6 +3,7 @@
 #include <string>
 #include <functional>
 #include <cstdint>
+namespace webserver::phase11 {class IDeviceSessions;}
 class Router;
 class SseSessionManager;
 class WebSocketSessionManager;
@@ -21,6 +22,7 @@ public:
     Function3Runtime(const Function3Runtime&)=delete;
     Function3Runtime&operator=(const Function3Runtime&)=delete;
     void registerRoutes(Router &router);
+    std::shared_ptr<phase11::IDeviceSessions> deviceSessions()const;
     phase11::IOutboxEventSink &startMessaging(phase11::IOutboxEventSink &realtime,phase11::IMessageRepository &messages);
     /** Stop broker callbacks before the borrowed realtime sink is destroyed. */
     void stopMessaging() noexcept;

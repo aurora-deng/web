@@ -1,4 +1,5 @@
-import { chatApi } from '../ChatApi/ChatApi.js?v=140e684974d82ee4';
+import { chatApi } from '../ChatApi/ChatApi.js?v=b027d982e87f8a43';
+import { messageIsVisible } from '../MessageVisibility/MessageVisibility.js?v=b027d982e87f8a43';
 
 export function messageThreadRoot(message) {
   if (message.threadRootId) return String(message.threadRootId);
@@ -22,6 +23,7 @@ export function mountChatThreads(context) {
   const inbox = $('#chat-thread-inbox'), badge = $('#chat-thread-badge');
   const filter = $('#chat-thread-unread-filter'), unread = filter?.querySelector('input');
   let view = null, badgeTimer = null, badgeRequest = null, badgeAccount;
+  addEventListener('nebula:history-visibility',()=>{if(view)paint(view);},{signal:runtime.lifecycle.signal});
 
   const available = () => state.capabilities?.messageThreads === true && !!state.me && !!state.conversation;
   const inboxAvailable = () => state.capabilities?.messageThreadInbox === true && !!state.me;
@@ -78,9 +80,9 @@ export function mountChatThreads(context) {
         return first === second ? 0 : first < second ? -1 : 1;
       });
       const display = item.root ? [item.root, ...sorted] : sorted;
-      rows.replaceChildren(...display.map(message => actions.createMessageElement(message, {threadPanel:true})));
+      rows.replaceChildren(...display.filter(message=>messageIsVisible(state.me?.id,message)).map(message => actions.createMessageElement(message, {threadPanel:true})));
     } else {
-      const buttons = [...item.items.values()].map(message => {
+      const buttons = [...item.items.values()].filter(message=>messageIsVisible(state.me?.id,message)).map(message => {
         const root = document.createElement('li'), button = document.createElement('button');
         button.type = 'button'; button.className = 'outline-button';
         const room = item.inbox && state.conversations?.find(entry => String(entry.id) === String(message.conversationId));
@@ -229,7 +231,7 @@ export function mountChatThreads(context) {
   }, {signal:runtime.lifecycle.signal});
 
   return {open, ingest, available, refreshBadge,
-    refresh: () => { listing.classList.toggle('hidden', !available()); inbox?.classList.toggle('hidden', !inboxAvailable()); refreshBadge(); },
+    refresh: () => { listing.classList.toggle('hidden', !available()); inbox?.classList.remove('hidden'); refreshBadge(); },
     close: () => { invalidate(); if (dialog.open) dialog.close(); },
   };
 }

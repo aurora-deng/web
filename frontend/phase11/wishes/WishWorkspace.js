@@ -1,12 +1,13 @@
-import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=140e684974d82ee4';
-import { enhanceSelect } from '../shared/DesignSystem/Dropdown.js?v=140e684974d82ee4';
-import { registerDialog } from '../shared/DesignSystem/DialogHistory.js?v=140e684974d82ee4';
-import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=140e684974d82ee4';
-import { accountEntry } from '../shared/AccountSession/AccountSession.js?v=140e684974d82ee4';
-import { treeApi } from '../tree/TreeApi/TreeApi.js?v=140e684974d82ee4';
-import { wishesApi } from './WishesApi/WishesApi.js?v=140e684974d82ee4';
-import { treeCard, playTreeCard, treeMotionReduced } from './TreeCard/TreeCard.js?v=140e684974d82ee4';
-import { defaultAppearance, hangingPlaque, mountTreeViewport } from '../tree/TreeViewport/TreeViewport.js?v=140e684974d82ee4';
+import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=b027d982e87f8a43';
+import { enhanceSelect } from '../shared/DesignSystem/Dropdown.js?v=b027d982e87f8a43';
+import { registerDialog } from '../shared/DesignSystem/DialogHistory.js?v=b027d982e87f8a43';
+import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=b027d982e87f8a43';
+import { accountEntry } from '../shared/AccountSession/AccountSession.js?v=b027d982e87f8a43';
+import { treeApi } from '../tree/TreeApi/TreeApi.js?v=b027d982e87f8a43';
+import { wishesApi } from './WishesApi/WishesApi.js?v=b027d982e87f8a43';
+import { treeCard, playTreeCard, treeMotionReduced } from './TreeCard/TreeCard.js?v=b027d982e87f8a43';
+import { defaultAppearance, hangingPlaque, mountTreeViewport } from '../tree/TreeViewport/TreeViewport.js?v=b027d982e87f8a43';
+import { mountWishReference } from './WishReference.js?v=b027d982e87f8a43';
 
 mountNavigation('profile');
 const api = new BusinessApi();
@@ -37,6 +38,7 @@ const selections = [
   enhanceSelect(drawForm.elements.category, '抽卡主题'),
 ];
 for (const dialog of [editor,share,draw,deletion]) registerDialog(dialog,{kind:'dialog'});
+const reference=mountWishReference({account:()=>account,form,editor,share,shareForm});
 
 function node(tag,text) {
   const element=document.createElement(tag);
@@ -74,6 +76,7 @@ function editorFor(item, seed='') {
   selections[0]();
   $('#wish-editor-title').textContent=item?'编辑愿望':'添加愿望';
   $('[data-editor-status]').textContent='';
+  reference.opened(item);
   editor.showModal();
 }
 
@@ -81,7 +84,7 @@ function card(item) {
   const entry=node('article');
   entry.className='wish-entry';
   const body=node('p',item.body);
-  body.hidden=true;
+  body.hidden=false;
   const flag=node('small', {active:'进行中',fulfilled:'已实现',archived:'已归档'}[item.status]);
   const face=treeCard(item.body,{shape:appearance.plaque,open:()=>{
     if (!body.hidden) {body.hidden=true;face.setAttribute('aria-expanded','false');return;}
@@ -107,7 +110,7 @@ function card(item) {
       deletion.returnValue='';
       deletion.showModal();
     }));
-    if(page.audience==='public' && item.status!=='archived' && item.sharedPostId==='0')
+    if(item.status!=='archived' && item.sharedPostId==='0')
       footer.append(action('分享到广场',()=>prepareShare(item).catch(error=>{status.textContent=error.message;})));
   } else {
     const button=action(item.blessed?'已祝福':`送祝福 · ${item.blessings}`,async()=>{
@@ -192,22 +195,28 @@ async function load(before) {
   status.textContent=list.childElementCount?'':page.self?'添加一条愿望或目标，挂上你的第一块牌。':'这里还没有可见的愿望。';
   $('#more-wishes').hidden=page.nextCursor==='0';
 }
-$('#new-wish').onclick=()=>editorFor(null);
+$('#new-wish').onclick=()=>location.assign('/me/wishes?compose=1');
 $('#more-wishes').onclick=()=>load(page.nextCursor).catch(error=>{status.textContent=error.message;});
-$('[data-close-editor]').onclick=()=>editor.close();
+$('[data-close-editor]').onclick=()=>reference.compose?location.assign('/me/wishes'):editor.close();
 $('[data-close-share]').onclick=()=>share.close();
 $('[data-close-draw]').onclick=()=>draw.close();
+share.addEventListener('close',()=>{if(reference.compose&&!editor.open)location.assign('/me/wishes');});
 
 form.onsubmit=event=>{
   event.preventDefault();
   void submit(form,$('[data-editor-status]'),async()=>{
     const body=form.elements.body.value;
+    let saved;
+    const publishAfter=reference.publicSelected();
     if (editing)
-      await api.request(wishesApi.patchWishesWish({wish:editing.id}),{
+      saved=await api.request(wishesApi.patchWishesWish({wish:editing.id}),{
         data:{body,status:form.elements.status.value,version:editing.version}});
     else
-      await api.request(wishesApi.postWishes({}),{
+      saved=await api.request(wishesApi.postWishes({}),{
         data:{body,requestId:createKey,sourcePostId:parameters.get('fromPost')||'0'}});
+    reference.saved(body);
+    if(publishAfter){editor.close();await load();await prepareShare(saved);return;}
+    if(reference.compose){location.assign('/me/wishes');return;}
     if (requested) location.assign('/community/tree');
     else {
       parameters.delete('fromPost');
@@ -232,6 +241,7 @@ async function prepareShare(item) {
     shareCategorySync=enhanceSelect(shareForm.elements.category,'话题');
   }
   shareCategorySync();
+  reference.sharedPreview();
   share.showModal();
 }
 shareForm.onsubmit=event=>{
@@ -310,6 +320,11 @@ try {
   owner=parameters.get('owner')||String(account.id);
   if(!/^\d+$/.test(owner)) throw new Error('许愿树地址无效。');
   await load();
+  if(page.self&&reference.compose)editorFor(null);
+  else if(page.self&&parameters.get('share')){
+    const selected=await api.request(wishesApi.getWishesWish({wish:parameters.get('share')},query()));
+    if(selected.items?.[0])await prepareShare(selected.items[0]);
+  }
   if(page.self && !requested && parameters.get('fromPost')) editorFor(null);
 } catch(error) {
   status.textContent=error.message;

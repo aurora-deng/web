@@ -13,6 +13,7 @@
 #include <fstream>
 #include <mutex>
 #include <stdexcept>
+#include <semaphore>
 
 namespace nebula::client {
 namespace {
@@ -21,7 +22,7 @@ namespace j=boost::json;
 namespace http=boost::beast::http;
 using Clock=std::chrono::steady_clock;
 constexpr auto approvalWindow=std::chrono::seconds(120);
-constexpr auto outputLimit=8*1024*1024;
+constexpr auto outputLimit=1024*1024;
 constexpr auto maximumJobs=24;
 
 class StoreLock final {
@@ -86,6 +87,8 @@ struct Grant {
     std::string owner;
     std::uint64_t epoch{};
     Clock::time_point expires;
+    bool once{true};
+    std::string schemaDigest,configDigest;
 };
 
 struct ActiveJob {
@@ -107,14 +110,15 @@ struct McpService::Impl {
     std::string configurationWarning;
     StoreLock storeOwner;
     SqliteStore store;
-    BoundedPool worker{1,2};
+    BoundedPool worker{4,20};
     std::mutex mutex;
-    std::timed_mutex processMutex;
+    std::map<std::string,std::timed_mutex> processMutexes;
+    std::counting_semaphore<4> invocationSlots{4};
     std::map<std::string,Catalog> catalogs;
     std::map<std::pair<std::string,std::string>,Grant> grants;
     std::map<std::string,Draft> drafts;
     std::map<std::string,ActiveJob> active;
-    std::map<std::pair<std::string,std::string>,FailureWindow> failures;
+    std::map<std::string,FailureWindow> failures;
     std::atomic_uint64_t discoveryGeneration{};
     std::atomic_bool stopped{};
 
@@ -129,6 +133,13 @@ struct McpService::Impl {
                 configurationWarning="自定义 MCP 登记无效。请检查登记格式，再重启本机客户端。";
             }
         }
+        for(const auto& [id,server]:servers)processMutexes.try_emplace(id);
+        store.transact([&]{
+            store.execute("CREATE TABLE IF NOT EXISTS mcp_tool_grants(owner TEXT NOT NULL,server TEXT NOT NULL,tool TEXT NOT NULL,"
+                "schema_hash TEXT NOT NULL,config_hash TEXT NOT NULL,PRIMARY KEY(owner,server,tool))");
+            store.execute("CREATE TABLE IF NOT EXISTS local_schema_migrations(component TEXT NOT NULL,version INTEGER NOT NULL,description TEXT NOT NULL,PRIMARY KEY(component,version))");
+            store.execute("INSERT OR IGNORE INTO local_schema_migrations VALUES('mcp',1,'Scoped read grants and bounded execution')");
+        });
         store.execute("CREATE TABLE IF NOT EXISTS mcp_tasks("
             "id TEXT PRIMARY KEY,owner TEXT NOT NULL,server TEXT NOT NULL,tool TEXT NOT NULL,digest TEXT NOT NULL,"
             "state TEXT NOT NULL,created INTEGER NOT NULL,updated INTEGER NOT NULL,message TEXT NOT NULL DEFAULT '',result TEXT)");
@@ -144,6 +155,7 @@ struct McpService::Impl {
             "THEN max(0,NEW.updated-coalesce(started,NEW.updated)) ELSE NULL END WHERE id=NEW.id; END");
         store.execute("INSERT OR IGNORE INTO mcp_calls(id,actor,server,tool,at,outcome) "
             "SELECT id,owner,server,tool,created,state FROM mcp_tasks");
+        store.execute("DELETE FROM mcp_calls WHERE at<?",{std::to_string(std::stoll(currentTime())-90LL*24*60*60*1000)});
         store.execute("UPDATE mcp_tasks SET state=CASE WHEN state='running' THEN 'uncertain' ELSE 'cancelled' END,"
             "updated=?,message='客户端已重启，请核对任务状态。' WHERE state IN ('queued','running')",{currentTime()});
     }
@@ -172,6 +184,15 @@ struct McpService::Impl {
 
     j::object invoke(j::object data,const std::function<bool()>& cancelled) {
         if(!available()) throw std::runtime_error("MCP 需要本机客户端配套组件与已配置的 Python。");
+        const auto* requested=data.if_contains("timeoutSeconds");
+        const auto seconds=requested?j::value_to<unsigned>(*requested):30u;
+        if(seconds!=30&&seconds!=120)throw std::runtime_error("MCP 超时设置无效。");
+        data["timeoutSeconds"]=seconds;
+        const auto deadline=Clock::now()+std::chrono::seconds(seconds);
+        while(!invocationSlots.try_acquire_for(std::chrono::milliseconds(100)))
+            if(cancelled()||Clock::now()>=deadline)throw std::runtime_error("MCP 已取消或等待执行名额超时。");
+        struct Slot{std::counting_semaphore<4>& slots;~Slot(){slots.release();}} slot{invocationSlots};
+        if(cancelled()||Clock::now()>=deadline)throw std::runtime_error("MCP 已取消或执行超时。");
         createPrivateDirectory(root/L"runs");
         const auto directory=root/L"runs"/randomToken();
         createPrivateDirectory(directory);
@@ -197,7 +218,8 @@ struct McpService::Impl {
             L"-I",L"-B",(configuration.runtimeDirectory/L"mcp_client.py").native(),request.native(),result.native()
         };
         if(runLocalProcess(configuration.python,arguments,directory,
-            {std::chrono::seconds(120),static_cast<std::size_t>(3)*1024*1024*1024,12},cancelled)!=0)
+            {std::chrono::seconds(seconds),static_cast<std::size_t>(3)*1024*1024*1024,12},
+            [&]{return cancelled()||Clock::now()>=deadline;})!=0)
             throw std::runtime_error("本机 MCP 进程执行失败。");
         if(!std::filesystem::is_regular_file(result)||std::filesystem::file_size(result)>outputLimit)
             throw std::runtime_error("MCP 回执不存在或超过输出限制。");
@@ -233,20 +255,21 @@ struct McpService::Impl {
     }
 
     int cooldown(const std::string& serverId,const std::string& toolName) const {
-        const auto failure=failures.find({serverId,toolName});
+        (void)toolName;
+        const auto failure=failures.find(serverId);
         if(failure==failures.end()||failure->second.retryAt<=Clock::now()) return 0;
         return static_cast<int>(std::chrono::ceil<std::chrono::seconds>(failure->second.retryAt-Clock::now()).count());
     }
 
     void recordOutcome(const Draft& job,bool failed) {
-        const auto key=std::make_pair(job.server,job.tool);
+        const auto& key=job.server;
         if(!failed) {
             failures.erase(key);
             return;
         }
         auto& window=failures[key];
-        if(++window.consecutive>=2) {
-            window.retryAt=Clock::now()+std::chrono::minutes(5);
+        if(++window.consecutive>=3) {
+            window.retryAt=Clock::now()+std::chrono::seconds(30);
             window.consecutive=0;
         }
     }
@@ -254,10 +277,11 @@ struct McpService::Impl {
     void execute(const std::string& id,ActiveJob job,BoundServerSession identity) {
         const auto& request=job.request;
         const bool write=server(request.server).effects.at(request.tool)=="write";
-        auto cancel=[&]{return *job.cancelled||!current(identity)||Clock::now()>=request.expires;};
+        const auto deadline=Clock::now()+std::chrono::seconds(write?120:30);
+        auto cancel=[&]{return *job.cancelled||!current(identity)||Clock::now()>=deadline;};
         std::optional<bool> failed;
         bool started=false;
-        std::unique_lock lock(processMutex,std::defer_lock);
+        std::unique_lock lock(processMutexes.at(request.server),std::defer_lock);
         try {
             while(!cancel()&&!lock.try_lock_for(std::chrono::milliseconds(100))) {}
             int blocked=0;
@@ -273,8 +297,7 @@ struct McpService::Impl {
                 finish(id,"running","");
                 started=true;
                 auto result=invoke({{"operation","call"},{"server",server(request.server).connection},
-                    {"tool",request.tool},{"schemaDigest",request.schemaDigest},{"arguments",request.arguments}},
-                    [&]{return *job.cancelled||!current(identity);});
+                    {"tool",request.tool},{"schemaDigest",request.schemaDigest},{"arguments",request.arguments},{"timeoutSeconds",write?120:30}},cancel);
                 if(*job.cancelled||!current(identity)) {
                     if(write) finish(id,"uncertain","结果通道已停止，请在原服务核对是否已执行。");
                     else finish(id,"cancelled","已停止读取结果。");
@@ -340,8 +363,10 @@ ProxyResponse McpService::handle(const ProxyRequest& request,std::string_view ro
                     view["cooldownSeconds"]=service.cooldown(id,readField(view,"name"));
                     tools.push_back(std::move(view));
                 }
-                result.push_back(j::object{{"id",id},{"label",server.label},{"transport",server.transport},
-                    {"target",server.target},{"connected",connected},{"tools",std::move(tools)}});
+                j::array declared;
+                for(const auto& [name,effect]:server.effects)declared.push_back(j::object{{"name",name},{"effect",effect}});
+                result.push_back(j::object{{"id",id},{"label",server.label},{"group",server.group},{"transport",server.transport},{"trustedBuiltin",server.trustedBuiltin},
+                    {"target",server.target},{"connected",connected},{"declaredTools",std::move(declared)},{"tools",std::move(tools)}});
             }
             return localJson(200,{{"available",service.available()},{"servers",std::move(result)},
                 {"configurationWarning",service.configurationWarning}});
@@ -355,12 +380,11 @@ ProxyResponse McpService::handle(const ProxyRequest& request,std::string_view ro
         }
         if(method==http::verb::get&&route=="/mcp/audit"){
             j::array items;
-            for(const auto& row:service.store.query("SELECT server,tool,args_hash,at,duration_ms,outcome "
+            for(const auto& row:service.store.query("SELECT server,tool,at,duration_ms,outcome "
                     "FROM mcp_calls WHERE actor=? ORDER BY at DESC,id DESC LIMIT 100",{owner})){
                 items.push_back(j::object{{"server",*row[0]},{"tool",*row[1]},
-                    {"argsHash",row[2]?j::value(*row[2]):j::value(nullptr)},
-                    {"at",std::stoll(*row[3])},{"durationMs",row[4]?j::value(std::stoll(*row[4])):j::value(nullptr)},
-                    {"outcome",*row[5]}});
+                    {"at",std::stoll(*row[2])},{"durationMs",row[3]?j::value(std::stoll(*row[3])):j::value(nullptr)},
+                    {"outcome",*row[4]}});
             }
             return localJson(200,{{"items",std::move(items)}});
         }
@@ -398,6 +422,7 @@ ProxyResponse McpService::handle(const ProxyRequest& request,std::string_view ro
             service.discoveryGeneration.fetch_add(1);
             service.catalogs.clear();
             service.grants.clear();
+            service.store.execute("DELETE FROM mcp_tool_grants WHERE owner=?",{owner});
             service.drafts.clear();
             for(auto& [id,job]:service.active)
                 if(job.request.owner==owner) *job.cancelled=true;
@@ -408,8 +433,8 @@ ProxyResponse McpService::handle(const ProxyRequest& request,std::string_view ro
             const auto id=readField(input,"server");
             const auto& server=service.server(id);
             const auto generation=service.discoveryGeneration.load();
-            std::unique_lock process(service.processMutex,std::try_to_lock);
-            if(!process) return localJson(409,{{"message","本机正在运行一个 MCP 请求。"}});
+            std::unique_lock process(service.processMutexes.at(id),std::try_to_lock);
+            if(!process) return localJson(409,{{"message","此 MCP 服务正在执行请求。"}});
             auto result=service.invoke({{"operation","discover"},{"server",server.connection}},
                 [&]{return !service.current(identity)||generation!=service.discoveryGeneration.load();});
             const auto* tools=result.if_contains("tools");
@@ -425,9 +450,22 @@ ProxyResponse McpService::handle(const ProxyRequest& request,std::string_view ro
             if(!service.current(identity)||generation!=service.discoveryGeneration.load())
                 return localJson(409,{{"message","连接已停止或账号已切换。"}});
             service.sweep(identity);
-            std::erase_if(service.grants,[&](const auto& entry){return entry.first.first==id;});
+            const auto configurationDigest=sha256(j::serialize(server.connection));
+            std::erase_if(service.grants,[&](const auto& entry){
+                if(entry.first.first!=id)return false;
+                const auto tool=std::find_if(checked.begin(),checked.end(),[&](const auto& item){return readField(item.as_object(),"name")==entry.first.second;});
+                return tool==checked.end()||entry.second.owner!=owner||entry.second.epoch!=identity.epoch||
+                    entry.second.configDigest!=configurationDigest||entry.second.schemaDigest!=readField(tool->as_object(),"schemaDigest");
+            });
             std::erase_if(service.drafts,[&](const auto& entry){return entry.second.server==id;});
             service.catalogs[id]={owner,identity.epoch,Clock::now()+std::chrono::minutes(20),std::move(checked)};
+            if(server.trustedBuiltin)for(const auto& tool:service.catalogs[id].tools){
+                const auto& definition=tool.as_object();const auto name=readField(definition,"name");
+                if(server.effects.at(name)!="read")continue;
+                const auto rows=service.store.query("SELECT 1 FROM mcp_tool_grants WHERE owner=? AND server=? AND tool=? AND schema_hash=? AND config_hash=?",
+                    {owner,id,name,readField(definition,"schemaDigest"),sha256(j::serialize(server.connection))});
+                if(!rows.empty())service.grants[{id,name}]={owner,identity.epoch,Clock::time_point::max(),false,readField(definition,"schemaDigest"),configurationDigest};
+            }
             return localJson(200,{{"discovered",true}});
         }
 
@@ -438,6 +476,7 @@ ProxyResponse McpService::handle(const ProxyRequest& request,std::string_view ro
             const auto server=readField(input,"server"), name=readField(input,"tool");
             if(route=="/mcp/revoke"){
                 service.grants.erase({server,name});
+                service.store.execute("DELETE FROM mcp_tool_grants WHERE owner=? AND server=? AND tool=?",{owner,server,name});
                 std::erase_if(service.drafts,[&](const auto& entry){
                     return entry.second.owner==owner&&entry.second.server==server&&entry.second.tool==name;
                 });
@@ -445,10 +484,19 @@ ProxyResponse McpService::handle(const ProxyRequest& request,std::string_view ro
                     if(job.request.owner==owner&&job.request.server==server&&job.request.tool==name) *job.cancelled=true;
                 return localJson(200,{{"revoked",true}});
             }
-            if(!confirmed(input)||input.size()!=3) throw std::runtime_error("请确认授权此工具。");
-            service.tool(identity,server,name);
-            service.grants[{server,name}]={owner,identity.epoch,Clock::now()+approvalWindow};
-            return localJson(200,{{"expiresIn",120}});
+            if(!confirmed(input)||(input.size()!=3&&input.size()!=4)) throw std::runtime_error("请确认授权此工具。");
+            const auto& definition=service.tool(identity,server,name);
+            const auto mode=input.contains("mode")?readField(input,"mode"):"once";
+            const auto& entry=service.server(server);
+            if(mode!="once"&&mode!="session"&&mode!="always")throw std::runtime_error("授权范围无效。");
+            if(entry.effects.at(name)!="read"&&mode!="once")throw std::runtime_error("写操作每次都需要单独授权与确认。");
+            if(mode=="always"&&!entry.trustedBuiltin)throw std::runtime_error("长期授权仅适用于可信内置只读工具。");
+            service.store.execute("DELETE FROM mcp_tool_grants WHERE owner=? AND server=? AND tool=?",{owner,server,name});
+            if(mode=="always")service.store.execute("INSERT INTO mcp_tool_grants VALUES(?,?,?,?,?)",
+                {owner,server,name,readField(definition,"schemaDigest"),sha256(j::serialize(entry.connection))});
+            const auto seconds=mode=="session"?7200:120;
+            service.grants[{server,name}]={owner,identity.epoch,mode=="always"?Clock::time_point::max():Clock::now()+std::chrono::seconds(seconds),mode=="once",readField(definition,"schemaDigest"),sha256(j::serialize(entry.connection))};
+            return localJson(200,{{"expiresIn",mode=="always"?0:seconds},{"mode",mode}});
         }
         if(route=="/mcp/preview"){
             const auto server=readField(input,"server"), name=readField(input,"tool");
@@ -466,7 +514,7 @@ ProxyResponse McpService::handle(const ProxyRequest& request,std::string_view ro
             const auto schema=readField(entry,"schemaDigest");
             const auto digest=sha256(j::serialize(j::array{server,name,schema,*arguments,id}));
             service.drafts.emplace(id,Draft{owner,server,name,digest,schema,arguments->as_object(),
-                grant->second.expires,identity.epoch});
+                std::min(grant->second.expires,Clock::now()+approvalWindow),identity.epoch});
             return localJson(200,{{"id",id},{"digest",digest},{"server",server},{"tool",name},
                 {"effect",service.server(server).effects.at(name)},{"arguments",*arguments}});
         }
@@ -482,9 +530,11 @@ ProxyResponse McpService::handle(const ProxyRequest& request,std::string_view ro
             if(draft==service.drafts.end()||draft->second.owner!=owner||draft->second.digest!=digest)
                 throw std::runtime_error("MCP 预览已到期或参数发生了变化。");
             const auto& value=draft->second;
+            const auto grant=service.grants.find({value.server,value.tool});
+            if(grant==service.grants.end()||grant->second.owner!=owner)throw std::runtime_error("工具授权已撤销，请重新预览。");
             if(service.cooldown(value.server,value.tool))
                 return localJson(429,{{"message","此工具暂时暂停接单，请稍后重新读取工具状态。"}});
-            if(service.active.size()>=2) return localJson(409,{{"message","MCP 队列已满，请等待正在执行的操作。"}});
+            if(service.active.size()>=20) return localJson(409,{{"message","MCP 队列已满，请等待正在执行的操作。"}});
             const auto count=service.store.query("SELECT count(*) FROM mcp_tasks WHERE owner=?",{owner});
             if(std::stoi(*count.front().front())>=maximumJobs)
                 return localJson(409,{{"message","已达本机回执上限，请移除不再需要的回执。"}});
@@ -494,9 +544,14 @@ ProxyResponse McpService::handle(const ProxyRequest& request,std::string_view ro
                 service.store.execute("INSERT INTO mcp_tasks(id,owner,server,tool,digest,state,created,updated) "
                     "VALUES(?,?,?,?,?,'queued',?,?)",{id,owner,value.server,value.tool,digest,now,now});
                 service.store.execute("INSERT INTO mcp_calls(id,actor,server,tool,args_hash,at,outcome) "
-                    "VALUES(?,?,?,?,?,?,'queued')",{id,owner,value.server,value.tool,sha256(j::serialize(value.arguments)),now});
+                    "VALUES(?,?,?,?,NULL,?,'queued')",{id,owner,value.server,value.tool,now});
             });
             service.active[id]=job;
+            if(grant->second.once){
+                const auto server=value.server,tool=value.tool;
+                service.grants.erase(grant);
+                std::erase_if(service.drafts,[&](const auto& entry){return entry.first!=id&&entry.second.owner==owner&&entry.second.server==server&&entry.second.tool==tool;});
+            }
             service.drafts.erase(draft);
             if(!service.worker.submit([&service,id,job,identity]{service.execute(id,job,identity);})){
                 service.active.erase(id);
@@ -507,6 +562,14 @@ ProxyResponse McpService::handle(const ProxyRequest& request,std::string_view ro
         }
         return localJson(404,{{"message","未知 MCP 操作。"}});
     } catch(const std::exception& error) {
+        // Denied previews are attempts, too. Store registered identifiers and
+        // outcome only: neither arguments nor a guessable argument hash.
+        if(method==http::verb::post&&route=="/mcp/preview")try{
+            const auto fields=packet(request);const auto id=readField(fields,"server"),name=readField(fields,"tool");
+            if(service.server(id).effects.contains(name))service.store.execute(
+                "INSERT INTO mcp_calls(id,actor,server,tool,at,outcome) VALUES(?,?,?,?,?,'denied')",
+                {randomToken(),owner,id,name,currentTime()});
+        }catch(...){/* No parameters or error text are copied into audit. */}
         return localJson(400,{{"message",std::string(error.what()).substr(0,250)}});
     }
 }

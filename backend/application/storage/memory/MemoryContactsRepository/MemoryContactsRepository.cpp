@@ -121,6 +121,14 @@ std::vector<FriendRequest> MemoryContactsRepository::pendingRequests(const stora
     return result;
 }
 
+std::vector<FriendRequest> MemoryContactsRepository::outgoingRequests(const storage_detail::MemoryState &memory, UserId sender)
+{
+    std::vector<FriendRequest> result;
+    for (const auto &[_, request] : memory.friendRequests)
+        if(request.senderId==sender && request.state==FriendRequestState::Pending) result.push_back(request);
+    return result;
+}
+
 bool MemoryContactsRepository::removeFriendship(storage_detail::MemoryState &memory, UserId first, UserId second)
 {
     const auto removed = areFriends(memory, first, second);

@@ -1,9 +1,11 @@
-import { mergeConversationView } from '../ConversationView/ConversationView.js?v=140e684974d82ee4';
-import { sharedApi } from "../../shared/SharedApi/SharedApi.js?v=140e684974d82ee4";
-import { chatApi } from "../ChatApi/ChatApi.js?v=140e684974d82ee4";
-import { readConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=140e684974d82ee4';
-import { icon } from '../../shared/DesignSystem/Icon.js?v=140e684974d82ee4';
-export const dependencies={"resources":["$","userPickers","unreadWatermarks","elements","state","messageView","history","sender","runtime"],"commands":["savePendingMessages","settleHistoryPending","setStatus","toast","initials","api","paintAvatar","renderConversationMembers","renderGroupGovernance","renderCurrentMessages","acknowledge","applyAiModels","loadAiModels","refreshCancelButton","connectRealtime","refreshPendingBadge","loadFriendsPreview"],"types":["UserPicker","BusinessApi","AnnouncementPlayer","formatChatTime"]};
+import { mergeConversationView } from '../ConversationView/ConversationView.js?v=b027d982e87f8a43';
+import { sharedApi } from "../../shared/SharedApi/SharedApi.js?v=b027d982e87f8a43";
+import { chatApi } from "../ChatApi/ChatApi.js?v=b027d982e87f8a43";
+import { readConversationDraft,writeConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=b027d982e87f8a43';
+import {xiaoYanAvatar} from '../../shared/XiaoYan/XiaoYan.js?v=b027d982e87f8a43';
+import { icon } from '../../shared/DesignSystem/Icon.js?v=b027d982e87f8a43';
+import {xiaoYanFriendRow,matchesXiaoYan} from '../../shared/XiaoYan/XiaoYanFriend.js?v=b027d982e87f8a43';
+export const dependencies={"resources":["$","userPickers","unreadWatermarks","elements","state","messageView","history","sender","runtime"],"commands":["savePendingMessages","settleHistoryPending","setStatus","toast","initials","api","paintAvatar","renderConversationMembers","renderGroupGovernance","renderCurrentMessages","acknowledge","applyAiModels","loadAiModels","refreshCancelButton","connectRealtime","refreshPendingBadge","loadFriendsPreview","showSelectedFile"],"types":["UserPicker","BusinessApi","AnnouncementPlayer","formatChatTime"]};
 /** ConversationController: explicit use cases; shared state/other controllers arrive through context. */
 export function createConversationController(context) {
   const {$,userPickers,unreadWatermarks,elements,state,messageView,history,sender,runtime,actions,types}=context;
@@ -25,6 +27,43 @@ export function createConversationController(context) {
   const connectRealtime = (...args) => actions.connectRealtime(...args);
   const refreshPendingBadge = (...args) => actions.refreshPendingBadge(...args);
   const loadFriendsPreview = (...args) => actions.loadFriendsPreview(...args);
+  let aiPane,aiPanel,aiOwner,aiLoading,aiEpoch=0;
+  function hideXiaoYanConversation(){
+    runtime.aiFriendOpen=false;
+    if(aiPane)aiPane.hidden=true;
+    const url=new URL(location.href);
+    if(url.searchParams.has('assistant')){url.searchParams.delete('assistant');window.history.replaceState(window.history.state,'',url);}
+  }
+  function disposeXiaoYanConversation(){
+    ++aiEpoch;hideXiaoYanConversation();aiPanel?.dispose();aiPane?.remove();
+    aiPanel=aiPane=aiOwner=aiLoading=undefined;
+  }
+  async function openXiaoYanConversation(){
+    const owner=state.me?.id;if(!owner)return;
+    if(state.conversation)writeConversationDraft(owner,state.conversation.id,elements.messageForm.elements.message.value);
+    if(aiOwner&&String(aiOwner)!==String(owner))disposeXiaoYanConversation();
+    clearConversationView();
+    elements.friendDialog.close();
+    runtime.aiFriendOpen=true;aiOwner=owner;
+    const epoch=aiEpoch;
+    $('#conversation-title').textContent='小研';$('#conversation-subtitle').textContent='AI 助手 · 默认永久好友';
+    $('#conversation-avatar').replaceChildren(xiaoYanAvatar('avatar-friend'));
+    elements.emptyConversation.classList.add('hidden');elements.chatPanel.classList.add('conversation-open');
+    if(!aiPane){aiPane=document.createElement('section');aiPane.id='ai-friend-conversation';aiPane.setAttribute('aria-label','和小研聊天');elements.messageList.before(aiPane);}
+    aiPane.hidden=false;renderConversations();
+    const url=new URL(location.href);url.searchParams.delete('conversation');url.searchParams.set('assistant','xiaoyan');window.history.replaceState(window.history.state,'',url);
+    if(!aiLoading&&!aiPanel){
+      aiPane.textContent='正在连接小研…';const host=aiPane;
+      aiLoading=(async()=>{
+        const {AssistantPanel}=await import('../../shared/AssistantPanel/AssistantPanel.js?v=b027d982e87f8a43');
+        if(epoch!==aiEpoch||String(state.me?.id)!==String(owner))return;
+        aiPanel=new AssistantPanel(host,{surface:'friend'});await aiPanel.start();
+      })().catch(error=>{if(epoch===aiEpoch)host.textContent=error.message;})
+        .finally(()=>{if(epoch===aiEpoch)aiLoading=undefined;});
+    }
+    if(aiLoading)await aiLoading;
+    if(runtime.aiFriendOpen&&epoch===aiEpoch)aiPane.querySelector('textarea')?.focus();
+  }
 function advanceConversationSequence(conversationId, sequence) {
   const conversation = state.conversations.find(
     item => Number(item.id) === Number(conversationId),
@@ -62,6 +101,7 @@ function bumpUnread(conversationId, sequence) {
 }
 
 function clearConversationView() {
+  hideXiaoYanConversation();
   runtime.threads?.close();
   state.viewVersion += 1;
   history.reset();
@@ -110,7 +150,7 @@ async function showChat(me) {
   // 只有在「确实换了账号」时才清视图：同一个账号重新进入时不能把用户正在看的会话清掉。
   const switched = state.me && String(state.me.id) !== String(me?.id);
   window.dispatchEvent(new CustomEvent('nebula:user',{detail:me}));
-  if (switched) clearConversationView();
+  if (switched) {clearConversationView();disposeXiaoYanConversation();}
   state.me = me;
   await loadWorkspaceCapabilities();
   if (state.me !== me || runtime.lifecycle.signal.aborted) return;
@@ -126,10 +166,13 @@ async function showChat(me) {
     window.history.replaceState(window.history.state, '', start);
     $('#show-friends').click();
   }
-  connectRealtime();
   startAnnouncements();
   await Promise.allSettled([loadConversations(), loadFriendsPreview(), refreshPendingBadge()]);
   if (state.me !== me) return;
+  // The socket's initial catch-up must not supersede this first list request
+  // before a deep-linked conversation can be selected. Reconnect still fetches
+  // a fresh snapshot, covering messages committed during initial loading.
+  connectRealtime();
   const requested = start.searchParams.get('conversation');
   if (requested) {
     const conversation = state.conversations.find(item => String(item.id) === requested);
@@ -140,9 +183,11 @@ async function showChat(me) {
     }
     else setStatus(elements.chatStatus, '当前账号无法打开这个会话。', 'error');
   }
+  else if(start.searchParams.get('assistant')==='xiaoyan')await openXiaoYanConversation();
 }
 
 function stopChatSession() {
+  disposeXiaoYanConversation();
   runtime.calls?.close();
   runtime.accountAbort.abort();
   state.search.controller?.abort();++state.search.version;
@@ -190,7 +235,7 @@ function showLoggedOut() {
 }
 
 function renderConversations() {
-  $('#conversation-count').textContent = String(state.conversations.length);
+  $('#conversation-count').textContent = String(state.conversations.length+(state.me?1:0));
   const query = state.conversationQuery.toLocaleLowerCase();
   const visible = state.conversations.filter(conversation => {
     if (Boolean(conversation.listView?.hidden) !== (state.conversationFilter === 'hidden')) return false;
@@ -207,7 +252,8 @@ function renderConversations() {
   const totalUnread = [...state.unread.values()].reduce((sum, value) => sum + value, 0);
   $('#total-unread').textContent = totalUnread > 99 ? '99+' : String(totalUnread);
   $('#total-unread').classList.toggle('hidden', totalUnread === 0);
-  elements.conversationEmpty.classList.toggle('hidden', visible.length !== 0);
+  const showAssistant=Boolean(state.me)&&matchesXiaoYan(query,state.conversationFilter);
+  elements.conversationEmpty.classList.toggle('hidden', visible.length !== 0||showAssistant);
   const previousScroll = elements.conversationList.scrollTop;
   elements.conversationList.replaceChildren(...visible.map(conversation => {
     const item = document.createElement('li');
@@ -267,6 +313,7 @@ function renderConversations() {
     item.append(button);
     return item;
   }));
+  if(showAssistant)elements.conversationList.prepend(xiaoYanFriendRow({conversation:true,onOpen:openXiaoYanConversation,active:runtime.aiFriendOpen}));
   elements.conversationList.scrollTop = previousScroll;
 }
 
@@ -344,6 +391,7 @@ function paintConversationChrome(conversation) {
 }
 
 async function openConversation(conversation) {
+  hideXiaoYanConversation();
   const changing = String(state.conversation?.id) !== String(conversation.id);
   if (changing) {
     $('#close-details').click();
@@ -461,5 +509,5 @@ async function startAnnouncements() {
   } catch {}
 }
 
-  return {advanceConversationSequence,conversationTitle,conversationOrder,bumpUnread,clearConversationView,updateProfileView,showChat,showLoggedOut,stopChatSession,renderConversations,loadConversations,paintConversationChrome,openConversation,createDirectConversation,openConversationDialog,loadWorkspaceCapabilities,startAnnouncements};
+  return {advanceConversationSequence,conversationTitle,conversationOrder,bumpUnread,clearConversationView,updateProfileView,showChat,showLoggedOut,stopChatSession,renderConversations,loadConversations,paintConversationChrome,openConversation,openXiaoYanConversation,createDirectConversation,openConversationDialog,loadWorkspaceCapabilities,startAnnouncements};
 }

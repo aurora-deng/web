@@ -12,6 +12,7 @@ public:
         :work_(work),actors_(actors),content_(content),bookmarks_(bookmarks),profiles_(profiles){}
     TreePost publish(Id actor,PublishPost content,bool publicConfirmed,Milliseconds now);
     TreePost get(Id actor,Id post)const;
+    TreePost visibility(Id actor,Id post,std::string visibility,std::uint64_t version,bool publicConfirmed,Milliseconds now);
     std::vector<TreePost> profileActivities(Id actor,Id owner,Id before,bool treeOnly,std::size_t limit)const;
     TreePost favorite(Id actor,Id post,bool enabled,Milliseconds now);
     FavoritePage favorites(Id actor,Id before,std::size_t limit)const;

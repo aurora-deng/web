@@ -1,0 +1,8 @@
+{
+  "schema": "reviewed-function381-social-contract-v1",
+  "name": "ISocialBusiness",
+  "path": "backend/application/modules/contacts/ports/ISocialBusiness/ISocialBusiness.h",
+  "migrationSha256": "092472c0d2bed2b14f195e4b8d5eb2edc4ad6b2740cc8b58de769965f6681034",
+  "implementationSha256": "9c9599017f85ff61f7d70f24c2fe67018855c434e9afb105a23bbba58d88cd3f",
+  "reason": "Approved owner-scoped outgoing friend request listing and withdrawal; other extracted interface definitions remain unchanged."
+}

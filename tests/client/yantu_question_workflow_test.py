@@ -35,6 +35,7 @@ class QuestionWorkflowTest(unittest.TestCase):
             upsert('subjects', {'id': 'cs', 'name': '408', 'maximum': 150}),
             upsert('subjects', {'id': 'math', 'name': '数学', 'maximum': 150}),
             upsert('knowledgeTopics', {'id': 'thread', 'name': '线程', 'aliases': []}),
+            upsert('papers', {'id':'original-cs','title':'合成原试卷','questionCount':23}),
         ])
 
     def state(self):
@@ -51,9 +52,9 @@ class QuestionWorkflowTest(unittest.TestCase):
         self.workflow.import_confirm(body)
         return {row['content']: row for row in self.state()['questionBank']}
 
-    def item(self, name, subject='cs', kind='简答', targets=None):
+    def item(self, name, subject='cs', kind='单选', targets=None):
         return {'subjectId': subject, 'content': name, 'title': name, 'questionType': kind,
-                'knowledgeIds': ['thread'], 'targets': targets or ['questionBank']}
+                'sourcePaperId':'original-cs','knowledgeIds': ['thread'], 'targets': targets or ['questionBank']}
 
     def paper_request(self, request='paper-one', **values):
         draft = {'subjectId': 'cs', 'title': '模拟卷', 'count': 2, **values}
@@ -170,20 +171,20 @@ class QuestionWorkflowTest(unittest.TestCase):
         bank = self.bank(['旧甲', '旧乙', '新丙', '新丁'])
         self.store.apply([upsert('questionSets', {
             'id': 'previous', 'title': '上一卷', 'createdAt': (self.now - timedelta(days=60)).isoformat(),
-            'rules': {'subjectId': 'cs', 'count': 2, 'questionType': '简答', 'topic': 'thread'},
+            'rules': {'subjectId': 'cs', 'count': 2, 'questionType': '单选', 'topic': 'thread'},
             'items': [{'id': 'old-a', 'sourceId': bank['旧甲']['id'], 'bankId': bank['旧甲']['id'], 'subjectId': 'cs'}],
         }), upsert('questionSets', {
             'id': 'older', 'title': '近期卷', 'createdAt': (self.now - timedelta(days=1)).isoformat(),
-            'rules': {'subjectId': 'cs', 'count': 2, 'questionType': '简答', 'topic': 'thread'},
+            'rules': {'subjectId': 'cs', 'count': 2, 'questionType': '单选', 'topic': 'thread'},
             'items': [{'id': 'old-b', 'sourceId': bank['旧乙']['id'], 'bankId': bank['旧乙']['id'], 'subjectId': 'cs'}],
         })])
         self.assertEqual(self.workflow.paper_defaults({'subjectId': 'cs'})['basedOn'], '近期卷')
-        self.assertEqual(self.workflow.paper_defaults({'subjectId': 'cs'})['questionType'], '简答')
-        plan, _ = self.paper_request(count=2, questionType='简答', topic='thread')
+        self.assertEqual(self.workflow.paper_defaults({'subjectId': 'cs'})['questionType'], '单选')
+        plan, _ = self.paper_request(count=2, questionType='单选', topic='thread')
         self.assertEqual({row['content'] for row in plan['items']}, {'新丙', '新丁'})
         self.assertEqual(plan['recentFill'], [])
         self.assertEqual(len(self.state()['questionSets']), 2)
-        plan, _ = self.paper_request(count=5, questionType='简答', topic='thread')
+        plan, _ = self.paper_request(count=5, questionType='单选', topic='thread')
         self.assertEqual(plan['missing'], 1)
         self.assertEqual([row['bankId'] for row in plan['recentFill']], [bank['旧甲']['id'], bank['旧乙']['id']])
         empty, _ = self.paper_request(count=2, questionType='填空')
@@ -199,6 +200,19 @@ class QuestionWorkflowTest(unittest.TestCase):
         self.assertEqual(len(self.state()['questionSets']), 1)
         with self.assertRaisesRegex(ValueError, '确认'):
             self.workflow.paper_confirm({**body, 'confirmation': ''})
+
+    def test_only_original_paper_choice_and_fill_enter_new_practice(self):
+        entries=[self.item('原卷选择'),self.item('原卷填空',kind='填空'),self.item('保留简答',kind='简答'),
+                 {**self.item('未关联选择'),'sourcePaperId':''}]
+        _, body=self.import_request(entries)
+        self.workflow.import_confirm(body)
+        plan, _=self.paper_request(count=10)
+        self.assertEqual({row['content'] for row in plan['items']},{'原卷选择','原卷填空'})
+        self.assertTrue(all(row['sourcePaperId']=='original-cs' for row in plan['items']))
+        self.assertEqual(len(self.state()['questionBank']),4,'unsupported historical material must remain archived')
+        self.assertEqual(plan['missing'],8)
+        with self.assertRaisesRegex(ValueError,'原试卷'):
+            self.import_request([{**self.item('不真实题源'),'sourcePaperId':'missing'}])
 
     def test_skill_allowlist(self):
         self.assertEqual(set(SKILLS), {'study.question_capture', 'study.history_paper'})

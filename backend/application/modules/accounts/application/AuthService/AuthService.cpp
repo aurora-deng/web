@@ -68,6 +68,11 @@ LoginSession AuthService::login(std::string_view username,
                                 TimePoint now,
                                 std::string_view origin)
 {
+    return loginDevice(username,password,now,origin,{});
+}
+LoginSession AuthService::loginDevice(std::string_view username,std::string_view password,TimePoint now,
+                                    std::string_view origin,DeviceClaim device)
+{
     const webserver::telemetry::BusinessOperation observation(webserver::telemetry::Series::AuthLogin);
     const auto normalized = normalizeUsername(username);
     if (!rateLimiter_.allowLogin(normalized, origin, now))
@@ -98,7 +103,18 @@ LoginSession AuthService::login(std::string_view username,
     session.csrfHash = credentials_.hashToken(csrfToken);
     session.createdAt = now;
     session.expiresAt = now + lifetime_;
-    sessions_.createSession(std::move(session));
+    if(devices_) {
+        if(device.id.empty()) {
+            auto digest=credentials_.hashToken(credentials_.randomToken());
+            // Versioned credential hashes include an encoding prefix (e.g. b2-v1:).
+            // Device IDs use only the opaque hexadecimal digest, never a session token.
+            const auto separator=digest.rfind(':');
+            if(separator!=std::string::npos)digest.erase(0,separator+1);
+            device={std::move(digest),"pc","浏览器"};
+        }
+        if(!validDevice(device))throw ApplicationError(ErrorCode::InvalidArgument,"invalid device claim");
+        devices_->issue(session,device,now);
+    }else sessions_.createSession(std::move(session));
     return {*user, sessionToken, csrfToken, now + lifetime_};
 }
 
@@ -123,8 +139,25 @@ std::optional<RestoredSession> AuthService::restoreSession(
     const auto user = users_.findUser(session->userId);
     if (!user || user->disabled)
         return std::nullopt;
+    if(devices_&&!devices_->heartbeat(session->tokenHash,now)) {
+        if(devices_->endReason(session->tokenHash)!="unbound")return std::nullopt;
+        devices_->issue(*session,{credentials_.hashToken("legacy-device:"+session->id),"pc","升级前的会话"},now);
+    }
     return RestoredSession{*user, deriveCsrfToken(sessionToken),
                            session->expiresAt};
+}
+
+std::string AuthService::deviceEndReason(std::string_view token)const {
+    return devices_&&!token.empty()?devices_->endReason(credentials_.hashToken(token)):std::string{};
+}
+std::vector<AccountDevice> AuthService::devices(UserId user,TimePoint now)const {
+    if(!devices_)throw ApplicationError(ErrorCode::Unavailable,"device registry unavailable");return devices_->list(user,now);
+}
+void AuthService::revokeDevice(UserId user,const std::string& device,TimePoint now) {
+    if(!devices_)throw ApplicationError(ErrorCode::Unavailable,"device registry unavailable");devices_->revoke(user,device,now);
+}
+void AuthService::deviceActivity(std::string_view token,TimePoint now) {
+    if(devices_)devices_->activity(credentials_.hashToken(token),now);
 }
 
 bool AuthService::verifyCsrf(std::string_view sessionToken,

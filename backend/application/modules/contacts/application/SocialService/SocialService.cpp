@@ -56,8 +56,10 @@ FriendRequest SocialService::decideFriendship(FriendRequestId request,
     if (!social_.decideFriendRequest(request, receiver, decision, now))
         throw ApplicationError(ErrorCode::Conflict,
                                "friend request was already decided");
-    outbox_.appendOutbox({0, "friend.decided", "friend_request", request,
-                          {}, now, {}});
+    // Ignoring a request must not produce an externally visible rejection event.
+    if (accept)
+        outbox_.appendOutbox({0, "friend.decided", "friend_request", request,
+                              {}, now, {}});
     transaction->commit();
     return *social_.findFriendRequest(request);
 }
@@ -80,6 +82,24 @@ std::vector<FriendRequest> SocialService::pending(UserId receiver) const
     if (!users_.findUser(receiver))
         throw ApplicationError(ErrorCode::NotFound, "user not found");
     return social_.pendingRequests(receiver);
+}
+
+std::vector<FriendRequest> SocialService::outgoing(UserId sender) const
+{
+    if (!users_.findUser(sender)) throw ApplicationError(ErrorCode::NotFound, "user not found");
+    return social_.outgoingRequests(sender);
+}
+
+void SocialService::withdrawFriendship(FriendRequestId id, UserId sender, TimePoint now)
+{
+    auto transaction=database_.beginTransaction();
+    const auto request=social_.findFriendRequest(id);
+    if (!request || request->senderId!=sender) throw ApplicationError(ErrorCode::NotFound,"friend request not found");
+    if(request->state==FriendRequestState::Accepted) throw ApplicationError(ErrorCode::Conflict,"request already accepted");
+    if(request->state==FriendRequestState::Pending && !social_.decideFriendRequest(id,request->receiverId,FriendRequestState::Rejected,now))
+        throw ApplicationError(ErrorCode::Conflict,"request changed; refresh before retrying");
+    // Withdrawal and ignore do not send a rejection notification to either user.
+    transaction->commit();
 }
 
 FriendContact SocialService::updateContact(UserId owner, UserId contact,

@@ -58,6 +58,22 @@ WRITE = {
 }
 
 
+def public_frontend_navigation(frontend, method, path, headers):
+    """Allow an incoming top-level link to public HTML, never cross-site API access."""
+    if (frontend is None or method not in ('GET', 'HEAD')
+            or headers.get('Sec-Fetch-Mode') != 'navigate'
+            or headers.get('Sec-Fetch-Dest') != 'document'):
+        return False
+    try:
+        target = urlsplit(path)
+    except ValueError:
+        return False
+    if target.netloc or target.scheme:
+        return False
+    asset = frontend.asset(target.path)
+    return bool(asset and asset[1].startswith('text/html;'))
+
+
 def prepare_data_directory(path):
     absolute = Path(os.path.abspath(path.expanduser()))
     for part in (absolute, *absolute.parents):
@@ -260,7 +276,9 @@ def run(args):
             self.close_connection = True
             changed = self.command in ('POST', 'PUT', 'DELETE')
             origin = self.headers.get('Origin')
-            if self.headers.get('Sec-Fetch-Site') == 'cross-site' or (origin and origin_key(origin) not in allowed_origins):
+            cross_site = self.headers.get('Sec-Fetch-Site') == 'cross-site'
+            navigation = public_frontend_navigation(frontend, self.command, self.path, self.headers)
+            if (cross_site and not navigation) or (origin and origin_key(origin) not in allowed_origins):
                 return self.reply(403, {'error': '请从 NEBULA 工作区访问研途'})
             if changed:
                 lengths = self.headers.get_all('Content-Length', [])

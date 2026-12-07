@@ -1,11 +1,12 @@
-import { wishesApi } from '../wishes/WishesApi/WishesApi.js?v=140e684974d82ee4';
-import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=140e684974d82ee4';
-import { accountEntry } from '../shared/AccountSession/AccountSession.js?v=140e684974d82ee4';
-import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=140e684974d82ee4';
-import { contactsApi } from '../contacts/ContactsApi/ContactsApi.js?v=140e684974d82ee4';
-import { treeApi } from '../tree/TreeApi/TreeApi.js?v=140e684974d82ee4';
-import { storyText } from '../tree/StoryPreview/StoryPreview.js?v=140e684974d82ee4';
-import { newSearchHistory } from './SearchHistory.js?v=140e684974d82ee4';
+import { wishesApi } from '../wishes/WishesApi/WishesApi.js?v=b027d982e87f8a43';
+import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=b027d982e87f8a43';
+import { accountEntry } from '../shared/AccountSession/AccountSession.js?v=b027d982e87f8a43';
+import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=b027d982e87f8a43';
+import { contactsApi } from '../contacts/ContactsApi/ContactsApi.js?v=b027d982e87f8a43';
+import { treeApi } from '../tree/TreeApi/TreeApi.js?v=b027d982e87f8a43';
+import { storyText } from '../tree/StoryPreview/StoryPreview.js?v=b027d982e87f8a43';
+import { newSearchHistory } from './SearchHistory.js?v=b027d982e87f8a43';
+import { ServerRefresh } from '../shared/ServerRefresh/ServerRefresh.js?v=b027d982e87f8a43';
 
 const $ = id => document.getElementById(id);
 const api = new BusinessApi();
@@ -207,4 +208,10 @@ if (!session?.user) {
   window.addEventListener('popstate', () => display());
   window.addEventListener('pagehide', () => request?.abort(), { once:true });
   void display();
+  new ServerRefresh({events:['tree.post.created','tree.post.updated','tree.post.removed'],
+    refresh:()=>{
+      // Typed searches and expanded result pages remain under the user's control.
+      if(input.value.trim()!==urlState().q||document.activeElement===input)return;
+      if(!urlState().q)return display();
+    }});
 }

@@ -53,10 +53,8 @@ PersonalWishPage PersonalWishPostgres::page(Id viewer, Id owner, Id before, std:
         "COALESCE(t.minor_mode,false) minor FROM users u LEFT JOIN personal_wish_trees t ON t.owner_id=u.id "
         "WHERE u.id=$2 AND NOT u.disabled AND ($1::bigint=$2 OR ("
         "NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$1 AND b.blocked_id=$2) OR "
-        "(b.blocker_id=$2 AND b.blocked_id=$1)) AND (t.audience='public' OR "
-        "(t.audience='friends' AND EXISTS(SELECT 1 FROM active_friendships f "
-        "WHERE f.user_low_id=LEAST($1::bigint,$2::bigint) AND f.user_high_id=GREATEST($1::bigint,$2::bigint))))))) "
-        "SELECT w.id,a.id,source.id,public_post.id,w.body,w.status,w.version,"
+        "(b.blocker_id=$2 AND b.blocked_id=$1))))) "
+        "SELECT w.id,a.id,source.id,public_post.id,CASE WHEN $1::bigint=a.id THEN w.body ELSE public_post.body END,w.status,w.version,"
         "(SELECT count(*) FROM personal_wish_blessings b WHERE b.wish_id=w.id),"
         "EXISTS(SELECT 1 FROM personal_wish_blessings b WHERE b.wish_id=w.id AND b.actor_id=$1),"
         "a.audience,($1::bigint=a.id AND a.minor),"
@@ -67,14 +65,16 @@ PersonalWishPage PersonalWishPostgres::page(Id viewer, Id owner, Id before, std:
         "((to_timestamp(x.created_ms/1000.0) AT TIME ZONE 'Asia/Shanghai')::date)=" + std::string(today) + ") ELSE 0 END "
         "FROM allowed a LEFT JOIN LATERAL (SELECT * FROM personal_wishes w "
         "WHERE w.owner_id=a.id AND w.status<>'deleted' AND ($1::bigint=a.id OR w.status<>'archived') "
+        "AND ($1::bigint=a.id OR EXISTS(SELECT 1 FROM personal_wish_shares visible_share JOIN tree_posts visible_post ON visible_post.id=visible_share.post_id "
+        "WHERE visible_share.wish_id=w.id AND NOT visible_share.withdrawn AND visible_post.state='published' AND visible_post.tree_channel AND visible_post.visibility='members')) "
         "AND ($3::bigint=0 OR w.id<$3) AND ($4::bigint=0 OR w.id=$4) ORDER BY w.id DESC LIMIT 25) w ON true "
         "LEFT JOIN tree_posts source ON $1::bigint=a.id AND source.id=w.source_post_id "
         "AND source.state='published' AND source.tree_channel AND source.visibility='members' "
-        "LEFT JOIN personal_wish_shares sh ON sh.wish_id=w.id AND NOT sh.withdrawn AND a.audience='public' "
+        "LEFT JOIN personal_wish_shares sh ON sh.wish_id=w.id AND NOT sh.withdrawn "
         "LEFT JOIN tree_posts public_post ON public_post.id=sh.post_id AND public_post.state='published' "
         "AND public_post.tree_channel AND public_post.visibility='members' ORDER BY w.id DESC NULLS LAST",
         {value(viewer), value(owner), value(before), value(wish.value_or(0))});
-    if (rows.empty() || (wish && rows.front()[0].empty()))
+    if (rows.empty() || ((wish || viewer!=owner) && rows.front()[0].empty()))
         throw BusinessError(Failure::NotFound, "许愿树或愿望不存在。");
     PersonalWishPage result{viewer == owner, rows.front()[9], isTrue(rows.front()[10]),
                             number(rows.front()[11]), number(rows.front()[12]), 0, {}};
@@ -182,8 +182,8 @@ Id PersonalWishPostgres::share(Id owner, Id wish, Id version, Id category, std::
     publicBody=wishBody(std::move(publicBody));
     Id id{};
     sql_.transact([&] {
-        if (lockTree(owner).first!="public")
-            throw BusinessError(Failure::Forbidden,"请先在隐私设置中公开自己的许愿树。");
+        // A confirmed share publishes only this wish, never the owner's whole tree.
+        lockTree(owner);
         const auto source=readOne(owner,owner,wish);
         if (source.version!=version || source.status=="archived")
             throw BusinessError(Failure::Conflict,"愿望已变更，请重新预览。");
@@ -232,7 +232,7 @@ std::pair<Id,Id> PersonalWishPostgres::publicWishLink(Id viewer, Id post) const 
         "SELECT w.owner_id,w.id FROM personal_wish_shares sh "
         "JOIN personal_wishes w ON w.id=sh.wish_id JOIN personal_wish_trees t ON t.owner_id=w.owner_id "
         "JOIN tree_posts p ON p.id=sh.post_id JOIN users u ON u.id=w.owner_id "
-        "WHERE sh.post_id=$1 AND NOT sh.withdrawn AND NOT u.disabled AND t.audience='public' "
+        "WHERE sh.post_id=$1 AND NOT sh.withdrawn AND NOT u.disabled "
         "AND w.status IN ('active','fulfilled') AND p.state='published' AND p.tree_channel AND p.visibility='members' "
         "AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=w.owner_id) "
         "OR (b.blocker_id=w.owner_id AND b.blocked_id=$2))",
@@ -302,7 +302,7 @@ std::vector<PersonalWishRank> PersonalWishPostgres::ranking() const {
     const auto rows=sql_.query("SELECT e.post_id,e.rank,e.score FROM personal_wish_rank_entries e "
         "JOIN personal_wish_shares sh USING(post_id) JOIN personal_wishes w ON w.id=sh.wish_id "
         "JOIN personal_wish_trees t ON t.owner_id=w.owner_id JOIN tree_posts p ON p.id=e.post_id "
-        "WHERE e.day="+std::string(today)+" AND NOT sh.withdrawn AND t.audience='public' "
+        "WHERE e.day="+std::string(today)+" AND NOT sh.withdrawn "
         "AND w.status IN ('active','fulfilled') AND p.state='published' ORDER BY e.rank");
     std::vector<PersonalWishRank> result;
     for (const auto& row:rows) result.push_back({number(row[0]),static_cast<unsigned>(number(row[1])),std::stod(row[2])});
@@ -324,7 +324,7 @@ void PersonalWishPostgres::settleRank() {
             "JOIN personal_wish_trees t ON t.owner_id=w.owner_id JOIN tree_posts p ON p.id=s.post_id "
             "LEFT JOIN personal_wish_blessings b ON b.wish_id=w.id "
             "AND (b.blessed_at AT TIME ZONE 'Asia/Shanghai')::date<"+std::string(today)+
-            " LEFT JOIN users u ON u.id=b.actor_id WHERE t.audience='public' AND NOT s.withdrawn "
+            " LEFT JOIN users u ON u.id=b.actor_id WHERE NOT s.withdrawn "
             "AND w.status IN ('active','fulfilled') AND p.state='published' "
             "AND (s.shared_at AT TIME ZONE 'Asia/Shanghai')::date<"+std::string(today)+
             " GROUP BY s.post_id,s.shared_at ORDER BY score DESC,s.shared_at,s.post_id LIMIT 10) entries");

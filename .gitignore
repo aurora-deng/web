@@ -99,3 +99,9 @@ vcpkg_installed/
 *.ckpt
 # Keep local recruitment profiles and unredacted userscripts out of releases.
 client/job/private/
+
+# Machine-local acceptance notes and integration inventories stay private.
+/docs/function3/*.local.md
+/docs/function3/*.local.json
+/docs/function3/*-local-candidate.json
+/docs/function3/function381-integration-review.json

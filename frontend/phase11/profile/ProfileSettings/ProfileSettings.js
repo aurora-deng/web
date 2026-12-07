@@ -1,12 +1,15 @@
-import {mountTreeMotionSetting} from '../../wishes/TreeCard/TreeCard.js?v=140e684974d82ee4';
-import { accountsApi } from '../../accounts/AccountsApi/AccountsApi.js?v=140e684974d82ee4';
-import { profilesApi } from '../ProfilesApi/ProfilesApi.js?v=140e684974d82ee4';
-import { uploadAttachment } from '../../files/AttachmentUpload/AttachmentUpload.js?v=140e684974d82ee4';
-import { uploadCapabilities } from '../../shared/UploadCapabilities/UploadCapabilities.js?v=140e684974d82ee4';
-import { applyTheme } from '../../shared/Theme/Theme.js?v=140e684974d82ee4';
-import { LocalAssistantApi } from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=140e684974d82ee4';
-import { openSpeechSettings } from '../../shared/SpeechSettings/SpeechSettings.js?v=140e684974d82ee4';
-import { WebSpeechApi } from '../../speech/WebSpeechApi/WebSpeechApi.js?v=140e684974d82ee4';
+import {mountTreeMotionSetting} from '../../wishes/TreeCard/TreeCard.js?v=b027d982e87f8a43';
+import { accountsApi } from '../../accounts/AccountsApi/AccountsApi.js?v=b027d982e87f8a43';
+import { profilesApi } from '../ProfilesApi/ProfilesApi.js?v=b027d982e87f8a43';
+import { uploadAttachment } from '../../files/AttachmentUpload/AttachmentUpload.js?v=b027d982e87f8a43';
+import { uploadCapabilities } from '../../shared/UploadCapabilities/UploadCapabilities.js?v=b027d982e87f8a43';
+import { applyTheme } from '../../shared/Theme/Theme.js?v=b027d982e87f8a43';
+import { LocalAssistantApi } from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=b027d982e87f8a43';
+import { openSpeechSettings } from '../../shared/SpeechSettings/SpeechSettings.js?v=b027d982e87f8a43';
+import { WebSpeechApi } from '../../speech/WebSpeechApi/WebSpeechApi.js?v=b027d982e87f8a43';
+import {mountDevices} from '../../settings/Devices/Devices.js?v=b027d982e87f8a43';
+import {mountAccountAppearance} from '../../settings/AccountAppearance/AccountAppearance.js?v=b027d982e87f8a43';
+import {mountLocalStorage} from '../../settings/LocalStorage/LocalStorage.js?v=b027d982e87f8a43';
 
 /** 本人设置复用账号、动态、上传与语音的原有接口。 */
 export function mountProfileSettings(root, api, refreshProfile) {
@@ -15,6 +18,7 @@ export function mountProfileSettings(root, api, refreshProfile) {
   const status = root.querySelector('#settings-status');
   const theme = root.querySelector('#profile-theme');
   let enabled = false;
+  let devicesLoaded=false;
   const treeMotion=root.querySelector('#profile-tree-motion');
   if(treeMotion) mountTreeMotionSetting(treeMotion);
 
@@ -85,6 +89,15 @@ export function mountProfileSettings(root, api, refreshProfile) {
     setProfile(profile) {
       enabled = Boolean(profile);
       if (!profile) return;
+      if(!devicesLoaded){
+        devicesLoaded=true;mountDevices(root.querySelector('[data-account-devices]'),api);
+        mountLocalStorage(root.querySelector('[data-native-storage]'));
+        mountAccountAppearance(root.querySelector('[data-account-appearance]'),api,
+          ()=>({theme:theme.value,reducedMotion:Boolean(treeMotion?.checked)}),value=>{
+            theme.value=value.theme;theme.dispatchEvent(new Event('change',{bubbles:true}));
+            if(treeMotion){treeMotion.checked=value.reducedMotion;treeMotion.dispatchEvent(new Event('change',{bubbles:true}));}
+          });
+      }
       for (const field of ['username', 'displayName', 'biography']) {
         profileForm.elements[field].value = profile[field] || '';
       }

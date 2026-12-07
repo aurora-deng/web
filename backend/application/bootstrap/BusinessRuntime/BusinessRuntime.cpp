@@ -41,6 +41,7 @@ struct BusinessRuntime::Impl {
     Impl(ServerRuntime&net,bool prod):storage(config::RuntimeConfig::environment("WEB_PHASE11_DATABASE"),flag("WEB_FUNCTION3_ENABLE")),
       identity(storage,prod),contacts(storage),chat(storage),files(storage),knowledge(storage,identity),ai(storage,identity,chat,knowledge,net,prod){
         if(flag("WEB_FUNCTION3_ENABLE"))community=std::make_unique<function3::Function3Runtime>(storage.connection(),identity.http(),storage.executor(),net.sseManager(),files.service(),contacts.service(),net.wsManager(),storage.store(),ai.registry(),ai.evaluations(),[index=&knowledge.index()](std::uint64_t id){index->removeDocument(id);});
+        if(community)identity.setDeviceSessions(community->deviceSessions());
         realtime=std::make_unique<RealtimeRuntime>(storage,contacts,chat,ai,net,community.get());
         contacts.bind(identity,net,realtime->notifier());
         chat.bind(identity,net,realtime->notifier());files.bind(identity,chat,realtime->notifier());

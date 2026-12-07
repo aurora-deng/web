@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-12-03",
+  "generated": "2026-12-07",
   "scope": "public human-readable documents; raw evidence and local account files excluded",
   "documents": [
     {
@@ -1048,6 +1048,12 @@
       "kind": "document"
     },
     {
+      "path": "docs/function3/function381.md",
+      "title": "Function3.8.1：桌面内嵌浏览器与前端体验",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
       "path": "docs/function3/job-workspace.md",
       "title": "独立求职工作台：首轮交付与验收",
       "category": "function3",
@@ -1068,6 +1074,12 @@
     {
       "path": "docs/function3/model-benchmark.md",
       "title": "离线合成模型对比",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
+      "path": "docs/function3/next-plan-development-report.md",
+      "title": "next_plan 开发与隔离验收记录",
       "category": "function3",
       "kind": "document"
     },
@@ -1710,6 +1722,12 @@
     {
       "path": "docs/roadmap/nebula-cpp-dag-robotics-evaluation.md",
       "title": "NEBULA 工程评估与 C++、DAG、具身智能路线",
+      "category": "roadmap",
+      "kind": "document"
+    },
+    {
+      "path": "docs/roadmap/next-plan-delivery.md",
+      "title": "next_plan 实施台账",
       "category": "roadmap",
       "kind": "document"
     },

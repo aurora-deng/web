@@ -271,6 +271,12 @@ std::vector<FriendRequest> InMemoryStore::pendingRequests(UserId receiver) const
     return MemoryContactsRepository::pendingRequests(state_, std::move(receiver));
 }
 
+std::vector<FriendRequest> InMemoryStore::outgoingRequests(UserId sender) const
+{
+    std::lock_guard lock(mutex_);
+    return MemoryContactsRepository::outgoingRequests(state_,sender);
+}
+
 bool InMemoryStore::removeFriendship(UserId first, UserId second)
 {
     std::lock_guard lock(mutex_);

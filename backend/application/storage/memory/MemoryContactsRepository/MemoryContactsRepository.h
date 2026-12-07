@@ -16,6 +16,7 @@ public:
     static bool areFriends(const storage_detail::MemoryState &memory, UserId first, UserId second);
     static std::vector<UserId> listFriendIds(const storage_detail::MemoryState &memory, UserId user);
     static std::vector<FriendRequest> pendingRequests(const storage_detail::MemoryState &memory, UserId receiver);
+    static std::vector<FriendRequest> outgoingRequests(const storage_detail::MemoryState &memory, UserId sender);
     static bool removeFriendship(storage_detail::MemoryState &memory, UserId first, UserId second);
     static ContactSettings contactSettings(const storage_detail::MemoryState &memory, UserId owner, UserId contact);
     static bool updateContactSettings(storage_detail::MemoryState &memory, UserId owner, UserId contact, std::string remark, bool notificationsMuted);

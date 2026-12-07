@@ -7,6 +7,7 @@ import {renderTraceDetails} from "./trace_details.js";
 import {renderCustomAlerts} from "./alert_rules.js";
 import {renderReliability} from "./reliability.js";
 import {renderLogs} from "./logs.js";
+import {observerRoot,observerApi} from './reference-v5.js';
 
 const $ = id => document.getElementById(id);
 const sideNav=document.querySelector(".sidebar nav");
@@ -21,6 +22,8 @@ const names = {"dag.run":"DAG 运行","dag.node":"节点执行","dag.edge":"依�
   "device.window":"设备统计窗口","device.command":"设备指令","device.safety":"设备安全","experiment.marker":"实验标记",
   "service.event":"服务探针"};
 const params = new URL(location.href).searchParams;
+if([...$('range').options].some(option=>option.value===params.get('range')))$('range').value=params.get('range');
+if([...$('interval').options].some(option=>option.value===params.get('interval')))$('interval').value=params.get('interval');
 let view = Object.hasOwn(views, params.get("view")) ? params.get("view") : "overview";
 let fixed = params.has("from") && params.has("to") ? {from:Number(params.get("from")),to:Number(params.get("to"))} : null;
 let traceId = params.get("trace") || "";
@@ -44,15 +47,15 @@ function showEnvironment() {
   const badge=$("environment");
   const mode=health?.source;
   const archive=isCommitArchive();
-  const localLabel=health?.localScope==="daily"?"本机 · 日常实时":"本机 · 隔离实时";
+  const localLabel=health?.localScope==="daily"?"真实采集 · 本机":"隔离测试 · 本机采集";
   badge.textContent=archive?"实验归档":health?.simulated?"模拟数据预览":mode==="local"?localLabel:
-    mode==="prometheus"?"Prometheus · 实时":healthFailed?"连接失败":"连接中";
+    mode==="prometheus"?"真实采集 · Prometheus":healthFailed?"× 连接失败":"○ 连接中";
   badge.dataset.source=archive?"archive":mode||"";
   badge.title=health?.assetVersion?"资源版本 "+health.assetVersion:"";
 }
 async function loadProfile() {
   if(health) return health;
-  healthRequest??=fetch("/health",{cache:"no-store",signal:AbortSignal.timeout(5000)}).then(async response=>{
+  healthRequest??=fetch(observerRoot+"health",{cache:"no-store",signal:AbortSignal.timeout(5000)}).then(async response=>{
     if(!response.ok) throw new Error("Observer 未就绪");
     observeTime(response);
     health=await response.json();
@@ -80,7 +83,7 @@ async function api(path, args, signal) {
   const timeout=AbortSignal.timeout(8000);
   const requestSignal=signal?AbortSignal.any([signal,timeout]):timeout;
   try {
-    const response=await fetch("/api/v1/"+path+query,{signal:requestSignal,cache:"no-store"});
+    const response=await fetch(observerApi(path)+query,{signal:requestSignal,cache:"no-store"});
     observeTime(response);
     const data=await response.json();
     if(!response.ok&&!(path.startsWith("traces/")&&response.status===404))
@@ -112,9 +115,10 @@ function remember() {
   const logTrace=url.searchParams.get("logTrace"),logLevel=url.searchParams.get("level");
   url.search = "";
   url.searchParams.set("view",view);
+  url.searchParams.set('range',$('range').value);url.searchParams.set('interval',$('interval').value);
   if (fixed) for (const [k,v] of Object.entries(fixed)) url.searchParams.set(k,v);
   if (panel && isDashboard()) url.searchParams.set("panel",panel);
-  for(const [name,value] of Object.entries({bc,app,instance})) if(value && isDashboard())url.searchParams.set(name,value);
+  for(const [name,value] of Object.entries({bc,app,instance})) if(value)url.searchParams.set(name,value);
   if (transaction==="history" && isDashboard()) url.searchParams.set("transaction",transaction);
   if (view === "traces" && traceId) url.searchParams.set("trace",traceId);
   if (view === "traces") for(const [key,value] of traceFilters) if(value)url.searchParams.set(key,value);
@@ -633,7 +637,8 @@ function loadScopes() {
     if(!Array.isArray(catalog?.items))return;
     lastScopeCheck=performance.now();
     scopes=catalog.items;
-    if(isDashboard())setInstances(learnedInstances);
+    setInstances(learnedInstances);
+    if(!isDashboard())for(const id of ["bc","app","instance"])$(id).disabled=true;
   }).catch(()=>{}).finally(()=>{scopeRequest=null;});
   return scopeRequest;
 }
@@ -657,9 +662,12 @@ async function run(append=false,refreshData=false) {
     activeButton.setAttribute("aria-current","page");
     revealActiveNavigation();
   }
-  $("scope").hidden=!isDashboard();
+  $("scope").hidden=commitReport;
+  const canEditScope=isDashboard();
+  $("scope").title=canEditScope?'筛选本次查询的服务与实例':'保留上页服务与实例；本页查询范围按各面板说明，返回运行总览可修改服务筛选';
+  for(const id of ['bc','app','instance'])$(id).disabled=!canEditScope||(id==='app'&&!scopes.length);
   $("pause").setAttribute("aria-pressed",String(paused || !!fixed || Number($("interval").value)===0));
-  $("pause").textContent=paused || fixed || Number($("interval").value)===0 ? "恢复实时" : "暂停";
+  $("pause").textContent=paused || fixed || Number($("interval").value)===0 ? "恢复自动刷新" : "暂停刷新";
   const draft=el("div"), nextVisuals=[];
   let applied=false;
   const status=$("status");
@@ -724,6 +732,7 @@ async function run(append=false,refreshData=false) {
 }
 
 function go(next) {
+  if(!fixed){fixed=windowParams();paused=true;syncRange();}
   view=next; panel=""; cursor=""; eventPages=[];
   liveView=null;
   visuals.splice(0).forEach(visual=>visual.dispose());

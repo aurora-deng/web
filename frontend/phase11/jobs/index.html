@@ -4,23 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>求职 · NEBULA</title>
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=140e684974d82ee4">
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=140e684974d82ee4">
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/workspaces.css?v=140e684974d82ee4">
-  <link rel="stylesheet" href="/phase11/jobs/JobsWorkspace.css?v=140e684974d82ee4">
-  <script type="module" src="/phase11/jobs/JobsWorkspace.js?v=140e684974d82ee4"></script>
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=b027d982e87f8a43">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/base.css?v=b027d982e87f8a43">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/workspaces.css?v=b027d982e87f8a43">
+  <link rel="stylesheet" href="/phase11/jobs/JobsWorkspace.css?v=b027d982e87f8a43">
+  <script type="module" src="/phase11/jobs/JobsWorkspace.js?v=b027d982e87f8a43"></script>
+  <link rel="stylesheet" href="/phase11/shared/EmbeddedBrowser/EmbeddedBrowserPanel.css?v=b027d982e87f8a43">
+  <script src="/phase11/shared/EmbeddedBrowser/EmbeddedBrowserPanel.js?v=b027d982e87f8a43" defer></script>
+<link rel="stylesheet" data-reference-ui href="/phase11/shared/DesignSystem/reference-v5.css?v=b027d982e87f8a43">
 </head>
-<body data-workspace="jobs">
+<body data-ui="v5" data-workspace="jobs">
   <main class="jobs-workspace">
     <header class="jobs-hero">
       <p class="eyebrow">NEBULA / CAREER WORKSPACE</p>
       <h1>求职工作台</h1>
       <p>独立于研途。BOSS 页面上的完整执行能力沿用你的脚本；这里整理岗位备份和 JD 学习线索。</p>
     </header>
+    <section data-embedded-browser></section>
     <section class="jobs-panel" aria-labelledby="platforms-title">
       <div class="panel-heading"><div><h2 id="platforms-title">平台接入</h2><p>当前只有 BOSS 适配器可用。其他平台通过相同接口扩展，尚未声称兼容。</p></div><span class="badge">BOSS · 已接入</span></div>
       <div class="platform-actions">
-        <a class="primary-action" href="/phase11/jobs/boss-helper.user.js?v=140e684974d82ee4">安装 / 查看脱敏版 BOSS 脚本</a>
+        <a class="primary-action" href="/phase11/jobs/boss-helper.user.js?v=b027d982e87f8a43">安装 / 查看脱敏版 BOSS 脚本</a>
         <a href="https://www.zhipin.com/" target="_blank" rel="noopener noreferrer">打开 BOSS 直聘 ↗</a>
         <label class="file-action" for="jobs-backup">导入脚本完整备份 JSON</label>
         <input id="jobs-backup" type="file" accept=".json,application/json">
@@ -105,8 +109,7 @@
           <div id="resume-pdf-pages" class="resume-pdf-pages" aria-label="逐页 PNG 预览"></div>
         </div>
         <details><summary>将 PDF 转成逐页 PNG</summary>
-          <p>在项目根目录运行以下命令。输出目录会保存原 PDF 和每页的 PNG。</p>
-          <pre>python -m tools.resume.artifacts .\resume.pdf --output .\resume-output</pre>
+          <p>先在上方选择或拖入 PDF，再点「生成逐页 PNG」。完成后可点「下载 PDF 和 PNG」保存原件与各页图片；转换在当前浏览器本地完成。</p>
         </details>
       </section>
     </section>

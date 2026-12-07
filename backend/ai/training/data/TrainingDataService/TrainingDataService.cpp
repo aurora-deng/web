@@ -1,4 +1,5 @@
 #include "backend/ai/training/data/TrainingDataService/TrainingDataService.h"
+#include "shared/privacy/Redactor/Redactor.h"
 
 #include <algorithm>
 #include <cctype>
@@ -48,6 +49,14 @@ TrainingCandidate TrainingDataService::submitTrainingCandidate(
         throw ApplicationError(ErrorCode::InvalidArgument,
                                "sanitized training pair is invalid");
 
+    // The client saying "sanitized" is not evidence. Repeat the shared rules
+    // before persistence; raw source text never becomes a training candidate.
+    try{
+        submission.sanitizedPrompt=nebula::privacy::Redactor::apply(submission.sanitizedPrompt).text;
+        submission.sanitizedResponse=nebula::privacy::Redactor::apply(submission.sanitizedResponse).text;
+    }catch(const std::invalid_argument&){
+        throw ApplicationError(ErrorCode::InvalidArgument,"training sample exceeds the sanitized text limit");
+    }
     return training_.createTrainingCandidate(
         {0, submission.ownerUserId, submission.sourceMessageId,
          std::move(submission.sanitizedPrompt),

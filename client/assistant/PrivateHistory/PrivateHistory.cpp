@@ -5,18 +5,19 @@ namespace nebula::client {
 namespace {void validMemory(const std::string&text){if(text.empty()||text.size()>2048)throw std::runtime_error("记忆应为非空短文本，最多2 KiB");}}
 PrivateHistory::PrivateHistory(SqliteStore&store):store_(store){
     store_.execute("CREATE TABLE IF NOT EXISTS private_threads(id TEXT PRIMARY KEY,surface TEXT NOT NULL CHECK(surface IN ('friend','sidebar')),title TEXT NOT NULL,created INTEGER NOT NULL DEFAULT(unixepoch()))");
+    store_.execute("CREATE TABLE IF NOT EXISTS private_thread_namespaces(thread_id TEXT PRIMARY KEY REFERENCES private_threads(id) ON DELETE CASCADE,space TEXT NOT NULL CHECK(space IN ('friend','study')))");
     store_.execute("CREATE TABLE IF NOT EXISTS private_messages(id INTEGER PRIMARY KEY AUTOINCREMENT,thread_id TEXT NOT NULL REFERENCES private_threads(id)ON DELETE CASCADE,request_id TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('user','assistant')),body TEXT NOT NULL,state TEXT NOT NULL,UNIQUE(thread_id,request_id,role))");
     store_.execute("CREATE INDEX IF NOT EXISTS private_messages_thread ON private_messages(thread_id,id)");
     store_.execute("CREATE TABLE IF NOT EXISTS private_memories(id TEXT PRIMARY KEY,body TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,created INTEGER NOT NULL DEFAULT(unixepoch()))");
 }
 PrivateThread PrivateHistory::createThread(std::string surface,std::string title){
-    if((surface!="friend"&&surface!="sidebar")||title.empty()||title.size()>200)throw std::runtime_error("无效助手入口或标题");
+    if((surface!="friend"&&surface!="sidebar"&&surface!="study")||title.empty()||title.size()>200)throw std::runtime_error("无效助手入口或标题");
     PrivateThread result{randomToken(),std::move(surface),std::move(title)};
-    store_.transact([&]{if(std::stoul(*store_.query("SELECT count(*) FROM private_threads")[0][0])>=1000)throw std::runtime_error("助手会话达到1000条上限，请先整理");store_.execute("INSERT INTO private_threads(id,surface,title)VALUES(?,?,?)",{result.id,result.surface,result.title});});return result;
+    store_.transact([&]{if(std::stoul(*store_.query("SELECT count(*) FROM private_threads")[0][0])>=1000)throw std::runtime_error("助手会话达到1000条上限，请先整理");store_.execute("INSERT INTO private_threads(id,surface,title)VALUES(?,?,?)",{result.id,result.surface=="study"?"friend":result.surface,result.title});if(result.surface=="study")store_.execute("INSERT INTO private_thread_namespaces(thread_id,space)VALUES(?,'study')",{result.id});});return result;
 }
 std::vector<PrivateThread>PrivateHistory::threads(const std::string&surface){
-    if(surface!="friend"&&surface!="sidebar")throw std::runtime_error("无效助手入口");
-    std::vector<PrivateThread>result;for(const auto&r:store_.query("SELECT id,surface,title FROM private_threads WHERE surface=? ORDER BY created DESC,id DESC LIMIT 100",{surface}))result.push_back({*r[0],*r[1],*r[2]});return result;
+    if(surface!="friend"&&surface!="sidebar"&&surface!="study")throw std::runtime_error("无效助手入口");
+    std::vector<PrivateThread>result;for(const auto&r:store_.query("SELECT t.id,COALESCE(n.space,t.surface),t.title FROM private_threads t LEFT JOIN private_thread_namespaces n ON n.thread_id=t.id WHERE t.surface=? AND COALESCE(n.space,t.surface)=? ORDER BY t.created DESC,t.id DESC LIMIT 100",{surface=="study"?"friend":surface,surface}))result.push_back({*r[0],*r[1],*r[2]});return result;
 }
 std::vector<PrivateMessage>PrivateHistory::messages(const std::string&thread,std::uint64_t before,std::size_t limit){
     if(!limit||limit>100)throw std::runtime_error("历史页大小应为1..100");
@@ -40,6 +41,8 @@ void PrivateHistory::finish(const std::string&thread,const std::string&requestId
     store_.execute("UPDATE private_messages SET body=?,state=? WHERE thread_id=? AND request_id=? AND role='assistant' AND state='streaming'",{body,state,thread,requestId});
 }
 void PrivateHistory::removeThread(const std::string&thread){store_.execute("DELETE FROM private_threads WHERE id=?",{thread});}
+void PrivateHistory::removeMessage(const std::string&thread,const std::string&message){store_.execute("DELETE FROM private_messages WHERE thread_id=? AND id=?",{thread,message});}
+void PrivateHistory::clearMessages(const std::string&thread){store_.execute("DELETE FROM private_messages WHERE thread_id=?",{thread});store_.execute("UPDATE private_threads SET title='新对话' WHERE id=?",{thread});}
 PrivateMemory PrivateHistory::remember(std::string text,bool confirmed){
     validMemory(text);if(!confirmed)throw std::runtime_error("请先确认这条长期记忆，或明确发出记住指令");PrivateMemory result{randomToken(),std::move(text),true};
     store_.transact([&]{if(std::stoul(*store_.query("SELECT count(*) FROM private_memories")[0][0])>=200)throw std::runtime_error("长期记忆达到200条上限");store_.execute("INSERT INTO private_memories(id,body)VALUES(?,?)",{result.id,result.text});});return result;

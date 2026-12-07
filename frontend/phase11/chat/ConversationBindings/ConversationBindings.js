@@ -1,6 +1,6 @@
-import { mergeConversationView } from '../ConversationView/ConversationView.js?v=140e684974d82ee4';
-import { chatApi } from "../ChatApi/ChatApi.js?v=140e684974d82ee4";
-import { createChatScope } from '../ChatScope/ChatScope.js?v=140e684974d82ee4';
+import { mergeConversationView } from '../ConversationView/ConversationView.js?v=b027d982e87f8a43';
+import { chatApi } from "../ChatApi/ChatApi.js?v=b027d982e87f8a43";
+import { createChatScope } from '../ChatScope/ChatScope.js?v=b027d982e87f8a43';
 export const dependencies={"resources":["$","elements","state"],"commands":["setStatus","toast","setButtonBusy","api","renderConversations","loadConversations","paintConversationChrome","openConversation","createDirectConversation","openConversationDialog","searchWorkspace"],"types":[],"events":true};
 /** Conversation UI subscriptions. All listeners belong to the page lifecycle. */
 export function bindConversation(context) {
@@ -37,11 +37,7 @@ document.querySelectorAll('[data-conversation-filter]').forEach(button => {
 });
 
 listen($('#open-global-search'), 'click', () => {
-  if (!state.conversation) {
-    toast('请先选择一个会话；当前业务接口按会话权限执行搜索。');
-    return;
-  }
-  $('#search-messages').click();
+  $('#search-form').elements.scope.value='all';elements.searchDialog.showModal();$('#search-form').elements.query.focus();
 });
 
 const detailsToggle = $('#toggle-details');

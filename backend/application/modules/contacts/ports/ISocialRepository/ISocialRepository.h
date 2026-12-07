@@ -21,6 +21,7 @@ public:
     [[nodiscard]] virtual std::vector<UserId> listFriendIds(UserId user) const = 0;
     [[nodiscard]] virtual std::vector<FriendRequest> pendingRequests(
         UserId receiver) const = 0;
+    [[nodiscard]] virtual std::vector<FriendRequest> outgoingRequests(UserId sender) const = 0;
     virtual bool removeFriendship(UserId first, UserId second) = 0;
     [[nodiscard]] virtual ContactSettings contactSettings(
         UserId owner, UserId contact) const = 0;

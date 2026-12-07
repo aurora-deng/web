@@ -236,7 +236,19 @@ def main():
         elif not initialized:
             respond(identifier,error={'code':-32002,'message':'Not initialized'})
         elif method=='tools/list':
-            respond(identifier,{'tools':definitions})
+            dependencies={'polynomial':('matlab.engine','未检测到本机 MATLAB Engine 模块')}
+            advertised=[]
+            for item in definitions:
+                status=dependencies.get(item['name'])
+                try:
+                    ready=not status or importlib.util.find_spec(status[0]) is not None
+                except (ImportError,ValueError,AttributeError):
+                    ready=False
+                advertised.append(dict(item,_meta={'nebula':{'available':ready,
+                    'unavailableReason':'' if ready else status[1]}}))
+            # Availability checks inspect the configured interpreter's modules only.
+            # They neither launch MATLAB nor install a component.
+            respond(identifier,{'tools':advertised})
         elif method=='tools/call':
             try:
                 with redirect_stdout(sys.stderr):

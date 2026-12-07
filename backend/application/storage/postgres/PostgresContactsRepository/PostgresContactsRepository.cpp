@@ -196,6 +196,14 @@ std::vector<FriendRequest> PostgresContactsRepository::pendingRequests(PGconn *c
     return requests;
 }
 
+std::vector<FriendRequest> PostgresContactsRepository::outgoingRequests(PGconn *connection, UserId sender)
+{
+    const auto rows=query(connection,"SELECT "+std::string(kFriendColumns)+" FROM friend_requests WHERE sender_id=$1::bigint AND state='pending' ORDER BY id",{number(sender)});
+    std::vector<FriendRequest> result;
+    for(int row=0;row<rows.rows();++row)result.push_back(readFriendRequest(rows,row));
+    return result;
+}
+
 bool PostgresContactsRepository::removeFriendship(PGconn *connection, UserId first, UserId second)
 {
 

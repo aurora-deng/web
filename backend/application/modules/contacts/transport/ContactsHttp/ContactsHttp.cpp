@@ -249,6 +249,23 @@ void ContactsHttp::registerRoutes(Router &router) {
         });
     });
 
+    router.GET("/api/friend-requests/outgoing", [this](RequestContext &context)
+    {
+        return guarded(context,[&] {
+            const auto actor=authentication_.authorizeRequest(context).user.id;
+            const auto requests=runDatabase([this,actor]{return social_.outgoing(actor);});
+            reply(context,200,arrayJson(requests,friendRequestJson));
+        });
+    });
+    router.DEL("/api/friend-requests/:id", [this](RequestContext &context)
+    {
+        return guarded(context,[&] {
+            const auto actor=authentication_.authorizeRequest(context,true).user.id;
+            const auto id=unsignedValue(context.param("id"),"requestId");
+            runMutation([this,actor,id]{social_.withdrawFriendship(id,actor,currentTime());});
+            reply(context,200,"{\"ok\":true}");
+        });
+    });
     router.POST("/api/friend-requests/:id", [this](RequestContext &context)
     {
         return guarded(context, [&]

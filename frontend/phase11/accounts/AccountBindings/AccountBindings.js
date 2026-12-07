@@ -1,6 +1,6 @@
-import { accountsApi } from "../AccountsApi/AccountsApi.js?v=140e684974d82ee4";
-import { createChatScope } from '../../chat/ChatScope/ChatScope.js?v=140e684974d82ee4';
-import { accountEntry, invalidateAccountSession, readAccountSession } from '../../shared/AccountSession/AccountSession.js?v=140e684974d82ee4';
+import { accountsApi } from "../AccountsApi/AccountsApi.js?v=b027d982e87f8a43";
+import { createChatScope } from '../../chat/ChatScope/ChatScope.js?v=b027d982e87f8a43';
+import { accountEntry, invalidateAccountSession, readAccountSession } from '../../shared/AccountSession/AccountSession.js?v=b027d982e87f8a43';
 export const dependencies={"resources":["$","elements","state","runtime"],"commands":["setStatus","toast","setButtonBusy","api","uploadFile","formatBytes","updateProfileView","showChat","showLoggedOut"],"types":[],"events":true};
 /** Account UI subscriptions. All listeners belong to the page lifecycle. */
 export function bindAccount(context) {
@@ -19,7 +19,7 @@ listen($('#login-form'), 'submit', async event => {
   setStatus(elements.authStatus, '正在验证账号…');
   try {
     const result = await api(accountsApi.postAuthLogin({}), {
-      method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(form))),
+      method: 'POST', data: Object.fromEntries(new FormData(form)),
     });
     invalidateAccountSession();
     if (view.returnTo || view.requestedChange) {

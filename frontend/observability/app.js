@@ -2,7 +2,7 @@
 (async () => {
   const status = document.getElementById("boot-status");
   try {
-    await import("/workspace.js");
+    await import("./workspace.js");
   } catch (error) {
     status.replaceChildren();
     const heading = document.createElement("strong");

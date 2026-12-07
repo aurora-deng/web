@@ -1,15 +1,18 @@
-import { webAiApi } from '../../ai/WebAiApi/WebAiApi.js?v=140e684974d82ee4';
-import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=140e684974d82ee4';
-import { defaultOllamaEndpoint, discoverOllamaModels, modelConnection, openModelConnection, requestOwnModel, resetModelConnection, restoreModelMode, setModelConnection } from '../ModelConnection/ModelConnection.js?v=140e684974d82ee4';
-import { modelConnectionValue,readModelRegistry } from '../ModelConnection/ModelRegistryClient.js?v=140e684974d82ee4';
-import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=140e684974d82ee4';
-import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=140e684974d82ee4';
-import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=140e684974d82ee4';
-import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=140e684974d82ee4';
-import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=140e684974d82ee4';
-import { WebAssistantHistory } from './WebAssistantHistory.js?v=140e684974d82ee4';
-import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=140e684974d82ee4';
-import { icon } from '../DesignSystem/Icon.js?v=140e684974d82ee4';
+import { mountAssistantInspector } from '../AssistantPanel/AssistantInspector.js?v=b027d982e87f8a43';
+import { webAiApi } from '../../ai/WebAiApi/WebAiApi.js?v=b027d982e87f8a43';
+import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=b027d982e87f8a43';
+import { defaultOllamaEndpoint, discoverOllamaModels, modelConnection, openModelConnection, requestOwnModel, resetModelConnection, restoreModelMode, setModelConnection } from '../ModelConnection/ModelConnection.js?v=b027d982e87f8a43';
+import { modelConnectionValue,readModelRegistry } from '../ModelConnection/ModelRegistryClient.js?v=b027d982e87f8a43';
+import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=b027d982e87f8a43';
+import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=b027d982e87f8a43';
+import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=b027d982e87f8a43';
+import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=b027d982e87f8a43';
+import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=b027d982e87f8a43';
+import { WebAssistantHistory } from './WebAssistantHistory.js?v=b027d982e87f8a43';
+import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=b027d982e87f8a43';
+import { icon } from '../DesignSystem/Icon.js?v=b027d982e87f8a43';
+import { VoiceInput } from '../VoiceInput/VoiceInput.js?v=b027d982e87f8a43';
+import {readAssistantPolicy,saveAssistantPolicy,policyMenu,renderPolicyButtons,policyMessages,canWrite} from '../AssistantPanel/AssistantPolicy.js?v=b027d982e87f8a43';
 
 const make = (tag, content, className) => {
   const element = document.createElement(tag);
@@ -20,14 +23,15 @@ const make = (tag, content, className) => {
 const id = () => Array.from(crypto.getRandomValues(new Uint8Array(20)), number => number.toString(16).padStart(2, '0')).join('');
 
 export class WebAssistantPanel {
-  constructor(host, { close, hasPrivateSpace = false, site = 'origin' } = {}) {
+  constructor(host, { close, hasPrivateSpace = false, site = 'origin', historyScope = 'friend' } = {}) {
     this.host = host;
     this.api = new BusinessApi();
     this.models = [];
     this.ollamaModels = [];
     this.ollamaScanned = false;
     this.ollamaNotice = '';
-    this.site = site;
+    this.site = site;this.historyScope=historyScope;
+    this.policy=readAssistantPolicy();
     host.innerHTML = `
       <header class="assistant-heading">
         <div><strong>小研</strong><small>网页对话</small></div>
@@ -104,7 +108,9 @@ export class WebAssistantPanel {
     host.querySelector('[data-web-permission]').onclick = () => this.openPermissionMenu();
     host.querySelector('[data-web-persona]').onclick = () => this.openPersonaMenu();
     host.querySelector('[data-web-mic]').hidden = !navigator.mediaDevices?.getUserMedia;
-    host.querySelector('[data-web-mic]').onclick = () => { this.status.textContent = '网页版语音输入尚未接入转写服务，请使用键盘输入。'; };
+    this.voice=new VoiceInput({button:host.querySelector('[data-web-mic]'),input:this.input,host:this.form,status:this.status,context:()=>this.owner&&!this.disposed?this.owner+':'+(this.history?.selected||'new'):''});
+    const clear=make('button','清空我的聊天记录');clear.type='button';threadMenu.append(clear);
+    clear.onclick=()=>{const thread=this.history?.current;if(this.controller||!thread||!confirm('清空当前小研会话的本机记录？此操作不能恢复，长期记忆单独保留。'))return;this.history.clearMessages(thread);this.paint();threadMenu.hidden=true;};
     this.consent.onchange = () => {
       if (!this.consent.checked) this.agent?.cancelAnalysis();
       if (this.owner) sessionStorage.setItem(`nebula:web-scope:${this.owner}`, this.consent.checked ? 'yes' : 'no');
@@ -139,11 +145,19 @@ export class WebAssistantPanel {
     host.addEventListener('click', event => {
       if (!this.popover.hidden && !this.popover.contains(event.target) && !event.target.closest('.assistant-composer-toolbar')) this.popover.hidden = true;
     });
+    this.inspector=mountAssistantInspector(host,{
+      models:()=>this.modelEntries().map(model=>({provider:model.provider,label:model.display_name||model.name||String(model.accountId),available:model.available,selected:this.modelSelected(model),model})),
+      choose:item=>this.selectModel(item.model),configure:()=>this.connections(),
+      memories:async()=>this.agent?(await this.agent.profile()).notes:[],
+      removeMemory:memory=>this.agent?.editMemory({type:'remove',text:memory.text}),
+      context:()=>`${this.history?.current?.messages.length||0} 条本会话消息；资料须另行选入。当前标签页保存对话。`,
+    });
     this.provider();
     this.busy(false);
   }
 
   showPopover(rows) {
+    this.toolPickerLife?.abort();
     this.activePopoverButton = document.activeElement;
     this.popover.replaceChildren(...rows);
     this.popover.hidden = false;
@@ -163,7 +177,7 @@ export class WebAssistantPanel {
     this.showPopover([
       this.menuItem('新建会话', () => this.host.querySelector('[data-new]').click()),
       this.menuItem('请其他 AI 协助', () => this.delegate(this.input.value), { disabled:!this.history, reason:'登录并载入模型后可用' }),
-      this.menuItem('技能', () => this.openSkillMenu()),
+      this.menuItem('技能与工具', () => this.openSkillMenu()),
     ]);
   }
 
@@ -176,19 +190,68 @@ export class WebAssistantPanel {
     ]);
   }
 
-  openSkillMenu() {
-    this.showPopover([
-      make('p', '网页技能目录尚未接入；已有的个人技能请到私人空间查看。', 'assistant-popover-empty'),
-      this.menuItem('打开私人空间', () => { location.href = '/agent'; }),
-    ]);
+  async openSkillMenu() {
+    const host=make('section');this.showPopover([host]);const life=this.toolPickerLife=new AbortController();
+    try{
+      const {toolPicker,openToolDialog}=await import('../ToolCatalog/ToolPicker.js?v=b027d982e87f8a43');
+      if(life.signal.aborted)return;
+      await toolPicker(host,{signal:life.signal,allowWrite:canWrite(this.policy),onChoose:(spec,catalog)=>{
+        if(spec.effect!=='read'&&!canWrite(this.policy)){this.status.textContent='当前为只读，请先切换到逐次确认。';return;}
+        this.popover.hidden=true;life.abort();if(this.toolDialog?.open)return;
+        this.toolDialog=openToolDialog(spec,catalog,{onResult:(task,text)=>{
+          const value=[this.input.value,'工具 '+task.server+'/'+task.tool+' 的参考结果：\n'+text].filter(Boolean).join('\n\n');
+          if(value.length>this.input.maxLength){this.status.textContent='草稿较长，请精简后再引用。';return;}
+          this.input.value=value;this.input.dispatchEvent(new Event('input',{bubbles:true}));this.toolDialog.close();this.input.focus();
+        }});
+      }});
+    }catch(error){if(!life.signal.aborted)host.textContent='暂时无法读取工具目录，请核对登录与客户端连接。';}
   }
 
   openPermissionMenu() {
-    this.showPopover([make('p', '网页对话目前仅支持只读问答，不执行写入操作。', 'assistant-popover-empty')]);
+    this.openPolicyMenu('permission');
   }
 
   openPersonaMenu() {
-    this.showPopover([make('p', '当前角色为小研；角色切换将在技能注册表接入后开放。', 'assistant-popover-empty')]);
+    this.openPolicyMenu('persona');
+  }
+  openPolicyMenu(kind){
+    if(this.controller||!this.owner)return;
+    this.showPopover([policyMenu(kind,this.policy,value=>{
+      this.policy=saveAssistantPolicy(this.owner,this.historyScope,value);
+      this.renderPolicy();this.popover.hidden=true;this.toolDialog?.close();
+      this.status.textContent='已保存；从下一条提问开始使用当前角色与操作范围。';
+    })]);
+  }
+  renderPolicy(){
+    renderPolicyButtons(this.host,this.policy,{permission:'[data-web-permission]',persona:'[data-web-persona]'});
+  }
+
+  modelEntries(){
+    const connection=modelConnection(),known=new Set(this.ollamaModels||[]);
+    if(connection.provider==='ollama'&&connection.model)known.add(connection.model);
+    const entries=[...(this.models||[]).map(model=>({...model,source:'本站',provider:'server'})),
+      ...[...known].map(name=>({name,source:'本机',runtime:'Ollama',provider:'ollama'})),
+      ...(this.registry?.connections||[]).map(entry=>({name:entry.displayName,source:'我的模型连接',provider:entry.source,entry}))];
+    if(connection.provider==='custom'&&connection.model&&!connection.configuredId)entries.push({name:connection.model,provider:'custom'});
+    return entries;
+  }
+  modelSelected(model){
+    const connection=modelConnection();return model.entry?connection.configuredId===model.entry.id:connection.provider===model.provider&&
+      (model.provider==='server'?String(model.accountId)===this.history?.model:!connection.configuredId&&model.name===connection.model);
+  }
+  async selectModel(model){
+    if(this.controller){this.status.textContent='结束当前回复后再切换模型。';return;}
+    if(!this.history||model.available===false)return;
+    try{
+      let value;
+      if(model.entry)value=await modelConnectionValue(this.owner,model.entry);
+      else if(model.provider==='custom'){this.connections();return;}
+      else{const current=modelConnection();value=model.provider==='server'?{provider:'server',serverModel:String(model.accountId)}:
+        {provider:'ollama',endpoint:this.ollamaEndpoint||(current.provider==='ollama'?current.endpoint:defaultOllamaEndpoint),model:model.name};}
+      if(this.disposed)return;
+      this.history.setConnection(value);if(model.entry)setModelConnection(value);else restoreModelMode(value.provider,value);
+      this.resetModelConsent();this.provider();
+    }catch(error){this.status.textContent=error.message;}
   }
 
   openModelPicker() {
@@ -211,40 +274,11 @@ export class WebAssistantPanel {
       );
       detail.hidden = false;
     };
-    const knownOllama = new Set(this.ollamaModels);
-    if (connection.provider === 'ollama' && connection.model) knownOllama.add(connection.model);
-    const available = [
-      ...this.models.map(model => ({...model, source:'本站', provider:'server'})),
-      ...[...knownOllama].map(name => ({name, source:'本机', runtime:'Ollama', provider:'ollama'})),
-      ...(this.registry?.connections || []).map(entry=>({name:entry.displayName,source:'我的模型连接',
-        runtime:entry.source==='ollama'?'Ollama':'OpenAI 兼容 API',provider:entry.source,entry})),
-    ];
-    if (connection.provider === 'custom' && connection.model && !connection.configuredId)
-      available.push({name:connection.model, source:'自定义', runtime:'OpenAI 兼容 API', provider:'custom'});
+    const available=this.modelEntries();
     const rows = available.map(model => {
       const selected = model.entry ? connection.configuredId === model.entry.id : connection.provider === model.provider &&
         (model.provider === 'server' ? String(model.accountId) === this.history.model : !connection.configuredId&&model.name === connection.model);
-      const button = this.menuItem(model.display_name || model.name || String(model.accountId), async () => {
-        if (model.entry) {
-          try {
-            const value=await modelConnectionValue(this.owner,model.entry);
-            if(this.disposed)return;
-            setModelConnection(value);
-            this.history.setConnection(value);
-            this.resetModelConsent();
-            this.provider();
-          } catch(error) { this.status.textContent=error.message; }
-          return;
-        }
-        if (model.provider === 'custom') return this.connections();
-        const value = model.provider === 'server'
-          ? {provider:'server',serverModel:String(model.accountId)}
-          : {provider:'ollama',endpoint:connection.provider === 'ollama' && model.name === connection.model ? connection.endpoint : defaultOllamaEndpoint,model:model.name};
-        this.history.setConnection(value);
-        restoreModelMode(value.provider, value);
-        this.resetModelConsent();
-        this.provider();
-      }, {disabled:model.available === false,reason:'此模型暂不可用'});
+      const button = this.menuItem(model.display_name || model.name || String(model.accountId), () => this.selectModel(model), {disabled:model.available === false,reason:'此模型暂不可用'});
       button.className = 'assistant-model-row';
       button.setAttribute('aria-selected', String(selected));
       button.insertAdjacentHTML('afterbegin', icon('sparkles'));
@@ -262,15 +296,21 @@ export class WebAssistantPanel {
       return button;
     });
     if (this.ollamaNotice) rows.push(make('p', this.ollamaNotice, 'assistant-popover-empty'));
+    const endpoint=make('input');endpoint.type='url';endpoint.setAttribute('aria-label','本机 Ollama 地址');
+    endpoint.value=this.ollamaEndpoint||(connection.provider==='ollama'?connection.endpoint:defaultOllamaEndpoint);
+    const endpointLabel=make('label','本机 Ollama 地址');endpointLabel.append(endpoint);rows.push(endpointLabel);
     const discover = this.menuItem(this.ollamaScanned ? '刷新本机 Ollama 列表' : '发现本机 Ollama 模型');
     discover.onclick = async () => {
       discover.disabled = true;
       discover.textContent = '正在读取本机 Ollama…';
       try {
-        this.ollamaModels = await discoverOllamaModels({signal:AbortSignal.timeout(3500)});
+        const address=endpoint.value.trim();
+        this.ollamaModels = await discoverOllamaModels({endpoint:address,signal:AbortSignal.timeout(3500)});
+        this.ollamaEndpoint=address;
         this.ollamaNotice = this.ollamaModels.length ? '' : '本机 Ollama 没有已安装的模型。';
-      } catch {
-        this.ollamaNotice = '无法读取本机 Ollama。请检查服务、浏览器的本地网络权限和 Ollama 来源配置。';
+      } catch(error) {
+        this.ollamaModels=[];
+        this.ollamaNotice = error.name==='TypeError'||error.name==='TimeoutError'?'本机地址没有响应，或浏览器未获准访问。请启动 Ollama，并核对端口、本地网络权限与允许的网页来源后重试。':error.message;
       }
       this.ollamaScanned = true;
       if (!this.disposed && discover.isConnected && !this.popover.hidden) this.openModelPicker();
@@ -295,7 +335,8 @@ export class WebAssistantPanel {
     try {
       this.owner = String((await this.api.restore()).id);
       if (this.disposed) return;
-      this.history = new WebAssistantHistory(this.owner, this.site ? sessionStorage : null, this.site);
+      this.policy=readAssistantPolicy(this.owner,this.historyScope);this.renderPolicy();
+      this.history = new WebAssistantHistory(this.owner, this.site ? sessionStorage : null, this.site,this.historyScope);
       if (this.site) this.agent = new PersonalAgent(this.owner, 'web', { site: this.site });
       restoreModelMode(this.history.mode,this.history.ollama);
       let modelError = false;
@@ -380,6 +421,7 @@ export class WebAssistantPanel {
       ollama: '输入和本段上下文由浏览器发给你这台电脑的 Ollama。',
       custom: '输入、上下文和 API Key 将由浏览器发给你填写的服务商。',
     }[connection.provider];
+    this.inspector?.refresh();
   }
 
   paint() {
@@ -387,6 +429,7 @@ export class WebAssistantPanel {
     if (!this.history?.current) this.threads.append(new Option('新对话', ''));
     this.threads.value = this.history?.selected || '';
     const current = this.history?.current;
+    this.inspector?.refresh();
     this.host.querySelector('[data-web-thread-title]').replaceChildren(document.createTextNode(current?.title || '新对话'));
     this.host.querySelector('[data-web-thread-title]').insertAdjacentHTML('beforeend', icon('chevron'));
     const threadList = this.host.querySelector('[data-web-thread-list]');
@@ -396,6 +439,7 @@ export class WebAssistantPanel {
       this.paint();
     })));
     this.list.replaceChildren(...(this.history?.current?.messages || []).map(message => this.bubble(message)));
+    this.host.classList.toggle('assistant-chat-empty',!this.history?.current?.messages.length);
     if (!this.list.children.length) {
       const empty = make('div', null, 'assistant-empty');
       for (const [label,prompt] of [
@@ -413,6 +457,8 @@ export class WebAssistantPanel {
     const finish = { length: '达到输出上限', stopped: '已停止', interrupted: '回复中断' }[message.finish];
     const author = message.role === 'user' ? '我' : finish ? '小研 · ' + finish : '小研';
     row.append(make('small', author), make('p', message.content));
+    if(message.role==='assistant'&&message.provenance){const route=message.provenance;row.append(make('small',`来源：${{server:'服务器',ollama:'本机 Ollama',custom:'自定义 API'}[route.provider]} · ${route.model||'模型名未提供'}；${route.scope}`,'assistant-answer-provenance'));}
+    if(message.sequence){const remove=make('button','删除我的记录','assistant-delete-record');remove.type='button';remove.onclick=()=>{if(this.controller||!confirm('删除本机这条小研对话记录？此操作不能恢复。'))return;const thread=this.history.current;if(thread)this.history.removeMessage(thread,message.sequence);this.paint();};row.append(remove);}
     return row;
   }
 
@@ -446,6 +492,9 @@ export class WebAssistantPanel {
     if (!this.history || !this.consent.checked || this.controller || this.disposed) return;
     const connection = modelConnection();
     if (connection.provider === 'custom' && !connection.endpoint) { this.status.textContent = '请在模型连接中重新填写外部地址与 Key。'; return; }
+    const selectedModel=this.models.find(model=>String(model.accountId)===this.history.model);
+    const provenance={provider:connection.provider,model:connection.provider==='server'?(selectedModel?.display_name||selectedModel?.name||this.history.model):connection.model,
+      scope:'本会话输入；按你的设置使用本机记忆。未自动读取学习资料。'};
     const thread = this.history.current || this.history.create(id());
     const message = { role: 'user', content };
     const recent = this.history.modelContext(thread);
@@ -485,7 +534,7 @@ export class WebAssistantPanel {
           if (stage === 'answering') this.status.textContent = '小研正在回答…';
         },
         generate: async ({ messages, maxTokens }, generationSignal) => {
-          const answer = await predict(messages, {
+          const answer = await predict(policyMessages(messages,this.policy), {
             signal: generationSignal, maxTokens,
             onText: text => {
               if (!text || text === visibleAnswer) return;
@@ -505,7 +554,7 @@ export class WebAssistantPanel {
         },
       }, signal);
       if (this.disposed) return;
-      this.history.append(thread, { role: 'assistant', content: result.answer, ...(lengthLimited ? { finish: 'length' } : {}) });
+      this.history.append(thread, { role: 'assistant', content: result.answer, provenance, ...(lengthLimited ? { finish: 'length' } : {}) });
       this.paint();
       this.status.textContent = (result.compacted ? '旧对话已压缩。' : '') +
         (lengthLimited ? '回答达到输出上限，已保存已生成的部分。' : '回答已保存到当前标签页。');
@@ -513,7 +562,7 @@ export class WebAssistantPanel {
       const issue = signal.aborted ? signal.reason : error;
       const detail = issue.name === 'AbortError' ? '已停止。' : issue.name === 'TypeError' ? '连接失败，请检查模型地址和浏览器访问限制。' : issue.message;
       if (visibleAnswer) {
-        this.history.append(thread, { role: 'assistant', content: visibleAnswer,
+        this.history.append(thread, { role: 'assistant', content: visibleAnswer, provenance,
           finish: issue.name === 'AbortError' ? 'stopped' : 'interrupted' });
       }
       if (this.disposed) return;
@@ -534,7 +583,9 @@ export class WebAssistantPanel {
       this.browserAiDialog = openBrowserAiDelegation({initialText});
   }
   dispose() {
-    this.disposed = true; this.stop(); this.agent?.dispose();
+    this.inspector?.dispose();
+    this.voice?.dispose();
+    this.disposed = true; this.toolPickerLife?.abort();this.toolDialog?.close();this.stop(); this.agent?.dispose();
     this.browserAiDialog?.close();
     this.connectionDialog?.close(); this.preferenceDialog?.close(); resetModelConnection();
   }

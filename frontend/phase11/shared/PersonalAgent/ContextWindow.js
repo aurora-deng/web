@@ -1,4 +1,4 @@
-import { clip, explicitPreferences, modelPreferences, sensitive, temporary } from './PreferenceProfile.js?v=140e684974d82ee4';
+import { clip, explicitPreferences, modelPreferences, sensitive, temporary } from './PreferenceProfile.js?v=b027d982e87f8a43';
 
 const encoder = new TextEncoder();
 export const utf8Bytes = text => encoder.encode(text).length;
@@ -6,6 +6,17 @@ export const summaryBytes = 1500;
 const historyBudgets = { web: 12288, private: 8192 };
 const mainBudget = 30 * 1024;
 const reserved = 6200; // Personalization, summary, labels and delimiters.
+
+/** Keep interrupted turns visible in history without resubmitting their unfinished request. */
+export function completedTurns(messages){
+  const result=[];let user,answer;
+  const flush=()=>{if(user&&answer&&!['stopped','interrupted'].includes(answer.finish))result.push(user,answer);user=answer=undefined;};
+  for(const message of messages){
+    if(message.role==='user'){flush();user=message;}
+    else if(message.role==='assistant'&&user)answer=message;
+  }
+  flush();return result;
+}
 
 function limitText(text, bytes) {
   const value = Array.from(text);

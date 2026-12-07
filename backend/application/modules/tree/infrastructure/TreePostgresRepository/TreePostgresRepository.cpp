@@ -86,14 +86,14 @@ TreePost TreePostgresRepository::insertPost(TreePost p) {
 }
 void TreePostgresRepository::savePost(const TreePost &p) {
     sql_.requireTransaction();
-    sql_.query("UPDATE tree_posts SET state=$2,version=$3 WHERE id=$1",{str(p.id),p.state==PostState::Published?"published":p.state==PostState::Hidden?"hidden":"deleted",str(p.version)});
+    sql_.query("UPDATE tree_posts SET state=$2,version=$3,visibility=$4 WHERE id=$1",{str(p.id),p.state==PostState::Published?"published":p.state==PostState::Hidden?"hidden":"deleted",str(p.version),p.content.visibility});
 }
 std::vector<TreePost> TreePostgresRepository::posts(const PostQuery &q,Id viewer) const {
     std::vector<std::string> args{str(q.before),str(q.limit),str(viewer)};
     std::string sql=postSelect("$3")+"WHERE p.state='published' AND ($1::bigint=0 OR p.id<$1)";
     if(!q.allChannels)sql+=q.profileOnly?" AND p.profile_channel":" AND p.tree_channel";
     if(q.publicOnly) sql+=" AND p.tree_channel AND p.visibility='members'";
-    sql+=" AND (p.author_id=$3 OR (p.tree_channel AND p.visibility='members') OR ("
+    sql+=" AND (p.author_id=$3 OR p.visibility='members' OR ("
         "NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=p.author_id AND b.blocked_id=$3) OR (b.blocker_id=$3 AND b.blocked_id=p.author_id)) "
         "AND ((p.visibility IN ('members','friends') AND EXISTS(SELECT 1 FROM active_friendships f "
         "WHERE f.user_low_id=LEAST(p.author_id,$3::bigint) AND f.user_high_id=GREATEST(p.author_id,$3::bigint))) "
@@ -108,6 +108,7 @@ std::vector<TreePost> TreePostgresRepository::posts(const PostQuery &q,Id viewer
     if(!q.mood.empty()) filter("p.mood=",q.mood);
     if(!q.tag.empty()) {args.push_back(q.tag);sql+=" AND EXISTS(SELECT 1 FROM tree_tags t WHERE t.post_id=p.id AND t.tag=$"+str(args.size())+")";}
     if (!q.keyword.empty()) {
+        sql+=" AND p.request_key NOT LIKE 'wish:%'";
         args.push_back(q.keyword);
         const auto term = "lower($" + str(args.size()) + "::text)";
         sql += " AND (strpos(lower(p.body)," + term + ")>0 OR strpos(lower(u.display_name)," + term + ")>0 "

@@ -27,6 +27,8 @@ public:
                                    bool accept, TimePoint now) override;
     std::vector<FriendContact> friends(UserId user) const override;
     std::vector<FriendRequest> pending(UserId receiver) const override;
+    std::vector<FriendRequest> outgoing(UserId sender) const override;
+    void withdrawFriendship(FriendRequestId request, UserId sender, TimePoint now) override;
     FriendContact updateContact(UserId owner, UserId contact,
                                 std::string remark,
                                 bool notificationsMuted,

@@ -18,9 +18,13 @@ FENCES=re.compile(r'^(`{3,}|~{3,}).*?^\1[^\n]*$',re.M|re.S)
 LINKS=re.compile(r'!?\[[^\]\n]*\]\((<[^>\n]+>|[^)\n]+)\)')
 REFERENCES=re.compile(r'^\s{0,3}\[(?!\^)[^\]\n]+\]:\s*(.+)$',re.M)
 SCHEME=re.compile(r'^[a-zA-Z][a-zA-Z0-9+.-]*:|^//')
+# User-supplied local planning inputs retain their original names. They are
+# intentionally absent from the public catalog and must not be published by
+# --refresh-catalog merely because their names predate the *.local.md convention.
+LOCAL_PLANNING_INPUTS=frozenset({'docs/roadmap/next_plan.md','docs/roadmap/nebula-ux-v2-plan.md'})
 
 def immutable(name):
-    return name.startswith(('artifacts/','backend/server/','docs/evidence/')) or name.endswith('.local.md')
+    return name in LOCAL_PLANNING_INPUTS or name.startswith(('artifacts/','backend/server/','docs/evidence/')) or name.endswith('.local.md')
 
 def pages():
     names=subprocess.check_output(['git','ls-files','--cached','--others','--exclude-standard','-z'],cwd=ROOT).decode().split('\0')
@@ -73,7 +77,7 @@ def main():
         page=ROOT/old
         if not page.is_file() or not page.read_text(encoding='utf-8').startswith('<!-- Compatibility redirect:'):
             errors.append('Missing marked compatibility redirect: '+old)
-    result={'passed':not errors,'markdownPages':len(public),'checkedLocalLinks':checked,'catalogPages':len(listed),'movedDocuments':len(moves['moves']),'compatibilityRedirects':len(moves['compatibilityRedirects']),'excluded':['raw evidence','frozen backend/server','private *.local.md'],'fragments':'retained; heading slug rendering not checked','errors':errors}
+    result={'passed':not errors,'markdownPages':len(public),'checkedLocalLinks':checked,'catalogPages':len(listed),'movedDocuments':len(moves['moves']),'compatibilityRedirects':len(moves['compatibilityRedirects']),'excluded':['raw evidence','frozen backend/server','private *.local.md','named local planning inputs'],'fragments':'retained; heading slug rendering not checked','errors':errors}
     if a.output:
         a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     print(json.dumps(result,ensure_ascii=False))

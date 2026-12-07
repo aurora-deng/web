@@ -1,8 +1,9 @@
-import { messageActions, composeForward } from '../MessageActions/MessageActions.js?v=140e684974d82ee4';
-import { readConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=140e684974d82ee4';
-import { chatApi } from "../ChatApi/ChatApi.js?v=140e684974d82ee4";
-import { CHAT_RECALL_WINDOW_MS } from '../ChatHistory.js?v=140e684974d82ee4';
-import { collapseThreadReplies, messageThreadRoot } from '../ChatThreads/ChatThreads.js?v=140e684974d82ee4';
+import { messageActions, composeForward } from '../MessageActions/MessageActions.js?v=b027d982e87f8a43';
+import { readConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=b027d982e87f8a43';
+import { chatApi } from "../ChatApi/ChatApi.js?v=b027d982e87f8a43";
+import { CHAT_RECALL_WINDOW_MS } from '../ChatHistory.js?v=b027d982e87f8a43';
+import { collapseThreadReplies, messageThreadRoot } from '../ChatThreads/ChatThreads.js?v=b027d982e87f8a43';
+import { messageIsVisible, removeOwnRecord, clearOwnRecords } from '../MessageVisibility/MessageVisibility.js?v=b027d982e87f8a43';
 export const dependencies={"resources":["$","elements","state","messageView","history","sender","runtime"],"commands":["settleHistoryPending","recoverRealtime","setStatus","initials","createClientId","conversationTitle","api","formatBytes","paintAvatar","openConversation","openCitationDetails","openTrainingConsent","sendSocket","selectAiTarget","applyAiModels","loadAiModels"],"types":["groupMessages","canRecallMessage","formatChatTime","formatDateDivider"]};
 /** MessageController: explicit use cases; shared state/other controllers arrive through context. */
 export function createMessageController(context) {
@@ -24,6 +25,15 @@ export function createMessageController(context) {
   const selectAiTarget = (...args) => actions.selectAiTarget(...args);
   const applyAiModels = (...args) => actions.applyAiModels(...args);
   const loadAiModels = (...args) => actions.loadAiModels(...args);
+  window.addEventListener('nebula:history-visibility',()=>renderCurrentMessages(),{signal:runtime.lifecycle.signal});
+  const clear=document.createElement('button');clear.type='button';clear.className='message-delete-own';clear.textContent='清空我的本机聊天记录';
+  clear.onclick=()=>{
+    if(!state.conversation||!history.loaded)return;
+    if(!confirm('清空当前会话在这台设备上已同步的记录？对方记录与服务器原始消息保留，之后收到的新消息仍会显示。此操作不能恢复本机展示。'))return;
+    try {const sequence=BigInt(state.conversation.nextSequence||'1')-1n;clearOwnRecords(state.me.id,state.conversation.id,sequence>BigInt(history.cursor||'0')?sequence.toString():String(history.cursor||'0'));renderCurrentMessages();}
+    catch(error){setStatus(elements.chatStatus,error.message,'error');}
+  };
+  elements.detailPane.append(clear);
 async function composeMessageText(conversationId, excerpt) {
   const account=state.me?.id;
   const destination=state.conversations.find(item=>String(item.id)===String(conversationId));
@@ -269,9 +279,13 @@ function createMessageElement(message, options = {}) {
     recall.title='发送后3分钟内可撤回，以服务器校验为准';
     const pending = [...state.pendingRecalls.values()].some(entry => entry.id === String(message.id));
     recall.disabled = pending;
-    recall.textContent = pending ? '撤回中…' : mine ? '撤回' : '管理撤回';
+    recall.textContent = pending ? '撤回中…' : mine ? '撤回（所有人）' : '管理撤回（所有人）';
     recall.addEventListener('click', () => requestRecall(message, recall));
     footer.append(recall);
+  }
+  if(message.id&&!options.streaming){
+    const remove=document.createElement('button');remove.type='button';remove.className='message-delete-own';remove.textContent='删除我的记录（本机）';
+    remove.onclick=()=>{if(!confirm('只从这台设备的记录中删除这条消息？对方与服务器记录保留。'))return;try{removeOwnRecord(state.me.id,{...message,conversationId:message.conversationId||state.conversation?.id});renderCurrentMessages();if(options.threadPanel)item.remove();}catch(error){setStatus(elements.chatStatus,error.message,'error');}};footer.append(remove);
   }
   content.append(meta, bubble);
   if (attachments.childElementCount) content.append(attachments);
@@ -330,7 +344,8 @@ function renderCurrentMessages(mode = 'preserve') {
       .catch(error => setStatus(elements.chatStatus, error.message, 'error')));
     pager.append(newer);
   }
-  const allRows = [...history.messages, ...pending, ...files];
+  const allRows = [...history.messages, ...pending, ...files].filter(message=>messageIsVisible(state.me?.id,message));
+  elements.messageList.closest('.conversation-pane')?.classList.toggle('has-no-messages',history.loaded&&allRows.length===0);
   allRows.forEach(message => rememberMessageId(message.id));
   const threadsEnabled = runtime.threads?.available();
   const rows = withDateDividers(threadsEnabled ? collapseThreadReplies(allRows) : allRows);
@@ -491,6 +506,8 @@ async function searchWorkspace(append) {
     search.cursor=page.nextCursor;
     const alias=search.mentions ? search.query.toLocaleLowerCase() : '';
     for(const message of page.items){
+      if(!messageIsVisible(state.me?.id,message))continue;
+      if(Number(message.createdAt)>0&&Number(message.createdAt)<Date.now()-90*86400000)continue;
       if(alias) {
         const body=(message.body || '').split('\n').filter(line=>!line.trimStart().startsWith('>')).join('\n').toLocaleLowerCase();
         if(!body.split(alias).slice(1).some(tail=>!/^[a-z0-9_]/i.test(tail))) continue;

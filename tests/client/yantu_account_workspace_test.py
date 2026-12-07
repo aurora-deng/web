@@ -166,6 +166,25 @@ def scenario(workdir, port=0, max_active=1, tls=None):
 
 
 class AccountWorkspaceTest(unittest.TestCase):
+    def test_public_navigation_keeps_cross_site_api_blocked(self):
+        workspace = ROOT / 'build-function3'
+        workspace.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix='study-navigation-test-', dir=workspace) as run:
+            with scenario(Path(run)) as (gateway, origin):
+                port = gateway.study_port
+                navigation = {'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'navigate',
+                              'Sec-Fetch-Dest': 'document'}
+                for method in ('GET', 'HEAD'):
+                    self.assertEqual(request(port, method, '/phase11/', headers=navigation)[0], 200)
+                self.assertEqual(request(port, 'GET', '/phase11/', headers={
+                    **navigation, 'Origin': 'https://untrusted.invalid'})[0], 403)
+                for changed in ({'Sec-Fetch-Dest': 'iframe'}, {'Sec-Fetch-Mode': 'cors'}):
+                    self.assertEqual(request(port, 'GET', '/phase11/', headers={**navigation, **changed})[0], 403)
+                for route in ('/api/study/session', '/phase11/asset-manifest.json',
+                              '/phase11/agent-control/', '/phase11/admin/permissions/'):
+                    self.assertEqual(request(port, 'GET', route, headers=navigation)[0], 403)
+                self.assertEqual(request(port, 'POST', '/phase11/', body={}, headers=navigation)[0], 403)
+
     def test_account_question_panel_reuses_workflow_and_keeps_ocr_local(self):
         workspace = ROOT / 'build-function3'
         workspace.mkdir(exist_ok=True)
@@ -204,10 +223,13 @@ class AccountWorkspaceTest(unittest.TestCase):
                 seed = {'opId': 'fixture-subject', 'kind': 'upsert', 'collection': 'subjects', 'id': subject['subjectId'],
                         'fields': {'name': 'Synthetic math', 'maximum': 150}, 'unset': [], 'base': {},
                         'baseExists': False, 'baseRecord': {}}
+                original = {**seed, 'opId': 'fixture-original', 'collection': 'papers', 'id': 'fixture-original',
+                            'fields': {'title': 'Synthetic original paper', 'questionCount': 23}}
                 self.assertEqual(request(port, 'POST', a + 'api/sync', first,
-                                         {'clientId': 'fixture-questions', 'operations': [seed]}, headers)[0], 200)
+                                         {'clientId': 'fixture-questions', 'operations': [seed, original]}, headers)[0], 200)
                 self.assertEqual(action('paper-defaults', subject)['count'], 10)
-                draft = {'items': [{**subject, 'content': title, 'targets': ['questionBank']}
+                draft = {'items': [{**subject, 'content': title, 'targets': ['questionBank'],
+                                    'questionType': '单选', 'sourcePaperId': 'fixture-original'}
                                    for title in ('Synthetic first', 'Synthetic second')]}
                 preview = action('import-preview', draft)
                 self.assertEqual(preview['changes'], 2)

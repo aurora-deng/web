@@ -22,6 +22,7 @@ async function verifyHostedDraft(root, run, photoPath, draftPath) {
       return descriptor;
     }, 'hosted test gateway');
     browser = await launch(path.join(run, 'hosted-profile'), 'about:blank');
+    await browser.command('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
     const cookie = await browser.command('Network.setCookie', {
       name:'phase11_session', value:'synthetic_account7_device1', url, httpOnly:true
     });
@@ -75,6 +76,17 @@ async function verifyHostedDraft(root, run, photoPath, draftPath) {
     assert.deepEqual(await inStudy('fixtureRequests'), [
       {action:'import-preview', containsOriginal:false}, {action:'import-confirm', containsOriginal:false}
     ]);
+    await browser.evaluate("document.querySelector('[data-study-shortcut=assistant]').click()");
+    await until(()=>inStudy("document.querySelector('#view-assistant')?.dataset.xiaoyanState==='ready'"),'shared study XiaoYan surface',25000);
+    assert.equal(await inStudy("Boolean(document.querySelector('#view-assistant .assistant-inspector'))"),true);
+    await inStudy("document.querySelector('.v5-legacy-assistant').click()");
+    assert.equal(await inStudy("document.querySelector('.v5-study-xiaoyan').hidden"),true);
+    await inStudy("document.querySelector('.v5-legacy-assistant').click()");
+    assert.equal(await inStudy("document.querySelector('.v5-study-xiaoyan').hidden"),false);
+    const image=await browser.command('Page.captureScreenshot',{format:'png'});await fs.writeFile(path.join(run,'hosted-xiaoyan.png'),Buffer.from(image.data,'base64'));
+  } catch(error) {
+    if(browser){const detail=await browser.evaluate(`({outer:document.body.innerText.slice(0,600),frame:document.querySelector('#study-surface iframe')?.contentDocument?.querySelector('#view-assistant')?.innerText.slice(0,1800),environment:document.querySelector('#study-surface iframe')?.contentWindow.YantuEnvironment?.hosted})`).catch(()=>null);await fs.writeFile(path.join(run,'hosted-failure.json'),JSON.stringify({error:error.message,detail,exceptions:browser.exceptions},null,2));}
+    throw error;
   } finally {
     await browser?.close();
     lines.close();
@@ -119,6 +131,7 @@ async function main() {
     await waitFor(() => document.querySelector('#questionImportDialog'), 'local authenticated workspace');
     await evaluate(async () => {
       await Workspace.put('subjects', {id:'test-cs', name:'计算机', maximum:100});
+      await Workspace.put('papers', {id:'test-original', title:'合成原试卷', subjectId:'test-cs', year:2026});
       await Workspace.put('knowledgeTopics', {id:'test-topic', name:'进程', aliases:[]});
       await Workspace.put('questionSets', {id:'legacy-test', title:'旧版本题组', createdAt:'2026-01-01',
         items:[{id:'legacy-1', sourceId:'legacy-source', title:'旧题', content:'遗留数据的打印题干', subjectId:'test-cs',
@@ -173,6 +186,9 @@ async function main() {
       if (!blurred) {
         await set('#questionDraftRows [name=content]', '照片题复核（图形和公式以原图为准）');
         await set('#questionDraftRows [name=subjectId]', 'test-cs');
+        await set('#questionDraftRows [name=sourcePaperId]', 'test-original');
+        await set('#questionDraftRows [name=questionType]', '单选');
+        await set('#questionDraftRows [name=options]', 'A. 进程\nB. 线程');
         await set('#questionDraftRows [name=knowledgeIds]', 'test-topic');
         await click('#questionDraftRows input[value=mistakes]');
         await click('#questionDraftRows input[value=notes]');
@@ -201,6 +217,8 @@ async function main() {
     await click('#questionUsePaste');
     await set('#questionDraftRows [name=subjectId]', 'test-cs');
     await set('#questionDraftRows [name=options]', 'A. 先来先服务\nB. 时间片轮转');
+    await set('#questionDraftRows [name=sourcePaperId]', 'test-original');
+    await set('#questionDraftRows [name=questionType]', '单选');
     await click('#questionImportCheck');
     await waitFor(() => !document.querySelector('#questionImportConfirm').disabled, 'second import preview');
     await click('#questionImportConfirm');
@@ -255,17 +273,22 @@ async function main() {
     await waitFor(() => document.querySelector('#practicePrintPreview iframe')?.contentDocument?.body?.textContent.includes('遗留数据的打印题干'), 'legacy paper print view');
     await click('#practicePrintCancel');
     await evaluate(() => PracticeWorkspace.startSet('legacy-test'));
-    await waitFor(() => Workspace.el('practiceDialog')?.open && Boolean(PracticeWorkspace.debug()), 'legacy practice');
+    assert.equal(await evaluate(() => Workspace.el('practiceDialog')?.open), false);
+    const activeSet=await evaluate(()=>state.questionSets.find(row=>row.id!=='legacy-test').id);
+    await evaluate(id => PracticeWorkspace.startSet(id),activeSet);
+    await waitFor(() => Workspace.el('practiceDialog')?.open && Boolean(PracticeWorkspace.debug()), 'original-paper choice practice');
+    assert.equal(await evaluate(()=>document.querySelectorAll('#practiceDialog [data-v5-answer] input[type=radio]').length),2);
     await click('#practiceInterrupt');
     await click('.nav-item[data-view="exam-sessions"]');
     await click('#view-exam-sessions .workspace-actions button');
-    await set('#examCreateForm [name=source]', 'questionSets:legacy-test');
+    await set('#examCreateForm [name=source]', 'questionSets:'+activeSet);
     await click('#examPrepare');
     await click('#examCreateForm button[type=submit]');
-    await waitFor(() => Workspace.el('examSessionDialog')?.open && state.examSessions.some(row => row.setId === 'legacy-test'), 'legacy exam session');
-    checks.push('legacy group still prints, runs as practice, and creates an exam session');
+    await until(() => evaluate(id => Workspace.el('examSessionDialog')?.open && state.examSessions.some(row => row.setId === id),activeSet), 'original-paper choice exam session');
+    checks.push('legacy written questions still print; only linked original-paper choices enter online practice and exams');
     assert.deepEqual(browser.exceptions, []);
     await verifyHostedDraft(root, run, photoPath, draftPath);
+    checks.push('hosted study mounts the shared XiaoYan UI and retains access to legacy study history');
     checks.push('real Windows OCR draft enters the hosted account workflow and the original stays in browser preview');
     const report = {passed:true, checks, photoRecognizedRows:photoResults, browser:await evaluate(() => navigator.userAgent)};
     const reportPath = path.join(run, 'browser-yantu.json');

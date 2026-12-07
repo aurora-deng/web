@@ -1,12 +1,10 @@
-import {localToolLabels} from '../../tools/LocalTools/LocalToolLabels.js?v=140e684974d82ee4';
-import {LocalAssistantApi} from '../LocalAssistantApi/LocalAssistantApi.js?v=140e684974d82ee4';
+import {loadToolCatalog,catalogDestinations} from '../ToolCatalog/ToolCatalog.js?v=b027d982e87f8a43';
 
 const navigation = [
   ['升学','/study'],['求职','/career'],['历代故事广场','/community/feed'],['七日心动榜','/community/rank'],
   ['神树','/community/tree/all'],['我的许愿树','/me/wishes'],['搜索','/search'],['消息','/chat'],
   ['小研','/agent'],['书架','/read/shelf'],['生成专题读物','/read#generate'],['模型设置','/settings/models'],
-  ['技能设置','/settings/skills'],['MCP 管理','/settings/mcp'],['工具箱','/tools?tab=study'],['任务与回执','/tasks'],['MATLAB 多项式','/tools/matlab'],
-  ['合规单页采集','/tools/crawler'],
+  ['技能设置','/settings/skills'],['MCP 管理','/settings/mcp'],['工具箱','/tools?tab=study'],['任务与回执','/tasks'],
 ];
 export function openCommandPalette() {
   const dialog = document.createElement('dialog');
@@ -49,11 +47,10 @@ export function openCommandPalette() {
   document.body.append(dialog);
   paint();
   dialog.showModal();
-  const api = new LocalAssistantApi();
-  api.start().then(result => result.available ? api.request('/tools/capabilities') : null).then(result => {
-    if (!result || !dialog.open) return;
-    const ids = [...new Set([...result.readTools,...result.confirmedWriteTools])];
-    destinations = [...navigation,...ids.filter(id => Object.hasOwn(localToolLabels,id)).map(id => [localToolLabels[id],'/tools/' + id])];
+  const life=new AbortController();dialog.addEventListener('close',()=>life.abort(),{once:true});
+  loadToolCatalog({signal:life.signal}).then(result => {
+    if (!dialog.open) return;
+    destinations = [...navigation,...catalogDestinations(result.items)];
     paint();
   }).catch(() => { /* Keep the site destinations when the device is unavailable. */ });
 }

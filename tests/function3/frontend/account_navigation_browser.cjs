@@ -32,7 +32,7 @@ async function until(read, description) {
 
 async function openBrowser(profile) {
   const browser = spawn(browserPath, [
-    '--headless=new', '--disable-gpu', '--disable-background-networking', '--no-first-run',
+    '--headless=new', '--inprivate', '--disable-sync', '--disable-gpu', '--disable-background-networking', '--no-first-run',
     '--remote-debugging-port=0', '--user-data-dir=' + profile,
     '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost', 'about:blank',
   ], { windowsHide: true, stdio: 'ignore' });
@@ -41,7 +41,7 @@ async function openBrowser(profile) {
   try {
     const port = await until(() => existsSync(file) && readFileSync(file, 'utf8').split(/\r?\n/)[0], 'DevTools port');
     const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
-    wire = new WebSocket(targets.find(target => target.type === 'page').webSocketDebuggerUrl);
+    wire = new WebSocket((targets.find(target => target.type === 'page' && target.url==='about:blank')||targets.find(target => target.type === 'page')).webSocketDebuggerUrl);
     await new Promise((resolve, reject) => {
       wire.addEventListener('open', resolve, { once: true });
       wire.addEventListener('error', reject, { once: true });

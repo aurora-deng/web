@@ -217,6 +217,7 @@ async function load() {
   updateActions();
   try {
     access = await api("access");
+    mountWorkflow();
     $("identity").textContent = `当前账号 ${access.id} · ${access.approver ? "可审批" : "申请者"}`;
     const data = await api("catalog"); catalog = data.skills;
     $("catalog-summary").textContent = `${catalog.length} 个已注册技能 · 规则 Planner · 车队仅模拟模式`;
@@ -236,3 +237,16 @@ if (typeof window !== "undefined") window.addEventListener("keydown", event => {
   $("skill-search").focus();
 });
 load();
+
+// Account ownership is known before any local workflow draft is read or saved.
+function mountWorkflow(){
+if (access && globalThis.NebulaWorkflowCanvas && $("workflow-canvas-root")) {
+  globalThis.NebulaWorkflowCanvas.mount($("workflow-canvas-root"), {
+    owner:String(access.id),
+    onChange(definition) {
+      const output = $("workflow-definition");
+      if (output) output.textContent = JSON.stringify(definition, null, 2);
+    },
+  });
+}
+}

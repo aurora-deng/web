@@ -1,0 +1,138 @@
+"""Synthetic MCP fixtures and the project's own stdio Office server; no network."""
+import base64
+import importlib.util
+import io
+import os
+from pathlib import Path
+import sys
+import unittest
+from zipfile import ZipFile
+
+ROOT=Path(__file__).resolve().parents[2]
+spec=importlib.util.spec_from_file_location('synthetic_mcp_transport',ROOT/'client/companion/McpRuntime/mcp_client.py')
+mcp=importlib.util.module_from_spec(spec);spec.loader.exec_module(mcp)
+
+
+class ResultPolicy(unittest.TestCase):
+    @unittest.skipUnless(os.name=='nt','Companion stdio process adapter targets Windows')
+    def test_project_office_server_roundtrip_uses_standard_library_only(self):
+        # This is the project's own program with synthetic content, not an external MCP.
+        server={'transport':'stdio','program':sys.executable,
+                'args':['-I','-B',str(ROOT/'client/companion/McpRuntime/builtin_server.py'),'office'],
+                'tools':[{'name':'create_docx','effect':'write'},{'name':'create_xlsx','effect':'write'}]}
+        catalog=mcp.operate({'server':server,'operation':'discover'})['tools']
+        self.assertEqual({tool['name'] for tool in catalog},{'create_docx','create_xlsx'})
+        for name,arguments,part in (
+            ('create_docx',{'title':'Synthetic','paragraphs':['Synthetic body']},'word/document.xml'),
+            ('create_xlsx',{'title':'Synthetic','rows':[['Synthetic',3]]},'xl/worksheets/sheet1.xml'),
+        ):
+            tool=next(item for item in catalog if item['name']==name)
+            self.assertNotEqual(tool.get('available'),False)
+            value=mcp.operate({'server':server,'operation':'call','tool':name,'schemaDigest':tool['schemaDigest'],'arguments':arguments})['result']
+            self.assertFalse(value['isError'])
+            resource=next(item['resource'] for item in value['content'] if item['type']=='resource')
+            with ZipFile(io.BytesIO(base64.b64decode(resource['blob']))) as archive:
+                self.assertIn(b'Synthetic',archive.read(part))
+
+    def test_missing_dependency_is_reported_without_invoking_a_tool(self):
+        calls=[]
+        class Fake:
+            def __init__(self,server):pass
+            def transfer(self,message):
+                calls.append(message['method'])
+                if message['method']=='initialize':return {'protocolVersion':mcp.VERSIONS[0],'capabilities':{'tools':{}}}
+                if message['method']=='notifications/initialized':return None
+                if message['method']=='tools/list':return {'tools':[{'name':'synthetic','inputSchema':{'type':'object'},
+                    '_meta':{'nebula':{'available':False,'unavailableReason':'missing synthetic dependency'}}}]}
+                raise AssertionError('Unavailable tools must not execute')
+            def close(self):pass
+        original=mcp.Stdio;mcp.Stdio=Fake
+        try:
+            server={'transport':'stdio','tools':[{'name':'synthetic','effect':'read'}]}
+            tool=mcp.operate({'server':server,'operation':'discover'})['tools'][0]
+            self.assertFalse(tool['available'])
+            with self.assertRaisesRegex(mcp.McpError,'missing synthetic dependency'):
+                mcp.operate({'server':server,'operation':'call','tool':'synthetic','schemaDigest':tool['schemaDigest'],'arguments':{}})
+            self.assertNotIn('tools/call',calls)
+        finally:mcp.Stdio=original
+
+    def test_legacy_sse_fallback_is_initialization_only_and_calls_once(self):
+        frames=[('endpoint','/messages/?session_id=synthetic')]
+        results=[{'protocolVersion':'2024-11-05','capabilities':{'tools':{}}},
+            {'tools':[{'name':'echo','inputSchema':{'type':'object'}}]},
+            {'content':[{'type':'text','text':'synthetic result'}]}]
+        for index,result in enumerate(results,1):frames.append(('message',mcp.encode({'jsonrpc':'2.0','id':index,'result':result}).decode()))
+        stream=io.BytesIO(''.join(f'event: {kind}\ndata: {body}\n\n' for kind,body in frames).encode())
+        requests=[]
+        class Reply:
+            def __init__(self,status,media='application/json'):self.status=status;self.media=media
+            def getheader(self,name,default=None):return self.media if name.lower()=='content-type' else default
+            def readline(self,size):return stream.readline(size)
+        class Connection:
+            def request(self,method,path,body=None,headers=None):
+                self.method=method;self.path=path
+                requests.append((method,path,mcp.json.loads(body) if body else None))
+            def getresponse(self):return Reply(200,'text/event-stream') if self.method=='GET' else Reply(405 if self.path=='/mcp' else 202)
+            def close(self):pass
+        original=mcp.Https._connect;mcp.Https._connect=lambda self,timeout=10:Connection()
+        try:
+            schema={'type':'object'};digest=mcp.hashlib.sha256(mcp.encode(schema)).hexdigest()
+            result=mcp.operate({'server':{'transport':'https','url':'https://example.test/mcp','tools':[{'name':'echo','effect':'read'}]},
+                'operation':'call','tool':'echo','schemaDigest':digest,'arguments':{}})
+            self.assertEqual(result['result']['content'][0]['text'],'synthetic result')
+            self.assertEqual(sum(body is not None and body.get('method')=='tools/call' for _,_,body in requests),1)
+            self.assertEqual(sum(method=='GET' for method,_,_ in requests),1)
+        finally:mcp.Https._connect=original
+
+    def test_call_failure_never_falls_back_or_replays(self):
+        requests=[]
+        class Reply:
+            status=405
+            def getheader(self,name,default=None):return default
+        class Connection:
+            def request(self,method,path,**options):requests.append(method)
+            def getresponse(self):return Reply()
+            def close(self):pass
+        original=mcp.Https._connect;mcp.Https._connect=lambda self,timeout=10:Connection()
+        try:
+            wire=mcp.NegotiatingHttps({'url':'https://example.test/mcp'})
+            with self.assertRaises(mcp.McpError):wire.transfer({'jsonrpc':'2.0','id':3,'method':'tools/call','params':{}})
+            self.assertEqual(requests,['POST'])
+        finally:mcp.Https._connect=original
+
+    def test_small_result_is_unchanged(self):
+        value={'content':[{'type':'text','text':'synthetic result'}],'structuredContent':{'count':3}}
+        self.assertEqual(mcp.bounded_result(value),value)
+
+    def test_large_utf8_result_remains_valid_and_within_limit(self):
+        value={'content':[{'type':'text','text':'合成文本"\\\n'*800_000}]}
+        result=mcp.bounded_result(value);encoded=mcp.encode({'result':result})
+        self.assertLessEqual(len(encoded),mcp.MAX_RESULT)
+        self.assertTrue(result['_meta']['nebula']['truncated'])
+        self.assertTrue(value['content'][0]['text'].startswith(result['content'][0]['text']))
+        self.assertGreater(result['_meta']['nebula']['originalBytes'],5*1024*1024)
+
+    def test_large_structured_result_returns_explicit_omission(self):
+        result=mcp.bounded_result({'structuredContent':{'body':'x'*5_500_000},'isError':True})
+        self.assertTrue(result['isError']);self.assertTrue(result['_meta']['nebula']['truncated'])
+        self.assertTrue(result['content']);self.assertLessEqual(len(mcp.encode({'result':result})),mcp.MAX_RESULT)
+
+    def test_read_and_write_deadlines_enter_the_protocol_adapter(self):
+        class Fake:
+            closed=False
+            def __init__(self,server):pass
+            def transfer(self,message):
+                if message['method']=='initialize':return {'protocolVersion':mcp.VERSIONS[0],'capabilities':{'tools':{}}}
+                if message['method']=='notifications/initialized':return None
+                if message['method']=='tools/list':return {'tools':[]}
+                raise AssertionError('No real tool call belongs in this fixture')
+            def close(self):Fake.closed=True
+        original=mcp.Stdio;mcp.Stdio=Fake
+        try:
+            for seconds in (30,120):
+                self.assertEqual(mcp.operate({'server':{'transport':'stdio','tools':[]},'operation':'discover','timeoutSeconds':seconds})['tools'],[])
+                self.assertEqual(mcp.TIMEOUT,seconds);self.assertTrue(Fake.closed)
+        finally:mcp.Stdio=original
+
+
+if __name__=='__main__':unittest.main()

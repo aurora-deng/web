@@ -1,0 +1,10 @@
+{
+  "schema": "reviewed-frontend-asset-evolution-v1",
+  "path": "frontend/phase11/asset-manifest.json",
+  "baseCommit": "861d4dd008bd2c043ea0f7f0be1508c06abcb09d",
+  "migrationSha256": "8ea0e64c3fc857a2fd5549f97eeea8f87e8218ea837823c2626821811880c045",
+  "implementationSha256": "ad8bccd87a3cc63e3e1fcf5fb3747711a38e7defc97c080abb29d6a971e29aaf",
+  "version": "b027d982e87f8a43",
+  "nativeFiles": 261,
+  "reason": "First publication of the approved N1/v5 integration, including shared palette tokens, account-scoped workflow drafts and read-only embedded-browser assets; original migration baseline retained."
+}

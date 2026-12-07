@@ -3,6 +3,7 @@
 #include <functional>
 #include <string>
 namespace webserver::phase11::transport {class Phase11AuthHttp;}
+namespace webserver::phase11 {class IDeviceSessions;}
 class ServerRuntime;
 class Router;
 namespace webserver::bootstrap {
@@ -13,6 +14,7 @@ class IdentityRuntime final {
 public:
     IdentityRuntime(StorageRuntime&,bool production);
     phase11::transport::Phase11AuthHttp& http();
+    void setDeviceSessions(std::shared_ptr<phase11::IDeviceSessions>);
     ~IdentityRuntime();
     IdentityRuntime(const IdentityRuntime&)=delete;
     IdentityRuntime& operator=(const IdentityRuntime&)=delete;

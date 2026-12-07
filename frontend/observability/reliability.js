@@ -140,6 +140,8 @@ export async function renderReliability(root,{api,bounds,signal}) {
       timestamp(data.from,true)+" — "+timestamp(data.to,true),"muted"),
     el("p","预算消耗速度 1× 表示按目标允许的比例消耗。短、长窗口都达到阈值才显示超速。","muted"),actions);
   root.append(header,collection(data));
+  const quality=el('section',null,'v5-evidence-quality');
+  for(const [label,count,tone]of [['× 已确认不达标',data.objectives.filter(item=>item.observed.state==='evaluated'&&item.observed.goodFraction<item.target).length,'bad'],['◐ 证据不足',data.objectives.filter(item=>item.observed.state!=='evaluated').length,'muted']]){const card=el('div',label,tone);card.append(el('strong',String(count)));quality.append(card);}root.append(quality);
   const grid=el("div",null,"reliability-grid");
   for(const objective of data.objectives)grid.append(objectiveCard(objective,bounds,data.periodSeconds,data.minimumEvents));
   root.append(grid);

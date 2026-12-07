@@ -89,6 +89,7 @@ public:
     bool areFriends(UserId first, UserId second) const override;
     std::vector<UserId> listFriendIds(UserId user) const override;
     std::vector<FriendRequest> pendingRequests(UserId receiver) const override;
+    std::vector<FriendRequest> outgoingRequests(UserId sender) const override;
     bool removeFriendship(UserId first, UserId second) override;
     ContactSettings contactSettings(UserId owner,
                                     UserId contact) const override;

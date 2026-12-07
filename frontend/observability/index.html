@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>NEBULA Observer · 研发监控</title>
-  <link rel="stylesheet" href="/style.css">
-  <script defer src="/app.js"></script>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./reference-v5.css">
+  <script defer src="./app.js"></script>
 </head>
 <body>
   <aside class="sidebar">
@@ -43,8 +44,8 @@
         <div class="time-inputs">
           <button id="refresh" class="icon-button" aria-label="立即刷新" title="立即刷新">↻</button>
           <select id="interval" aria-label="自动刷新间隔">
-            <option value="5">5 秒</option><option value="15" selected>15 秒</option>
-            <option value="30">30 秒</option><option value="60">1 分钟</option><option value="0">关闭</option>
+            <option value="5">自动刷新 5s</option><option value="15">自动刷新 15s</option>
+            <option value="30" selected>自动刷新 30s</option><option value="60">自动刷新 60s</option><option value="0">手动刷新</option>
           </select>
         </div>
         <button id="pause" aria-pressed="false">暂停</button>

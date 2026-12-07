@@ -23,4 +23,5 @@ struct IdentityRuntime::Impl {
 IdentityRuntime::IdentityRuntime(StorageRuntime&s,bool p):impl_(std::make_unique<Impl>(s,p)){}
 IdentityRuntime::~IdentityRuntime()=default;
 phase11::transport::Phase11AuthHttp& IdentityRuntime::http(){return impl_->http;}
+void IdentityRuntime::setDeviceSessions(std::shared_ptr<phase11::IDeviceSessions> policy){impl_->service.setDeviceSessions(std::move(policy));}
 }

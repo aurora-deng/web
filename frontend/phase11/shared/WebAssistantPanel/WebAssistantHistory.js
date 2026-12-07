@@ -1,4 +1,4 @@
-import { readCheckpoint, validSequence } from '../PersonalAgent/ContextWindow.js?v=140e684974d82ee4';
+import { readCheckpoint, validSequence, completedTurns } from '../PersonalAgent/ContextWindow.js?v=b027d982e87f8a43';
 
 const MAX_THREADS = 16;
 const MAX_MESSAGES = 30;
@@ -6,15 +6,19 @@ const MAX_ASSISTANT_CHARS = 32000;
 const FINISH_STATES = new Set(['length', 'stopped', 'interrupted']);
 
 const finishState = (role, finish) => role === 'assistant' && FINISH_STATES.has(finish) ? { finish } : {};
+function provenance(value){
+  if(!value||!['server','ollama','custom'].includes(value.provider))return {};
+  return {provenance:{provider:value.provider,model:String(value.model||'').slice(0,120),scope:String(value.scope||'').slice(0,240)}};
+}
 
 function history(messages) {
   let sequence = 0n;
   return Array.isArray(messages) ? messages.filter(message => message &&
     ['user', 'assistant'].includes(message.role) && typeof message.content === 'string' &&
     message.content.length <= (message.role === 'assistant' ? MAX_ASSISTANT_CHARS : 8000))
-    .slice(-MAX_MESSAGES).map(({ role, content, sequence: stored, finish }) => {
+    .slice(-MAX_MESSAGES).map(({ role, content, sequence: stored, finish, provenance:route }) => {
       sequence = validSequence(stored) && BigInt(stored) > sequence ? BigInt(stored) : sequence + 1n;
-      return { role, content, sequence: String(sequence), ...finishState(role, finish) };
+      return { role, content, sequence: String(sequence), ...finishState(role, finish),...provenance(route) };
     }) : [];
 }
 function decode(storage, key) {
@@ -23,15 +27,15 @@ function decode(storage, key) {
 
 /** Both web surfaces use one session-local history for the signed-in account. */
 export class WebAssistantHistory {
-  constructor(owner, storage = sessionStorage, site = 'origin') {
+  constructor(owner, storage = sessionStorage, site = 'origin', space = 'friend') {
     this.storage = storage;
-    this.key = `nebula:xiaoyan:web:${site === 'origin' ? owner : site + ':' + owner}`;
+    this.key = `nebula:xiaoyan:web:${site === 'origin' ? owner : site + ':' + owner}${space==='study'?':study':''}`;
     const saved = decode(storage, this.key);
     this.threads = Array.isArray(saved?.threads) ? saved.threads.filter(thread =>
       thread && typeof thread.id === 'string' && typeof thread.title === 'string')
       .map(thread => ({ id: thread.id, title: thread.title.slice(0, 64), messages: history(thread.messages), checkpoint: readCheckpoint(thread.checkpoint) }))
       .slice(0, MAX_THREADS) : [];
-    if (!saved && site === 'origin') {
+    if (!saved && site === 'origin' && space!=='study') {
       for (const [surface, title] of [['friend', '原好友对话'], ['sidebar', '原侧栏对话']]) {
         const messages = history(decode(storage, `nebula:web-chat:${owner}:${surface}`));
         if (messages.length) this.threads.push({ id: `legacy-${surface}`, title, messages });
@@ -72,13 +76,18 @@ export class WebAssistantHistory {
     const sequence = String((previous > through ? previous : through) + 1n);
     const { role, finish } = message;
     const content = role === 'assistant' ? message.content.slice(0, MAX_ASSISTANT_CHARS) : message.content;
-    thread.messages = [...thread.messages, { role, content, sequence, ...finishState(role, finish) }].slice(-MAX_MESSAGES);
+    thread.messages = [...thread.messages, { role, content, sequence, ...finishState(role, finish),...provenance(message.provenance) }].slice(-MAX_MESSAGES);
     this.save();
   }
 
   modelContext(thread) {
-    return thread.messages.filter(message => !['stopped', 'interrupted'].includes(message.finish));
+    return completedTurns(thread.messages);
   }
+  removeMessage(thread,sequence) {
+    thread.messages=thread.messages.filter(message=>message.sequence!==sequence);
+    delete thread.checkpoint;this.save();
+  }
+  clearMessages(thread) {thread.messages=[];thread.title='新对话';delete thread.checkpoint;this.save();}
 
   checkpoint(thread, checkpoint) {
     thread.checkpoint = checkpoint;

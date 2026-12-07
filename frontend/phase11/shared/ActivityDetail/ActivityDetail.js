@@ -1,8 +1,8 @@
-import { treeApi } from "../../tree/TreeApi/TreeApi.js?v=140e684974d82ee4";
-import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=140e684974d82ee4";
-import { openTreeAuthor } from '../TreeAuthorCard/TreeAuthorCard.js?v=140e684974d82ee4';
-import { paintDiscussion } from '../DiscussionThreads/DiscussionThreads.js?v=140e684974d82ee4';
-import { trainingConsentControl } from '../../tree/TrainingConsent/TrainingConsent.js?v=140e684974d82ee4';
+import { treeApi } from "../../tree/TreeApi/TreeApi.js?v=b027d982e87f8a43";
+import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=b027d982e87f8a43";
+import { openTreeAuthor } from '../TreeAuthorCard/TreeAuthorCard.js?v=b027d982e87f8a43';
+import { paintDiscussion } from '../DiscussionThreads/DiscussionThreads.js?v=b027d982e87f8a43';
+import { trainingConsentControl } from '../../tree/TrainingConsent/TrainingConsent.js?v=b027d982e87f8a43';
 const node=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;};
 const key=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
 export class ActivityDetail {
@@ -41,7 +41,13 @@ export class ActivityDetail {
       await this.api.request(treeApi.deleteTreePostsPost({"post":(p.id)}),{method:'DELETE',data:{reason}});this.dialog.close();await this.onChanged();
     }));article.append(actions);
   }
-  async refresh(){this.post=await this.api.request(activitiesApi.getActivitiesPost({"post":(this.post.id)}));this.paint();await this.onChanged();}
+  async refresh({notify=true,signal}={}){
+    const id=this.post?.id;if(!id)return;
+    const post=await this.api.request(activitiesApi.getActivitiesPost({post:id}),{signal});
+    if(signal?.aborted||this.post?.id!==id||!this.dialog.open)return;
+    if(JSON.stringify(post)!==JSON.stringify(this.post)){this.post=post;this.paint();}
+    if(notify)await this.onChanged();
+  }
   async comments(older=false) {
     const id=this.post.id;const rows=await this.api.request(treeApi.getTreePostsPostReplies({"post":(id)}, "before=" + String(older?this.before:'0')));
     if(id!==this.post.id)return;if(!older)this.rows=[];

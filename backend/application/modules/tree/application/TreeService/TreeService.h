@@ -15,6 +15,7 @@ public:
     TreePost publishInTransaction(Id actor, PublishPost request, Milliseconds now);
     void removeInTransaction(Id actor, Id post, Milliseconds now, std::string reason = {});
     TreePost get(Id actor, Id post) const;
+    TreePost changeVisibility(Id actor,Id post,std::string visibility,std::uint64_t version,bool publicConfirmed,Milliseconds now) override;
     std::vector<TreePost> list(Id actor, PostQuery query) const;
     std::vector<TreeCategory> categories(Id actor) const;
     std::uint64_t count(Id actor) const;

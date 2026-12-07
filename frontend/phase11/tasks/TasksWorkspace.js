@@ -1,11 +1,11 @@
-import {BusinessApi} from '../shared/BusinessApi/BusinessApi.js?v=140e684974d82ee4';
-import {LocalAssistantApi} from '../shared/LocalAssistantApi/LocalAssistantApi.js?v=140e684974d82ee4';
-import {mountNavigation} from '../shared/AppNavigation/AppNavigation.js?v=140e684974d82ee4';
-import {accountEntry} from '../shared/AccountSession/AccountSession.js?v=140e684974d82ee4';
-import {tasksApi} from './TasksApi/TasksApi.js?v=140e684974d82ee4';
-import {localToolLabels} from '../tools/LocalTools/LocalToolLabels.js?v=140e684974d82ee4';
-import {applicationReceiptState,jobHistoryStorageKey,jobWorkspaceHistory} from '../jobs/JobWorkspaceHistory.js?v=140e684974d82ee4';
-import {jobPlatforms} from '../jobs/JobPlatforms.js?v=140e684974d82ee4';
+import {BusinessApi} from '../shared/BusinessApi/BusinessApi.js?v=b027d982e87f8a43';
+import {LocalAssistantApi} from '../shared/LocalAssistantApi/LocalAssistantApi.js?v=b027d982e87f8a43';
+import {mountNavigation} from '../shared/AppNavigation/AppNavigation.js?v=b027d982e87f8a43';
+import {accountEntry} from '../shared/AccountSession/AccountSession.js?v=b027d982e87f8a43';
+import {tasksApi} from './TasksApi/TasksApi.js?v=b027d982e87f8a43';
+import {localToolLabels} from '../tools/LocalTools/LocalToolLabels.js?v=b027d982e87f8a43';
+import {applicationReceiptState,jobHistoryStorageKey,jobWorkspaceHistory} from '../jobs/JobWorkspaceHistory.js?v=b027d982e87f8a43';
+import {jobPlatforms} from '../jobs/JobPlatforms.js?v=b027d982e87f8a43';
 
 const api=new BusinessApi();
 mountNavigation('tools',{api});
@@ -21,9 +21,30 @@ let cursor='0';
 let localPoll, localInFlight;
 let mcpRows=[], proposalRows=[];
 
+const receiptDetail=document.createElement('aside');receiptDetail.className='v5-task-detail';receiptDetail.setAttribute('aria-label','选中任务的实际回执');
+receiptDetail.textContent='选择一条任务记录，查看它的状态、时间与实际回执。';
+const receiptColumns=document.createElement('div');receiptColumns.className='v5-task-columns';
+const receiptLists=document.createElement('div');receiptLists.className='v5-task-lists';
+const receiptRoot=document.querySelector('.tasks-workspace');
+for(const section of [...receiptRoot.querySelectorAll(':scope>section')])receiptLists.append(section);
+receiptColumns.append(receiptLists,receiptDetail);receiptRoot.append(receiptColumns);
+let selectedReceipt='';
 function row({label,state,stateLabel,link,time}) {
   const item=document.createElement('li');
   item.className='task-receipt-row';
+  item.dataset.state=state;item.tabIndex=0;item.setAttribute('role','button');
+  const key=label+'|'+(link||'')+'|'+(time||'');
+  const select=()=>{
+    selectedReceipt=key;document.querySelectorAll('.task-receipt-row').forEach(row=>row.classList.remove('v5-selected'));item.classList.add('v5-selected');
+    const title=document.createElement('h2');title.textContent=label;const detail=document.createElement('p');detail.textContent=stateLabel||states[state]||'状态待核对';
+    receiptDetail.replaceChildren(title,detail);
+    if(time){const stamp=document.createElement('p');stamp.textContent='记录时间：'+new Date(time).toLocaleString('zh-CN');receiptDetail.append(stamp);}
+    if(link){const open=document.createElement('a');open.href=link;open.textContent='打开实际回执与产物';receiptDetail.append(open);}
+    else{const note=document.createElement('p');note.textContent='这条记录尚未提供可打开的产物。';receiptDetail.append(note);}
+  };
+  item.addEventListener('click',select);item.addEventListener('keydown',event=>{if(event.target===item&&(event.key==='Enter'||event.key===' ')){event.preventDefault();select();}});
+  if(selectedReceipt===key)queueMicrotask(select);
+
   const heading=document.createElement('strong');
   heading.textContent=label;
   const status=document.createElement('span');

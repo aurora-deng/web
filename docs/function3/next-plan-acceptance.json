@@ -1,0 +1,697 @@
+{
+  "schema": "nebula-next-plan-acceptance-v1",
+  "baseline": "861d4dd008bd2c043ea0f7f0be1508c06abcb09d",
+  "n0": {
+    "state": "passed",
+    "evidence": "build-function3/n0-vm-summary.json"
+  },
+  "decisions": {
+    "desktop": "win32-webview2",
+    "privateHistorySync": "manual-export-import",
+    "offlineModel": "existing-ollama",
+    "deviceSlots": {
+      "pc": 2,
+      "mobile": 3,
+      "total": 5,
+      "replace": "least-recent-user-activity"
+    },
+    "relay": "https-memory-only",
+    "update": "assets-hot-native-safe-restart"
+  },
+  "items": [
+    {
+      "id": "N1-1",
+      "state": "partial",
+      "evidence": [
+        "tests/function3/frontend/client_release.test.mjs",
+        "build-function3/n1-settings-validation/vm-report.json"
+      ],
+      "note": "无已签名发布包时返回不可用，不发布伪版本；真实安装包与时延验收尚缺。",
+      "title": "未安装态",
+      "originalCriteria": "清空安装后打开 `/download`，1.5s 内显示\"未安装\"与真实版本号、大小、SHA256 前 8 位",
+      "approvedAdjustment": "不跨源扫描本机端口；无法验证客户端时显示无法确认，不宣称未安装。正式版本和大小须有签名发布包。"
+    },
+    {
+      "id": "N1-2",
+      "state": "partial",
+      "evidence": [
+        "build-client/process-smoke-desktop-tools.json",
+        "build-function3/client-server-e2e-summary-20261204.json",
+        "build-client/e2e-dpi/native-process.json"
+      ],
+      "note": "同源握手、独立窗口、重复激活及真实 HTTP/WebSocket/SSE、附件、研途页面的合成账号链路通过；当前窗口按实际 DPI 渲染。正式安装包唤起、真实账号与跨显示器人工视觉验收仍缺。",
+      "title": "已安装态",
+      "originalCriteria": "安装后刷新，1.5s 内显示\"已就绪\"，主按钮变为\"打开桌面版\"，点击能唤起已运行实例而非新开一个",
+      "approvedAdjustment": "现有同源握手，加独立 WebView2 窗口与会话内激活。"
+    },
+    {
+      "id": "N1-3",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "旧版本态",
+      "originalCriteria": "装 v1.2.0、服务端为 v1.4.0 时显示\"可升级\"，且列出 3 条更新要点"
+    },
+    {
+      "id": "N1-4",
+      "state": "passed",
+      "evidence": [
+        "build-client/process-smoke-desktop-tools.json"
+      ],
+      "note": "五次真实重复启动只激活已有业务实例。WebView2 的系统渲染子进程不计作第二个业务实例。",
+      "title": "单实例",
+      "originalCriteria": "连点图标 5 次，任务管理器只有 1 个进程，端口只占 1 个",
+      "approvedAdjustment": "按已批准的 WebView2 独立窗口方案，验证一个 NEBULA 业务实例及其窗口；Runtime 自建渲染子进程单列。"
+    },
+    {
+      "id": "N1-5",
+      "state": "partial",
+      "evidence": [
+        "build-client/process-smoke-desktop-tools.json"
+      ],
+      "note": "自动端口回退及当前入口握手通过；不进行跨源端口扫描，正式下载页唤起仍待验收。",
+      "title": "端口冲突",
+      "originalCriteria": "预先占用 18091，客户端自动落到 18092，网页仍能探测到"
+    },
+    {
+      "id": "N1-6",
+      "state": "blocked",
+      "evidence": [],
+      "note": "缺少获准的签名证书、打包和签名步骤；未生成或发布安装包。",
+      "title": "签名",
+      "originalCriteria": "安装包属性页显示有效签名；篡改 1 字节后安装被系统拦截"
+    },
+    {
+      "id": "N1-7",
+      "state": "partial",
+      "evidence": [
+        "build-client/process-smoke-desktop-tools.json"
+      ],
+      "note": "自建进程安全退出、端口与目录锁重开通过；尚未实际点击托盘退出菜单。",
+      "title": "退出干净",
+      "originalCriteria": "托盘退出后 3s 内进程消失、端口释放、互斥量释放，再次启动正常"
+    },
+    {
+      "id": "N1-8",
+      "state": "partial",
+      "evidence": [
+        "build-client/process-smoke-desktop-tools.json"
+      ],
+      "note": "异常退出检测及有界日志通过；桌面提示和主动启用的本地转储尚未完成，不默认生成转储。",
+      "title": "崩溃恢复",
+      "originalCriteria": "强杀进程后重启，托盘提示\"上次异常退出\"，日志目录有转储文件",
+      "approvedAdjustment": "默认只记录异常退出事件，不默认生成转储；主动启用的本地转储单独验收。"
+    },
+    {
+      "id": "N1-9",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "降级拦截",
+      "originalCriteria": "构造 `clientVersion < minSupportedVersion`，服务端返回 426，页面给出升级入口且不丢草稿"
+    },
+    {
+      "id": "N2-1",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "默认不外发",
+      "originalCriteria": "全新安装、未做任何授权，抓包 10 分钟：出网请求中**零**条包含对话正文"
+    },
+    {
+      "id": "N2-2",
+      "state": "partial",
+      "evidence": [
+        "build-client/debug/validation.json",
+        "build-function3/n1-settings-validation/vm-report.json"
+      ],
+      "note": "204 条不同合成输入覆盖已知 12 类；重复脱敏通过，尚缺单独记录的 20 条人工语义复核。",
+      "title": "脱敏完整性",
+      "originalCriteria": "构造含 12 类敏感实体的 200 条样本，脱敏后命中数 **0**；且人工抽检 20 条语义可读"
+    },
+    {
+      "id": "N2-3",
+      "state": "passed",
+      "evidence": [
+        "build-client/debug/validation.json",
+        "build-function3/n1-settings-validation/vm-report.json"
+      ],
+      "note": "Windows 与 Linux 对 204 条不同输入验证重复脱敏结果逐字节不变。",
+      "title": "幂等",
+      "originalCriteria": "对已脱敏文本再脱敏，输出与输入**逐字节相同**"
+    },
+    {
+      "id": "N2-4",
+      "state": "partial",
+      "evidence": [
+        "tests/client/training_sanitizer_contract.cpp",
+        "build-function3/n1-settings-validation/vm-report.json"
+      ],
+      "note": "真实训练服务和内存仓库验证服务端再次脱敏；egress_violation 审计尚未落库。",
+      "title": "服务端兜底",
+      "originalCriteria": "客户端故意漏脱敏手机号，服务端二次脱敏后该号不出现在入库数据中，且产生 1 条 `egress_violation`"
+    },
+    {
+      "id": "N2-5",
+      "state": "passed",
+      "evidence": [
+        "scripts/privacy/generate_redaction_rules.py",
+        "build-function3/ci-report.json",
+        "build-function3/n1-settings-validation/vm-report.json"
+      ],
+      "note": "共享规则生成检查通过，两端执行使用相同规则哈希。",
+      "title": "规则同源",
+      "originalCriteria": "改动 `redaction-rules.json` 后，两端加载哈希一致；不一致则 CI 失败"
+    },
+    {
+      "id": "N2-6",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "唯一出口",
+      "originalCriteria": "在 Guard 之外新增一处 `WinHttpOpen`，CI 静态检查失败"
+    },
+    {
+      "id": "N2-7",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "撤销即时",
+      "originalCriteria": "关闭授权后 5s 内，抓包不再出现新的上报请求"
+    },
+    {
+      "id": "N2-8",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "预览真实",
+      "originalCriteria": "首次授权弹窗展示的内容，与实际发出的请求体**完全一致**（同一份序列化结果）"
+    },
+    {
+      "id": "N2-9",
+      "state": "partial",
+      "evidence": [
+        "build-client/process-smoke-desktop-tools.json"
+      ],
+      "note": "运行日志未出现引导凭据；全日志 200 样本滑窗比对尚缺。",
+      "title": "日志不泄漏",
+      "originalCriteria": "全量检索客户端日志文件，不含任何正文片段（用 200 条样本的 20 字滑窗比对）"
+    },
+    {
+      "id": "N2-10",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "用途隔离",
+      "originalCriteria": "导出的训练 jsonl 目录无任何 HTTP 路由可达"
+    },
+    {
+      "id": "N3-1",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "改路径生效",
+      "originalCriteria": "把\"对话历史\"改到 D 盘，**不重启**，新消息落到新目录，旧目录不再增长"
+    },
+    {
+      "id": "N3-2",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "数据零丢失",
+      "originalCriteria": "迁移 1 万条消息 + 500 个附件，迁移后条数、附件 sha256 全等"
+    },
+    {
+      "id": "N3-3",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "断点续传",
+      "originalCriteria": "迁移 GB 级附件（含若干大文件）过程中强杀进程，重启后从断点继续，最终校验通过"
+    },
+    {
+      "id": "N3-4",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "空间不足",
+      "originalCriteria": "目标盘只剩 100MB 时拒绝，提示具体需要多少、当前多少"
+    },
+    {
+      "id": "N3-5",
+      "state": "partial",
+      "evidence": [
+        "build-client/debug/validation.json"
+      ],
+      "note": "存储指针组件拒绝系统路径和链接；长路径处理、系统目录选择与完整迁移链路尚未完成。",
+      "title": "非法路径",
+      "originalCriteria": "选盘根、系统目录、`Program Files` 时拒绝并说明原因"
+    },
+    {
+      "id": "N3-6",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "拔出外接盘",
+      "originalCriteria": "迁移到 E 盘后拔盘，UI 显示\"不可达 + 只读\"，**不重建空库**，插回后自动恢复"
+    },
+    {
+      "id": "N3-7",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "旧数据保留",
+      "originalCriteria": "迁移成功后旧目录仍存在，显示\"可删除 · 释放 3.2GB\"，未确认前不删"
+    },
+    {
+      "id": "N3-8",
+      "state": "partial",
+      "evidence": [
+        "build-client/debug/validation.json"
+      ],
+      "note": "指针组件原子写入合同通过，但尚未替换启动装配。",
+      "title": "指针原子性",
+      "originalCriteria": "在 `switching` 阶段强杀，重启后指针要么是旧值要么是新值，不出现半写坏文件"
+    },
+    {
+      "id": "N3-9",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "六类独立",
+      "originalCriteria": "六类分别指到六个不同目录，重启后各自正确加载",
+      "approvedAdjustment": "Ollama 管理其模型位置；不创建或迁移客户端模型库，其余数据类别分别验收。"
+    },
+    {
+      "id": "N3-10",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "明文导出",
+      "originalCriteria": "导出 zip 含完整数据，打开需二次确认，导出后提示\"该文件含未脱敏内容，请妥善保管\""
+    },
+    {
+      "id": "N3-11",
+      "state": "partial",
+      "evidence": [
+        "tests/function3/frontend/local_storage.test.mjs"
+      ],
+      "note": "纯网页不渲染本机存储组；全浏览器设置入口仍需真实账号验收。",
+      "title": "**网页端零路径**",
+      "originalCriteria": "web 运行时，`/settings` 全部子页的 DOM 与网络响应中**不出现** `[A-Z]:\\`、`%LOCALAPPDATA%`、`C:\\Users`；「本机」分组连标题都不渲染（CI 用正则断言，纳入构建）"
+    },
+    {
+      "id": "N3-12",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "**默认值落地**",
+      "originalCriteria": "全新安装后六类路径等于 4.3 默认表，且**没有任何一项位于 `Program Files`**；安装器里的默认值与 `StorageDefaults.h` 逐字一致",
+      "approvedAdjustment": "默认表中的模型目录作废；采用已安装 Ollama，不管理模型文件。"
+    },
+    {
+      "id": "N3-13",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "**深链唤起**",
+      "originalCriteria": "网页点「在桌面版中打开」能唤起客户端并直达 `/settings/storage`；未安装时 **2s 内**落到下载页，且**不弹系统\"协议未注册\"**",
+      "approvedAdjustment": "系统协议注册和网页唤起时序仍需安装器与权限审批，浏览器不能可靠隐藏系统协议确认。"
+    },
+    {
+      "id": "N3-14",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "**还原默认**",
+      "originalCriteria": "六类逐个还原默认并自动回迁，回迁后条数与 sha256 全等；还原途中失败可回滚"
+    },
+    {
+      "id": "N3-15",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "**授权不跨设备**",
+      "originalCriteria": "A 设备开启训练授权，同账号在 B 设备仍显示\"未授权\"；B 设备即使收到服务端配置也不自动开启"
+    },
+    {
+      "id": "N3-16",
+      "state": "partial",
+      "evidence": [
+        "build-client/debug/validation.json",
+        "build-function3/n1-settings-validation/vm-report.json"
+      ],
+      "note": "本机站点与账号、服务器外观偏好隔离通过；目录占用统计与迁移隔离尚未完成。",
+      "title": "**多账号隔离**",
+      "originalCriteria": "切换账号后目录随之切换，另一账号的文件不出现在列表、占用统计不含对方数据"
+    },
+    {
+      "id": "N3-17",
+      "state": "partial",
+      "evidence": [
+        "build-client/debug/validation.json"
+      ],
+      "note": "损坏、只读和不可达指针组件检查通过；启动恢复入口尚未接通。",
+      "title": "**指针异常**",
+      "originalCriteria": "`storage.json` 设为只读 → 启动进只读模式并提示，不崩；文件损坏 → 回退 `root` 字段并给\"修复\"入口；两种都不重建空库"
+    },
+    {
+      "id": "N3-18",
+      "state": "passed",
+      "evidence": [
+        "build-client/process-smoke-desktop-tools.json"
+      ],
+      "note": "显式固定端口冲突时退出，不静默换端口。",
+      "title": "**端口固定冲突**",
+      "originalCriteria": "固定端口被占用时明确报错并保留原端口，不静默递增、不改写 `runtime.json`"
+    },
+    {
+      "id": "N3-19",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "**目录选择链路**",
+      "originalCriteria": "点 [更改] 由客户端弹系统目录对话框，网页只接收结果；在纯浏览器里点 [更改] 不可达（按钮不渲染，见 N3-11）"
+    },
+    {
+      "id": "N3-20",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "**旧形态升级不丢数据**",
+      "originalCriteria": "用旧 `--data-dir E:\\OldData` 启动过的实例升级到新版本：首次启动**不复制文件**（耗时 <2s），对话与附件全部可见，设置页显示\"沿用升级前目录\"提示，点迁移后可搬到默认位置"
+    },
+    {
+      "id": "N3-21",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "**客户端无本地推理**",
+      "originalCriteria": "安装包 **≤60MB** 且包内不含任何 `.onnx`；桌面端代码中检索 `WEB_PHASE11_ONNX_MODEL_ROOT`、`onnxruntime` 均**零命中**（CI 断言，纳入构建）",
+      "approvedAdjustment": "客户端不包含推理引擎和模型；已有 Ollama 通过受控本机连接使用。"
+    },
+    {
+      "id": "N3-22",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "**默认模型开箱可用**",
+      "originalCriteria": "全新安装 + 登录后，模型列表首项是服务端模型且已默认选中；发首条消息 P95 <2s 出首字；全程**没有任何模型下载**（抓包确认）"
+    },
+    {
+      "id": "N3-23",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "**断网表现**",
+      "originalCriteria": "拔网后输入区显示\"当前离线，AI 需要联网\"，发送禁用；不出现无限转圈；恢复网络后无需刷新即自动可用",
+      "approvedAdjustment": "离线优先使用已配置且可用的 Ollama；没有本机模型才禁用推理并给模型入口。"
+    },
+    {
+      "id": "N3-24",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "**自定义 API 校验**",
+      "originalCriteria": "Key 填错 → 保存被拒且明确提示 401；端点错 → 提示 404 或不可达；正确配置 → 保存成功并出现在列表，**Key 在数据库与日志里均查不到明文**"
+    },
+    {
+      "id": "N3-25",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "**配额可见可用尽**",
+      "originalCriteria": "模型列表显示\"今日剩余 N%\"；配额耗尽时提示\"今日额度已用完\"，并给出\"明天 0 点恢复 / 使用自己的 API\"两条出路"
+    },
+    {
+      "id": "N3-26",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "**失败归因不糊弄**",
+      "originalCriteria": "服务繁忙 / 网络断开 / 额度用尽 / 模型维护 四种情况，界面文案与原因一一对应；**不出现\"出错了\"这种兜底文案**"
+    },
+    {
+      "id": "N4-1",
+      "state": "partial",
+      "evidence": [
+        "tests/client/test_mcp_result_policy.py"
+      ],
+      "note": "stdio、Streamable HTTP 和旧 SSE 的协议适配已接入；尚未运行获准真实外部 MCP。",
+      "title": "外部接入",
+      "originalCriteria": "添加一个第三方 stdio server，能列出工具并成功调用一次"
+    },
+    {
+      "id": "N4-2",
+      "state": "partial",
+      "evidence": [
+        "tests/function3/frontend/tool_catalog.test.mjs"
+      ],
+      "note": "读取目录不启动、不授权、不执行；真实新增服务的完整管理入口尚未完成。",
+      "title": "默认不启用",
+      "originalCriteria": "新添加的 server 所有工具默认未勾选，直接调用返回 `denied`"
+    },
+    {
+      "id": "N4-3",
+      "state": "partial",
+      "evidence": [
+        "client/companion/McpRuntime/McpService.cpp",
+        "build-client/debug/validation.json",
+        "tests/client/mcp_governance_contract.cpp"
+      ],
+      "note": "原生调度组件实际验证工具粒度隔离及越范围预览拒绝；真实账号与外部服务联合验收尚缺。",
+      "title": "授权粒度",
+      "originalCriteria": "只授权 `office.create_docx`，调用 `create_xlsx` 被拒"
+    },
+    {
+      "id": "N4-4",
+      "state": "partial",
+      "evidence": [
+        "client/companion/McpRuntime/McpService.cpp",
+        "tests/client/mcp_governance_contract.cpp"
+      ],
+      "note": "实际原生组件拒绝写工具的长期许可，验证单次许可消耗；真实外部写工具尚未验收。",
+      "title": "写不可常驻",
+      "originalCriteria": "尝试把 `effect=write` 设为\"始终\"，UI 不提供该选项"
+    },
+    {
+      "id": "N4-5",
+      "state": "partial",
+      "evidence": [
+        "build-client/debug/validation.json",
+        "tests/client/test_mcp_result_policy.py"
+      ],
+      "note": "超时和自建进程树清理已接线；实际长时外部进程清理仍待验收。",
+      "title": "超时杀干净",
+      "originalCriteria": "构造一个 `sleep 999` 的工具，超时后进程树消失（任务管理器验证）",
+      "approvedAdjustment": "仅在隔离环境使用自建合成子进程验证清理；不操控无关程序。"
+    },
+    {
+      "id": "N4-6",
+      "state": "partial",
+      "evidence": [
+        "tests/client/test_mcp_result_policy.py"
+      ],
+      "note": "合成大结果验证有效 JSON、1 MiB 上限和明确截断；尚缺实际外部服务的大结果检查。",
+      "title": "输出截断",
+      "originalCriteria": "返回 5MB 内容时，只回传 1MB 且标 `truncated`"
+    },
+    {
+      "id": "N4-7",
+      "state": "partial",
+      "evidence": [
+        "client/companion/McpRuntime/McpService.cpp",
+        "build-client/debug/validation.json"
+      ],
+      "note": "全局 4、单服务 1 的治理已编译；真实并发负载尚未验收。",
+      "title": "审计完整",
+      "originalCriteria": "10 次调用（含 3 次拒绝）在 `mcp_calls` 中有 10 条，且无任何参数字段"
+    },
+    {
+      "id": "N4-8",
+      "state": "partial",
+      "evidence": [
+        "client/companion/McpRuntime/McpService.cpp",
+        "tests/client/mcp_governance_contract.cpp"
+      ],
+      "note": "原生组件实际产生三条拒绝审计、零任务，不记录参数；尚未运行真实 AI 入口请求检查。",
+      "title": "AI 同权",
+      "originalCriteria": "AI 请求未授权工具 3 次，产生 3 条 `denied`，零执行"
+    },
+    {
+      "id": "N5-1",
+      "state": "partial",
+      "evidence": [
+        "tests/function3/frontend/tool_catalog.test.mjs",
+        "build-client/debug/validation.json",
+        "tests/function3/frontend/tools_entry.test.mjs"
+      ],
+      "note": "目录、命令面板和两类小研入口共用三通道注册表；实际页面模块验证条数与分组，原生合同验证白名单一致。真实三通道浏览器联合验收仍缺。",
+      "title": "单一目录",
+      "originalCriteria": "列表项数 = registry 条数（本机 + MCP + 服务端），多一个少一个 CI 失败"
+    },
+    {
+      "id": "N5-2",
+      "state": "passed",
+      "evidence": [
+        "tests/project/test_tool_ui_contract.py",
+        "build-function3/ci-report.json"
+      ],
+      "note": "全站非 vendor UI 的终端命令配方命中数为零，已加入项目常用检查。",
+      "title": "无命令生成",
+      "originalCriteria": "全站检索 `python -m tools.` 出现在 UI 文案中，命中数 **0**"
+    },
+    {
+      "id": "N5-3",
+      "state": "partial",
+      "evidence": [
+        "tests/function3/frontend/mcp_workspace.test.mjs"
+      ],
+      "note": "真实页面挂载与事件处理使用合成传输通过；未运行真实 MATLAB 或联网采集。",
+      "title": "真执行",
+      "originalCriteria": "爬虫与 MATLAB 在页面内直接跑完并显示结果，不需要开终端"
+    },
+    {
+      "id": "N5-4",
+      "state": "partial",
+      "evidence": [
+        "frontend/phase11/shared/ToolCatalog/ToolDetail.js"
+      ],
+      "note": "目录直接进入带参数与操作按钮的详情；真实浏览器操作步数尚未记录。",
+      "title": "两点可达",
+      "originalCriteria": "从 `/tools` 到\"能点的执行按钮\" ≤2 击"
+    },
+    {
+      "id": "N5-5",
+      "state": "partial",
+      "evidence": [
+        "tests/function3/frontend/mcp_workspace.test.mjs",
+        "tests/client/test_mcp_result_policy.py"
+      ],
+      "note": "缺依赖时禁用并阻止提交的合成入口检查通过；未卸载或操控实际 MATLAB。",
+      "title": "依赖降级",
+      "originalCriteria": "卸载 MATLAB 后按钮禁用且写明原因，点击无网络请求"
+    },
+    {
+      "id": "N5-6",
+      "state": "partial",
+      "evidence": [
+        "tests/function3/frontend/server_tool.test.mjs",
+        "tests/function3/frontend/mcp_workspace.test.mjs",
+        "build-client/debug/validation.json",
+        "tests/client/mcp_governance_contract.cpp"
+      ],
+      "note": "固定预览、幂等确认、异步接受和服务端只提交审批申请通过；原生 Office 确认重复提交只执行一次。真实外部工具仍待验收。",
+      "title": "写操作确认",
+      "originalCriteria": "`effect=write` 的工具必须先出确认卡，卡内含参数摘要与幂等键"
+    },
+    {
+      "id": "N5-7",
+      "state": "partial",
+      "evidence": [
+        "tests/function3/frontend/mcp_workspace.test.mjs",
+        "tests/function3/frontend/server_tool.test.mjs",
+        "tests/function3/frontend/local_tool_history.test.mjs"
+      ],
+      "note": "本机只读、写入及 MCP/服务端历史已接线；本机查询回执限量、截断和重新打开检查通过。真实跨通道联合核对仍缺。",
+      "title": "历史可回溯",
+      "originalCriteria": "任一工具的执行记录在详情页可见，状态与 MCP/本机两侧一致"
+    },
+    {
+      "id": "N6-1",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "零输入可见",
+      "originalCriteria": "新用户打开页面不填任何 ID，能看到机器人清单与任务看板"
+    },
+    {
+      "id": "N6-2",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "实时性",
+      "originalCriteria": "任务状态变化后 3s 内界面更新（SSE 推送，非轮询）"
+    },
+    {
+      "id": "N6-3",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "断流恢复",
+      "originalCriteria": "断网 15s 后界面标\"重连中\"，恢复后自动补齐且不重复渲染卡片"
+    },
+    {
+      "id": "N6-4",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "动作依附",
+      "originalCriteria": "未选中任务时\"改派\"禁用；选中后可点，提交后显示\"待审批\"而非\"已改派\""
+    },
+    {
+      "id": "N6-5",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "模拟隔离",
+      "originalCriteria": "模拟任务卡片有角标，其详情页不出现真实动作按钮"
+    },
+    {
+      "id": "N6-6",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "权限可见",
+      "originalCriteria": "无审批权限的账号看到按钮禁用 + 角色要求文案，点击无请求"
+    },
+    {
+      "id": "N6-7",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "空态有指引",
+      "originalCriteria": "无边缘节点时显示接入指引，不是空表格"
+    },
+    {
+      "id": "N6-8",
+      "state": "pending",
+      "evidence": [],
+      "note": "须按原始验收及已批准的替代口径核验",
+      "title": "误点防护",
+      "originalCriteria": "隔离机器人必须手输 `robotId` 才能提交"
+    }
+  ],
+  "additionalRequirements": [
+    {
+      "id": "A-device-admission",
+      "state": "passed",
+      "evidence": [
+        "build-function3/n1-settings-validation/vm-report.json"
+      ],
+      "note": "真实 HTTP 验证 PC 第三台、移动端第四台、并发争抢和五设备名额。"
+    },
+    {
+      "id": "A-device-live-revocation",
+      "state": "partial",
+      "evidence": [
+        "build-function3/n1-settings-validation/vm-report.json"
+      ],
+      "note": "真实 WebSocket 撤销与重连通过；即时关闭仍是账号粒度，远程任务租约未接线。"
+    },
+    {
+      "id": "B-appearance-sync",
+      "state": "passed",
+      "evidence": [
+        "build-function3/n1-settings-validation/vm-report.json"
+      ],
+      "note": "043 真实迁移与 8 项偏好接口检查通过，只同步主题及动效。"
+    }
+  ],
+  "summary": {
+    "partial": 27,
+    "pending": 35,
+    "passed": 5,
+    "blocked": 1
+  }
+}
