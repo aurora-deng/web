@@ -1,5 +1,5 @@
-import { studyGroups } from './StudyNavigation.js?v=e1e72cb8b0c27f60';
-import { icon } from './Icon.js?v=e1e72cb8b0c27f60';
+import { studyGroups } from './StudyNavigation.js?v=aaa21dfee9a5e099';
+import { icon } from './Icon.js?v=aaa21dfee9a5e099';
 /** The v5 reference applies only to the explicitly designed workspaces. */
 const pages = new Set(['chat','contacts','profile','tree','interest','wishes','study','jobs','tools','tasks','settings','assistant']);
 export function mountReferenceUi(page) {
@@ -9,7 +9,7 @@ export function mountReferenceUi(page) {
   if (!document.querySelector('[data-reference-ui]')) {
     const sheet = document.createElement('link');
     sheet.rel = 'stylesheet';
-    sheet.href = '/phase11/shared/DesignSystem/reference-v5.css?v=e1e72cb8b0c27f60';
+    sheet.href = '/phase11/shared/DesignSystem/reference-v5.css?v=aaa21dfee9a5e099';
     sheet.dataset.referenceUi = '';
     document.head.append(sheet);
   }

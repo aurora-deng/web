@@ -3,8 +3,8 @@
   "path": "frontend/phase11/asset-manifest.json",
   "baseCommit": "861d4dd008bd2c043ea0f7f0be1508c06abcb09d",
   "migrationSha256": "8ea0e64c3fc857a2fd5549f97eeea8f87e8218ea837823c2626821811880c045",
-  "implementationSha256": "ca13695267caa8b49f5df47e03306c6f65a434518e87234cebba4dbdb4a6d3fb",
-  "version": "e1e72cb8b0c27f60",
+  "implementationSha256": "2892ad844187d77f4871df6571581d6422b3627743b561f2fb531d712b5c0ab8",
+  "version": "aaa21dfee9a5e099",
   "nativeFiles": 263,
-  "reason": "Approved staged recruitment follow-up: native isolated extension channel, encrypted per-account confirmation journal, exact existing-chat message or selected attachment, bounded page evidence and no automatic retries; migration baseline retained."
+  "reason": "Preserve the rendered embedded browser surface during navigation while invalidating reads and confirmations; migration baseline retained."
 }

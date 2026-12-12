@@ -1,4 +1,4 @@
-import { createChatScope } from '../ChatScope/ChatScope.js?v=e1e72cb8b0c27f60';
+import { createChatScope } from '../ChatScope/ChatScope.js?v=aaa21dfee9a5e099';
 export const dependencies={"resources":[],"commands":[],"types":[],"events":true};
 /** Dialog UI subscriptions. All listeners belong to the page lifecycle. */
 export function bindDialog(context) {

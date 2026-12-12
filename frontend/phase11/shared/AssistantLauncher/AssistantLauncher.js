@@ -1,8 +1,8 @@
-import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=e1e72cb8b0c27f60';
-import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=e1e72cb8b0c27f60';
+import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=aaa21dfee9a5e099';
+import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=aaa21dfee9a5e099';
 
 const node=(tag,text='',className='')=>{const element=document.createElement(tag);element.textContent=text;if(className)element.className=className;return element;};
-const defaultLoader=()=>import('../AssistantPanel/AssistantPanel.js?v=e1e72cb8b0c27f60');
+const defaultLoader=()=>import('../AssistantPanel/AssistantPanel.js?v=aaa21dfee9a5e099');
 
 /** 导航只装载轻量入口；小研、语音和记忆模块在首次打开侧栏时才加载。 */
 export function mountGlobalAssistant(navigation,{fullPage=false,loadAssistant=defaultLoader}={}){
@@ -30,7 +30,7 @@ export function mountGlobalAssistant(navigation,{fullPage=false,loadAssistant=de
       history.pushState({...history.state,nebulaAgentDrawer:true},'',url);
     }
     if(!document.getElementById('nebula-assistant-style')){
-      const css=node('link');css.id='nebula-assistant-style';css.rel='stylesheet';css.href='/phase11/shared/AssistantPanel/AssistantPanel.css?v=e1e72cb8b0c27f60';document.head.append(css);
+      const css=node('link');css.id='nebula-assistant-style';css.rel='stylesheet';css.href='/phase11/shared/AssistantPanel/AssistantPanel.css?v=aaa21dfee9a5e099';document.head.append(css);
     }
     const current=++generation;opened=true;button.setAttribute('aria-expanded','true');button.setAttribute('aria-busy','true');
     try{

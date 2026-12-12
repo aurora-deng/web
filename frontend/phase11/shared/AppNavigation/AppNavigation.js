@@ -1,17 +1,17 @@
-import { sharedApi } from '../SharedApi/SharedApi.js?v=e1e72cb8b0c27f60';
-import { readAdminRole } from '../../admin/AdminAccess/AdminAccess.js?v=e1e72cb8b0c27f60';
-import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=e1e72cb8b0c27f60';
-import { accountEntry, protectRestoredWorkspace } from '../AccountSession/AccountSession.js?v=e1e72cb8b0c27f60';
-import { mountTheme } from '../Theme/Theme.js?v=e1e72cb8b0c27f60';
-import { companionSession } from '../ClientBootstrap/ClientBootstrap.js?v=e1e72cb8b0c27f60';
-import { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=e1e72cb8b0c27f60';
-import { mountChatBackdrop } from '../../chat/ChatBackdrop/ChatBackdrop.js?v=e1e72cb8b0c27f60';
-import { icon } from '../DesignSystem/Icon.js?v=e1e72cb8b0c27f60';
-import { mountSharedDropdowns } from '../DesignSystem/Dropdown.js?v=e1e72cb8b0c27f60';
-import { registerDialog } from '../DesignSystem/DialogHistory.js?v=e1e72cb8b0c27f60';
-import { mountMessagePrivacy } from '../../contacts/MessagePrivacy/MessagePrivacy.js?v=e1e72cb8b0c27f60';
-import { mountQuickSearchTopics } from '../../search/QuickSearchTopics.js?v=e1e72cb8b0c27f60';
-import { mountReferenceUi, mountReferenceNavigation } from '../DesignSystem/ReferenceUi.js?v=e1e72cb8b0c27f60';
+import { sharedApi } from '../SharedApi/SharedApi.js?v=aaa21dfee9a5e099';
+import { readAdminRole } from '../../admin/AdminAccess/AdminAccess.js?v=aaa21dfee9a5e099';
+import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=aaa21dfee9a5e099';
+import { accountEntry, protectRestoredWorkspace } from '../AccountSession/AccountSession.js?v=aaa21dfee9a5e099';
+import { mountTheme } from '../Theme/Theme.js?v=aaa21dfee9a5e099';
+import { companionSession } from '../ClientBootstrap/ClientBootstrap.js?v=aaa21dfee9a5e099';
+import { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=aaa21dfee9a5e099';
+import { mountChatBackdrop } from '../../chat/ChatBackdrop/ChatBackdrop.js?v=aaa21dfee9a5e099';
+import { icon } from '../DesignSystem/Icon.js?v=aaa21dfee9a5e099';
+import { mountSharedDropdowns } from '../DesignSystem/Dropdown.js?v=aaa21dfee9a5e099';
+import { registerDialog } from '../DesignSystem/DialogHistory.js?v=aaa21dfee9a5e099';
+import { mountMessagePrivacy } from '../../contacts/MessagePrivacy/MessagePrivacy.js?v=aaa21dfee9a5e099';
+import { mountQuickSearchTopics } from '../../search/QuickSearchTopics.js?v=aaa21dfee9a5e099';
+import { mountReferenceUi, mountReferenceNavigation } from '../DesignSystem/ReferenceUi.js?v=aaa21dfee9a5e099';
 
 const sections = [
   { page:'study', title:'升学', icon:'study', href:'/study' },
@@ -123,7 +123,7 @@ function bindShell(header, active) {
   const shortcuts = new Map([['s', sections[0].href], ['c', community.href], ['i', sections[2].href], ['t', sections[3].href]]);
   const showCommandPalette = async () => {
     if (document.querySelector('.command-palette[open]')) return;
-    const {openCommandPalette} = await import('../CommandPalette/CommandPalette.js?v=e1e72cb8b0c27f60');
+    const {openCommandPalette} = await import('../CommandPalette/CommandPalette.js?v=aaa21dfee9a5e099');
     if (!document.querySelector('.command-palette[open]')) openCommandPalette();
   };
   let jumpUntil = 0;
@@ -165,9 +165,9 @@ export function mountNavigation(active, { api = new BusinessApi() } = {}) {
   mountSharedDropdowns();
   if (document.getElementById('nebula-navigation')) return;
   protectRestoredWorkspace();
-  const styles=['/phase11/shared/DesignSystem/components.css?v=e1e72cb8b0c27f60', '/phase11/shared/AppNavigation/AppNavigation.css?v=e1e72cb8b0c27f60'];
+  const styles=['/phase11/shared/DesignSystem/components.css?v=aaa21dfee9a5e099', '/phase11/shared/AppNavigation/AppNavigation.css?v=aaa21dfee9a5e099'];
   for (const href of styles) {
-    if (document.querySelector(`link[href="${href}"],link[href^="/phase11/shared/DesignSystem/workspaces.css?v=e1e72cb8b0c27f60"]`)) continue;
+    if (document.querySelector(`link[href="${href}"],link[href^="/phase11/shared/DesignSystem/workspaces.css?v=aaa21dfee9a5e099"]`)) continue;
     const sheet = document.createElement('link');
     sheet.rel = 'stylesheet';
     sheet.href = href;
@@ -380,7 +380,7 @@ export function mountNavigation(active, { api = new BusinessApi() } = {}) {
     if (!user?.id) return { user: null, role: null };
 
     if (active !== 'read' && 'indexedDB' in window) {
-      import('../Reading/ContinueReading.js?v=e1e72cb8b0c27f60').then(module => module.continueReading(user.id)).then(book => {
+      import('../Reading/ContinueReading.js?v=aaa21dfee9a5e099').then(module => module.continueReading(user.id)).then(book => {
         if (!book || current !== generation) return;
         const url = '/read/' + encodeURIComponent(book.id);
         continueLink.href = url;

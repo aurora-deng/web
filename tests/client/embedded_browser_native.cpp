@@ -12,6 +12,8 @@ using namespace nebula::client;
 namespace {
 constexpr UINT advance=WM_APP+28;
 struct Fixture {
+    static inline WNDPROC containerProcedure{};static inline unsigned placementEvents{};
+    static LRESULT CALLBACK observePlacement(HWND target,UINT message,WPARAM w,LPARAM l){if(message==WM_WINDOWPOSCHANGED)++placementEvents;return CallWindowProcW(containerProcedure,target,message,w,l);}
     HWND window{},mainSurface{},browserContainer{};std::unique_ptr<EmbeddedBrowserHost> host;BrowserIdentity identity;
     std::wstring source=L"http://localhost:18091/career";
     boost::json::array checks,events;boost::json::value lastPluginHint,proposal;boost::json::object draft;std::string sessionA;std::string failure;int phase{};bool finished{},blockedNavigation{},withExtension{};std::filesystem::path extensionPath;
@@ -44,6 +46,9 @@ struct Fixture {
         SetWindowPos(window,nullptr,0,0,920,700,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
         RECT parent{};GetClientRect(window,&parent);SetWindowPos(mainSurface,HWND_TOP,0,0,parent.right,parent.bottom,SWP_NOACTIVATE);
         host->resize();check(aligned()&&GetWindow(window,GW_CHILD)==browserContainer,"parent_resize_preserves_viewport_and_stacking");
+        placementEvents=0;containerProcedure=reinterpret_cast<WNDPROC>(SetWindowLongPtrW(browserContainer,GWLP_WNDPROC,reinterpret_cast<LONG_PTR>(&observePlacement)));
+        for(unsigned n=0;n<20;++n)host->resize();SetWindowLongPtrW(browserContainer,GWLP_WNDPROC,reinterpret_cast<LONG_PTR>(containerProcedure));
+        check(placementEvents==0,"unchanged_viewport_does_not_reposition_or_toggle_the_native_surface");
     }
     void reply(const std::string&raw){
         try{
@@ -52,6 +57,7 @@ struct Fixture {
             if(state=="application_manual_required")events.back().as_object()["fixtureNote"]=o.at("value").as_object().at("note");
             if(!o.at("ok").as_bool())if(const auto*v=o.if_contains("value");v&&v->is_object())if(const auto*code=v->as_object().if_contains("code"))events.back().as_object()["code"]=*code;
             if(state=="navigation_blocked"){if(!blockedNavigation){blockedNavigation=true;check(true,"non_boss_navigation_cancelled_in_real_runtime");if(phase==4)PostMessageW(window,advance,0,0);}return;}
+            if(state=="loading"&&phase==40){check(IsWindowVisible(browserContainer),"reload_keeps_the_existing_browser_surface_visible");return;}
             if(id=="anonymous"){check(state=="sign_in_required","anonymous_browser_open_denied");return;}
             if((id=="pluginA"||id=="pluginReload"||id=="pluginB"||id=="pluginUpgrade")&&state=="read_complete"){
                 const auto&value=o.at("value").as_object();if(!value.at("installed").as_bool()||!value.at("enabled").as_bool())throw std::runtime_error("native extension not enabled");

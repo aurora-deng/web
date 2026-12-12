@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-12-07",
+  "generated": "2026-12-12",
   "scope": "public human-readable documents; raw evidence and local account files excluded",
   "documents": [
     {
@@ -1044,6 +1044,12 @@
     {
       "path": "docs/function3/expansion-acceptance.md",
       "title": "Function3.7 扩展验收台账",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
+      "path": "docs/function3/function381-browser-interest-design.md",
+      "title": "Function3.8.1：通用浏览器工作台与兴趣插件方案",
       "category": "function3",
       "kind": "document"
     },

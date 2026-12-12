@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { TreeAccents } from '../TreeAccents/TreeAccents.js?v=e1e72cb8b0c27f60';
-import { fruitGeometry, fruitMaps, fruitStemGeometry, fruitColor } from '../FruitAppearance/FruitAppearance.js?v=e1e72cb8b0c27f60';
-import { OrbitControls } from '../../vendor/three-r186/OrbitControls.js?v=e1e72cb8b0c27f60';
-import { mergeWood } from './WoodGeometry.js?v=e1e72cb8b0c27f60';
+import { TreeAccents } from '../TreeAccents/TreeAccents.js?v=aaa21dfee9a5e099';
+import { fruitGeometry, fruitMaps, fruitStemGeometry, fruitColor } from '../FruitAppearance/FruitAppearance.js?v=aaa21dfee9a5e099';
+import { OrbitControls } from '../../vendor/three-r186/OrbitControls.js?v=aaa21dfee9a5e099';
+import { mergeWood } from './WoodGeometry.js?v=aaa21dfee9a5e099';
 const point=p=>new THREE.Vector3(...p);
 // 固定种子只用于造型；果实身份、数量和名次全部来自真实业务数据。
 function random(seed=2317){return()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296;};}

@@ -1,4 +1,4 @@
-import {treeCard} from './TreeCard/TreeCard.js?v=e1e72cb8b0c27f60';
+import {treeCard} from './TreeCard/TreeCard.js?v=aaa21dfee9a5e099';
 const node=(tag,text,className)=>{const value=document.createElement(tag);if(text!==undefined)value.textContent=text;if(className)value.className=className;return value;};
 export function mountWishReference({account,form,editor,share,shareForm}) {
   const compose=new URLSearchParams(location.search).get('compose')==='1';

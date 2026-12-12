@@ -61,7 +61,7 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
     Com<ICoreWebView2Environment> environment;Com<ICoreWebView2_4> downloads;
     std::unique_ptr<ExtensionChannel> channel;Com<ICoreWebView2Profile7> profile;Com<ICoreWebView2BrowserExtension> extension;
     EventRegistrationToken navigation{},completion{},popup{},permission{},download{};
-    std::string session,pending,openRequest;std::uint64_t generation{};UINT64 navigationId{};bool opening{},ready{},show{},navigating{};
+    std::string session,pending,openRequest;std::uint64_t generation{};UINT64 navigationId{};bool opening{},ready{},show{},navigating{},painted{},placed{},surfaceVisible{};RECT placement{};
     double x{},y{},width{},height{};std::chrono::steady_clock::time_point deadline;
     explicit State(Options value):options(std::move(value)),approvals(options.data){}
     ~State(){close(false);}
@@ -72,7 +72,7 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
     }
     void invalidate(std::string_view reason){if(!writeId.empty()){try{approvals.finish(writeId,writeBinding,"uncertain","浏览器或账号已变化，需人工核对；不会自动重试。");}catch(...){}writeId.clear();}++generation;if(!pending.empty()){const auto request=std::exchange(pending,{});reply(request,false,reason);}}
     void close(bool notify=true){
-        invalidate("cancelled");openRequest.clear();opening=false;ready=false;show=false;navigating=false;
+        invalidate("cancelled");openRequest.clear();opening=false;ready=false;show=false;navigating=false;painted=false;placed=false;surfaceVisible=false;
         if(view.value){view->remove_NavigationStarting(navigation);view->remove_NavigationCompleted(completion);view->remove_NewWindowRequested(popup);view->remove_PermissionRequested(permission);}
         if(downloads.value)downloads->remove_DownloadStarting(download);
         channel.reset();if(controller.value)controller->Close();extension.reset();profile.reset();downloads.reset();view.reset();controller.reset();environment.reset();
@@ -91,13 +91,17 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
         if(!container)return;RECT r{};GetClientRect(options.window,&r);
         RECT area{LONG(std::lround(x*r.right)),LONG(std::lround(y*r.bottom)),LONG(std::lround((x+width)*r.right)),LONG(std::lround((y+height)*r.bottom))};
         const auto w=std::max<LONG>(0,area.right-area.left),h=std::max<LONG>(0,area.bottom-area.top);
-        const bool visible=show&&ready&&controller.value&&w>0&&h>0;
+        const bool visible=show&&painted&&controller.value&&w>0&&h>0;
+        const bool moved=!placed||!EqualRect(&area,&placement),visibilityChanged=visible!=surfaceVisible;
         if(controller.value){
-            const RECT local{0,0,w,h};controller->put_Bounds(local);controller->put_IsVisible(visible);
+            if(moved){const RECT local{0,0,w,h};controller->put_Bounds(local);}
+            if(visibilityChanged||!placed)controller->put_IsVisible(visible);
         }
         // WebView2 owns its internal HWND ordering. Keep a separate sibling
         // container above the main UI, without changing focus or global Z-order.
-        SetWindowPos(container,HWND_TOP,area.left,area.top,w,h,SWP_NOACTIVATE|(visible?SWP_SHOWWINDOW:SWP_HIDEWINDOW));
+        const bool raise=visible&&GetWindow(options.window,GW_CHILD)!=container;
+        if(moved||visibilityChanged||raise)SetWindowPos(container,HWND_TOP,area.left,area.top,w,h,SWP_NOACTIVATE|(raise?0:SWP_NOZORDER)|(visible?SWP_SHOWWINDOW:SWP_HIDEWINDOW));
+        placement=area;placed=true;surfaceVisible=visible;
         if(controller.value)controller->NotifyParentWindowPositionChanged();
     }
     void fail(std::string_view request,std::string_view reason,HRESULT code=S_OK){
@@ -111,7 +115,7 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
     }
     boost::json::value extensionStatus()const{
         BOOL enabled=FALSE;if(extension.value)extension->get_IsEnabled(&enabled);
-        return boost::json::object{{"nativeExtension",true},{"installed",extension.value!=nullptr},{"enabled",enabled!=FALSE},{"version","3.23.2"},{"name","NEBULA 招聘助手"},{"mode","preview-only"}};
+        return boost::json::object{{"nativeExtension",true},{"installed",extension.value!=nullptr},{"enabled",enabled!=FALSE},{"version","3.24.0"},{"name","NEBULA 招聘助手"},{"mode","confirmed-only"}};
     }
     void loadExtension(const std::string&request,std::uint64_t ticket){
         if(options.extension.empty()){navigate(request);return;}
@@ -158,7 +162,7 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
         auto*done=new Callback<ICoreWebView2NavigationCompletedEventHandler,ICoreWebView2*,ICoreWebView2NavigationCompletedEventArgs*>(IID_ICoreWebView2NavigationCompletedEventHandler,[weak](auto*,auto*args){
             if(auto s=weak.lock();s&&s->current()&&s->navigating){
                 UINT64 completedId{};args->get_NavigationId(&completedId);if(completedId!=s->navigationId)return S_OK;
-                BOOL ok{};args->get_IsSuccess(&ok);s->navigating=false;s->opening=false;s->ready=ok;if(ok&&s->channel)s->channel->documentReady();s->show=true;s->resize();s->reply(std::exchange(s->openRequest,{}),ok,ok?"ready":"navigation_failed");
+                BOOL ok{};args->get_IsSuccess(&ok);s->navigating=false;s->opening=false;s->ready=ok;if(ok)s->painted=true;if(ok&&s->channel)s->channel->documentReady();s->show=true;s->resize();s->reply(std::exchange(s->openRequest,{}),ok,ok?"ready":"navigation_failed");
             }return S_OK;});
         view->add_NavigationCompleted(done,&completion);done->Release();
         auto*pop=new Callback<ICoreWebView2NewWindowRequestedEventHandler,ICoreWebView2*,ICoreWebView2NewWindowRequestedEventArgs*>(IID_ICoreWebView2NewWindowRequestedEventHandler,[weak](auto*,auto*args){

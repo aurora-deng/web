@@ -1,4 +1,4 @@
-export const xiaoYanImage = '/phase11/shared/XiaoYan/XiaoYan.png?v=e1e72cb8b0c27f60';
+export const xiaoYanImage = '/phase11/shared/XiaoYan/XiaoYan.png?v=aaa21dfee9a5e099';
 
 export function xiaoYanAvatar(className = 'assistant-orb') {
   const frame = document.createElement('span');

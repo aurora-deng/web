@@ -1,6 +1,6 @@
-import { contactsApi } from "../ContactsApi/ContactsApi.js?v=e1e72cb8b0c27f60";
-import { createFollowContacts } from "../FollowContacts/FollowContacts.js?v=e1e72cb8b0c27f60";
-import {xiaoYanFriendRow} from '../../shared/XiaoYan/XiaoYanFriend.js?v=e1e72cb8b0c27f60';
+import { contactsApi } from "../ContactsApi/ContactsApi.js?v=aaa21dfee9a5e099";
+import { createFollowContacts } from "../FollowContacts/FollowContacts.js?v=aaa21dfee9a5e099";
+import {xiaoYanFriendRow} from '../../shared/XiaoYan/XiaoYanFriend.js?v=aaa21dfee9a5e099';
 export const dependencies={"resources":["$","elements","state"],"commands":["setStatus","toast","initials","setButtonBusy","api","paintAvatar","loadConversations","actionListEmpty","createDirectConversation","openXiaoYanConversation"],"types":[]};
 /** ContactsController: explicit use cases; shared state/other controllers arrive through context. */
 export function createContactsController(context) {

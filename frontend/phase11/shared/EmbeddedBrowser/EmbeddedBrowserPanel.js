@@ -9,7 +9,7 @@
   const login={login_required:'需要手动登录',verification_required:'需要你在网页完成验证',logged_in_hint:'页面显示已登录（仅页面提示）',unknown:'无法从当前页面确认登录状态'};
   const sites=Object.freeze([Object.freeze({id:'boss',label:'BOSS 直聘',adapter:'boss',state:'available',openAction:'open'}),Object.freeze({id:'liepin',label:'猎聘',adapter:'liepin',state:'reserved',openAction:null})]);
   function mount(root){
-    const bridge=globalThis.chrome?.webview, pending=new Map();let session='',phase='closed',epoch=0,disposed=false,lastBounds='',queued=false;
+    const bridge=globalThis.chrome?.webview, pending=new Map();let session='',phase='closed',epoch=0,disposed=false,lastBounds='',queued=false,hasRendered=false;
     root.classList.add('embedded-browser-panel');
     const heading=document.createElement('h2');heading.textContent='BOSS 内嵌浏览器';
     const note=document.createElement('p');note.textContent=bridge?'在独立浏览器中自行登录。先采集和复核，再对已有会话逐条核对内容并确认发送。':'请在 Windows 桌面客户端使用内嵌浏览器。';
@@ -22,7 +22,7 @@
     for(const site of sites){const item=document.createElement('span');item.dataset.recruitmentSite=site.id;item.textContent=site.label+(site.state==='reserved'?' · 待接入':' · 当前站点');shortcuts.append(item);}
     root.append(heading,note,shortcuts,toolbar,status,plugin,viewport,results);
     let workbench=null,lastSnapshot=null;
-    import('./RecruitmentWorkbench.js?v=e1e72cb8b0c27f60').then(()=>{if(disposed)return;workbench=globalThis.NebulaRecruitmentWorkbench.mount(root,post);if(lastSnapshot)workbench.receive(lastSnapshot);queueBounds();}).catch(()=>{plugin.textContent='招聘工作台加载失败，请重新打开页面';});
+    import('./RecruitmentWorkbench.js?v=aaa21dfee9a5e099').then(()=>{if(disposed)return;workbench=globalThis.NebulaRecruitmentWorkbench.mount(root,post);if(lastSnapshot)workbench.receive(lastSnapshot);queueBounds();}).catch(()=>{plugin.textContent='招聘工作台加载失败，请重新打开页面';});
     const poll=setInterval(()=>{if(phase==='ready'&&!document.hidden&&!busy()&&!document.querySelector('dialog:modal'))post('plugin_snapshot');},2000);
     const position=document.createComment('embedded browser position');root.before(position);
     const layout=document.createElement('button');layout.type='button';layout.dataset.browserLayout='';layout.disabled=true;toolbar.append(layout);
@@ -44,7 +44,7 @@
       layout.disabled=!bridge||phase==='closed'||phase==='closing';
     }
     function closed(message='浏览器已关闭'){
-      ++epoch;clearPending();phase='closed';session='';lastSnapshot=null;workbench?.clear();results.replaceChildren();viewport.textContent=message;lastBounds='';expand(false);queueBounds();updateButtons();
+      ++epoch;clearPending();phase='closed';session='';hasRendered=false;lastSnapshot=null;workbench?.clear();results.replaceChildren();viewport.textContent=message;lastBounds='';expand(false);queueBounds();updateButtons();
     }
     function post(action,extra={}){
       if(!bridge||disposed)return;
@@ -65,7 +65,7 @@
       if(phase==='closed'&&!lastBounds)return;
       const r=viewport.getBoundingClientRect(),modal=document.querySelector('dialog:modal');
       const left=Math.max(0,Math.min(innerWidth,r.left)),top=Math.max(0,Math.min(innerHeight,r.top)),right=Math.max(left,Math.min(innerWidth,r.right)),bottom=Math.max(top,Math.min(innerHeight,r.bottom));
-      const visible=phase==='ready'&&!document.hidden&&!modal&&right>left&&bottom>top;
+      const visible=(phase==='ready'||phase==='loading'&&hasRendered)&&!document.hidden&&!modal&&right>left&&bottom>top;
       const value=visible?{x:left/innerWidth,y:top/innerHeight,width:(right-left)/innerWidth,height:(bottom-top)/innerHeight}:{x:0,y:0,width:0,height:0};
       const signature=JSON.stringify(value);if(signature!==lastBounds){lastBounds=signature;post('bounds',value);}
     }
@@ -74,7 +74,7 @@
       const node=document.createElement('button');node.type='button';node.textContent=label;node.dataset.browserAction=action;node.disabled=!bridge;
       node.onclick=()=>{
         if(node.disabled)return;
-        if(action==='open'){++epoch;clearPending();session='';phase='opening';results.replaceChildren();status.textContent=states.opening;viewport.textContent='正在加载…';lastBounds='';expand(true);queueBounds();}
+        if(action==='open'){++epoch;clearPending();session='';hasRendered=false;phase='opening';results.replaceChildren();status.textContent=states.opening;viewport.textContent='正在加载…';lastBounds='';expand(true);queueBounds();}
         if(action==='close'){++epoch;clearPending();phase='closing';results.replaceChildren();status.textContent='正在关闭浏览器…';queueBounds();}
         if(reads.has(action)){results.replaceChildren();status.textContent=action==='login_status'?'正在检查页面登录提示…':'正在读取当前网页…';}
         post(action);
@@ -111,7 +111,7 @@
         if(request?.action==='open'&&data.browserSessionId)session=data.browserSessionId;
         if(data.state==='opening')phase='opening';
         if(data.state==='loading'){phase='loading';clearPending(entry=>reads.has(entry.action));results.replaceChildren();lastBounds='';queueBounds();}
-        if(data.state==='ready'){phase='ready';viewport.textContent='BOSS 网页已加载';lastBounds='';queueBounds();}
+        if(data.state==='ready'){phase='ready';hasRendered=true;viewport.textContent='BOSS 网页已加载';lastBounds='';queueBounds();}
         if(data.state==='navigation_failed'){phase='failed';results.replaceChildren();lastBounds='';queueBounds();}
       }
       if(request&&applications.has(request.action)&&!data.ok)workbench?.error(states[data.state]||'原生操作未完成，请核对状态');

@@ -1,13 +1,13 @@
-import { connectReadingProgress } from './ReadingProgress/ReadingProgress.js?v=e1e72cb8b0c27f60';
-import { mountBookGenerator } from './BookGenerator/BookGenerator.js?v=e1e72cb8b0c27f60';
-import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=e1e72cb8b0c27f60';
-import { accountEntry } from '../shared/AccountSession/AccountSession.js?v=e1e72cb8b0c27f60';
-import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=e1e72cb8b0c27f60';
-import { enhanceSelect } from '../shared/DesignSystem/Dropdown.js?v=e1e72cb8b0c27f60';
-import { splitChapters } from '../tools/LocalReader.js?v=e1e72cb8b0c27f60';
-import { openShelf, bookId } from '../shared/Reading/ShelfStore.js?v=e1e72cb8b0c27f60';
-import { createSentenceMarker, readingFrames } from '../shared/Reading/SentenceMarker.js?v=e1e72cb8b0c27f60';
-import { createLocalSpeech } from '../shared/Reading/LocalSpeech.js?v=e1e72cb8b0c27f60';
+import { connectReadingProgress } from './ReadingProgress/ReadingProgress.js?v=aaa21dfee9a5e099';
+import { mountBookGenerator } from './BookGenerator/BookGenerator.js?v=aaa21dfee9a5e099';
+import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=aaa21dfee9a5e099';
+import { accountEntry } from '../shared/AccountSession/AccountSession.js?v=aaa21dfee9a5e099';
+import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=aaa21dfee9a5e099';
+import { enhanceSelect } from '../shared/DesignSystem/Dropdown.js?v=aaa21dfee9a5e099';
+import { splitChapters } from '../tools/LocalReader.js?v=aaa21dfee9a5e099';
+import { openShelf, bookId } from '../shared/Reading/ShelfStore.js?v=aaa21dfee9a5e099';
+import { createSentenceMarker, readingFrames } from '../shared/Reading/SentenceMarker.js?v=aaa21dfee9a5e099';
+import { createLocalSpeech } from '../shared/Reading/LocalSpeech.js?v=aaa21dfee9a5e099';
 
 const byId = name => document.getElementById(name);
 const status = byId('reader-state');
