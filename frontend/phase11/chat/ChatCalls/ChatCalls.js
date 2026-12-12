@@ -1,5 +1,5 @@
-import {mountRelaySettings} from './RelaySettings.js?v=7880b04b366674dc';
-import { mountCallConsent } from './CallConsentControls.js?v=7880b04b366674dc';
+import {mountRelaySettings} from './RelaySettings.js?v=e1e72cb8b0c27f60';
+import { mountCallConsent } from './CallConsentControls.js?v=e1e72cb8b0c27f60';
 
 const failureLabels = {
   busy: '通话双方至少有一方正忙。',

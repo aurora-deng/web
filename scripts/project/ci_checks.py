@@ -131,6 +131,7 @@ def source_checks(report, observer_http):
     if not frontend_tests:
         raise RuntimeError('No frontend tests found')
     check('frontendContracts', 'node', '--test', *frontend_tests)
+    check('recruitmentConfirmed', 'node', 'tests/client/recruitment_confirmed_test.cjs')
     check('recruitmentPreview', 'node', 'tests/client/recruitment_preview_test.cjs')
     check('recruitmentExtension', 'node', 'tests/client/recruitment_extension_test.cjs')
     check('agentFrontendContracts', 'node', 'tests/project/test_agent_control_frontend.cjs')

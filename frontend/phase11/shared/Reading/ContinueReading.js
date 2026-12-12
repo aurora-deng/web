@@ -1,4 +1,4 @@
-import { openShelf, bookId } from './ShelfStore.js?v=7880b04b366674dc';
+import { openShelf, bookId } from './ShelfStore.js?v=e1e72cb8b0c27f60';
 
 export async function continueReading(owner) {
   const shelf = await openShelf(owner);

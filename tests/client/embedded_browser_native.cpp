@@ -14,9 +14,11 @@ constexpr UINT advance=WM_APP+28;
 struct Fixture {
     HWND window{},mainSurface{},browserContainer{};std::unique_ptr<EmbeddedBrowserHost> host;BrowserIdentity identity;
     std::wstring source=L"http://localhost:18091/career";
-    boost::json::array checks,events;boost::json::value lastPluginHint;std::string sessionA;std::string failure;int phase{};bool finished{},blockedNavigation{},withExtension{};std::filesystem::path extensionPath;
+    boost::json::array checks,events;boost::json::value lastPluginHint,proposal;boost::json::object draft;std::string sessionA;std::string failure;int phase{};bool finished{},blockedNavigation{},withExtension{};std::filesystem::path extensionPath;
     void check(bool passed,const char*name){if(!passed)throw std::runtime_error(name);checks.push_back(name);}
     void send(const char*action,const char*id){host->receive(source,boost::json::serialize(boost::json::object{{"type","nebula-browser-command"},{"requestId",id},{"action",action}}));}
+    void application(const char*action,const char*id,boost::json::object packet={}){packet["type"]="nebula-browser-command";packet["requestId"]=id;packet["action"]=action;host->receive(source,boost::json::serialize(packet));}
+    boost::json::object confirmation()const{const auto&o=proposal.as_object();return {{"id",o.at("id")},{"digest",o.at("digest")},{"nonce",o.at("nonce")}};}
     void bounds(bool visible){host->receive(source,visible?
         R"({"type":"nebula-browser-command","requestId":"shownBounds","action":"bounds","x":0.1,"y":0.1,"width":0.8,"height":0.7})":
         R"({"type":"nebula-browser-command","requestId":"hiddenBounds","action":"bounds","x":0,"y":0,"width":0,"height":0})");}
@@ -47,6 +49,7 @@ struct Fixture {
         try{
             const auto o=boost::json::parse(raw).as_object();const std::string state(o.at("state").as_string()),id(o.at("requestId").as_string());
             events.push_back(boost::json::object{{"state",state},{"request",id},{"ok",o.at("ok")}});
+            if(state=="application_manual_required")events.back().as_object()["fixtureNote"]=o.at("value").as_object().at("note");
             if(!o.at("ok").as_bool())if(const auto*v=o.if_contains("value");v&&v->is_object())if(const auto*code=v->as_object().if_contains("code"))events.back().as_object()["code"]=*code;
             if(state=="navigation_blocked"){if(!blockedNavigation){blockedNavigation=true;check(true,"non_boss_navigation_cancelled_in_real_runtime");if(phase==4)PostMessageW(window,advance,0,0);}return;}
             if(id=="anonymous"){check(state=="sign_in_required","anonymous_browser_open_denied");return;}
@@ -56,11 +59,17 @@ struct Fixture {
                 if(!hint.at("ready").as_bool()||!hint.at("panel").as_bool()||!hint.at("fixtureWritten").as_bool()){SetTimer(window,3,80,nullptr);return;}
                 KillTimer(window,3);
                 check(true,"native_profile_extension_installed_and_enabled");
-                if(id=="pluginA"){check(!hint.at("fixtureWitness").as_bool(),"extension_starts_in_fresh_account_profile");check(true,"original_helper_panel_started_in_real_extension_world");phase=11;}
+                if(id=="pluginA"){check(!hint.at("fixtureWitness").as_bool(),"extension_starts_in_fresh_account_profile");check(true,"original_helper_panel_started_in_real_extension_world");phase=13;}
                 else if(id=="pluginReload"){check(hint.at("fixtureWitness").as_bool(),"real_extension_storage_survives_reload");phase=41;}
                 else if(id=="pluginUpgrade"){check(hint.at("fixtureWitness").as_bool(),"extension_update_at_same_installation_path_preserves_storage");identity={"synthetic-site","synthetic-b",3};host->tick();phase=6;}
                 else{check(!hint.at("fixtureWitness").as_bool(),"extension_storage_isolated_from_previous_account");phase=7;}
                 PostMessageW(window,advance,0,0);return;
+            }
+            if(id=="trustedChannel"&&phase==13&&state=="read_complete"){
+                const auto&value=o.at("value").as_object();if(!value.at("available").as_bool()){SetTimer(window,3,80,nullptr);return;}
+                check(value.at("nativeExtensionChannel").as_bool(),"native_channel_uses_browser_engine_context_metadata");
+                check(value.at("identity").as_object().at("extensionWorld").as_bool(),"website_lookalike_global_cannot_impersonate_extension_world");
+                check(value.at("identity").as_object().at("mode")=="confirmed-only","trusted_channel_is_separate_from_website_messages");phase=11;PostMessageW(window,advance,0,0);return;
             }
             if(id=="startPreview"&&phase==11&&state=="read_complete"){check(o.at("value").as_object().at("requested").as_bool(),"fixed_preview_command_reaches_extension");phase=12;PostMessageW(window,advance,0,0);return;}
             if(id=="previewSnapshot"&&phase==12&&state=="read_complete"){
@@ -68,8 +77,28 @@ struct Fixture {
                 if(!snapshot.if_contains("available")&&snapshot.at("event")=="error")throw std::runtime_error("synthetic preview failed: "+std::string(snapshot.at("note").as_string()));
                 if(snapshot.if_contains("available")||snapshot.at("event")!="preview_ready"){SetTimer(window,3,80,nullptr);return;}
                 check(value.at("nativePluginSnapshot").as_bool()&&value.at("ownerKey").as_string().size()==64,"native_binds_plugin_snapshot_to_account_scope");
-                check(snapshot.at("jobs").as_array().size()==1,"original_collect_pipeline_publishes_bounded_job_preview");phase=2;PostMessageW(window,advance,0,0);return;
+                check(snapshot.at("jobs").as_array().size()==1,"original_collect_pipeline_publishes_bounded_job_preview");
+                const auto&job=snapshot.at("jobs").as_array()[0].as_object();draft={{"kind","message"},{"jobId",job.at("jobId")},{"title",job.at("title")},{"company","Synthetic company"},{"recipient","Fixture recruiter"},{"message","Synthetic reviewed native message"},{"resumeName",""}};
+                phase=14;PostMessageW(window,advance,0,0);return;
             }
+            if(id=="proposeMessage"&&phase==14){
+                check(state=="application_proposed","existing_chat_preparation_reaches_trusted_extension");proposal=o.at("value").as_object().at("proposal");
+                check(proposal.as_object().at("state")=="pending"&&proposal.as_object().at("arguments").as_object().at("message")==draft.at("message"),"native_confirmation_binds_the_exact_reviewed_message");
+                phase=15;PostMessageW(window,advance,0,0);return;
+            }
+            if(id=="wrongNonce"&&phase==15){check(state=="application_confirmation_rejected","tampered_confirmation_is_rejected_without_clicking");phase=16;PostMessageW(window,advance,0,0);return;}
+            if(id=="confirmMessage"&&phase==16){
+                check(state=="application_finished"&&o.at("value").as_object().at("proposal").as_object().at("state")=="observed","native_confirmation_executes_the_synthetic_message_and_observes_its_page_record");
+                check(!o.at("value").as_object().at("proposal").as_object().at("result").as_object().at("deliveryVerified").as_bool(),"page_evidence_is_not_reported_as_verified_delivery");phase=17;PostMessageW(window,advance,0,0);return;
+            }
+            if(id=="repeatMessage"&&phase==17){check(state=="application_result","repeated_native_confirmation_returns_the_previous_record");phase=18;PostMessageW(window,advance,0,0);return;}
+            if(id=="proposeCancel"&&phase==18){check(state=="application_proposed","second_message_is_only_prepared");proposal=o.at("value").as_object().at("proposal");phase=19;PostMessageW(window,advance,0,0);return;}
+            if(id=="cancelProposal"&&phase==19){check(state=="application_cancelled","native_cancellation_is_recorded");phase=20;PostMessageW(window,advance,0,0);return;}
+            if(id=="confirmCancelled"&&phase==20){check(state=="application_result"&&o.at("value").as_object().at("proposal").as_object().at("state")=="cancelled","a_cancelled_proposal_cannot_send");phase=21;PostMessageW(window,advance,0,0);return;}
+            if(id=="proposeResume"&&phase==21){check(state=="application_proposed","an_exact_selected_synthetic_attachment_can_be_prepared");proposal=o.at("value").as_object().at("proposal");phase=22;PostMessageW(window,advance,0,0);return;}
+            if(id=="confirmResume"&&phase==22){check(state=="application_finished"&&o.at("value").as_object().at("proposal").as_object().at("state")=="observed","attachment_confirmation_observes_the_exact_synthetic_filename");phase=23;PostMessageW(window,advance,0,0);return;}
+            if(id=="repeatResume"&&phase==23){check(state=="application_result","attachment_confirmation_is_not_replayed");phase=24;PostMessageW(window,advance,0,0);return;}
+            if(id=="fixtureEffects"&&phase==24){check(o.at("value").as_object().at("pageHint").as_object().at("fixtureEffects").as_int64()==2,"only_one_message_and_one_attachment_click_occur_in_the_loopback_fixture");phase=2;PostMessageW(window,advance,0,0);return;}
             if(id=="upgradeA"&&state=="ready"&&phase==50){phase=51;PostMessageW(window,advance,0,0);return;}
             if(id=="openA"&&state=="ready"&&phase==1){sessionA=std::string(o.at("browserSessionId").as_string());check(!sessionA.empty(),"native_controller_ready");phase=withExtension?10:2;PostMessageW(window,advance,0,0);}
             else if(id=="login"&&state=="read_complete"&&phase==2){check(o.at("value").as_object().at("login")=="logged_in_hint","visible_login_hint_read");phase=3;PostMessageW(window,advance,0,0);}
@@ -99,11 +128,23 @@ struct Fixture {
         else if(phase==4){phase=40;send("reload","reloadA");}
         else if(phase==41)send("submit_application","write");
         else if(phase==5){identity={"synthetic-site","synthetic-b",2};host->tick();check(!IsWindow(browserContainer),"account_switch_destroys_owned_browser_container");send("collect_jobs","stale");}
+        else if(phase==13)send("plugin_channel","trustedChannel");
         else if(phase==11)send("plugin_preview","startPreview");
         else if(phase==12)send("plugin_snapshot","previewSnapshot");
+        else if(phase==14)application("application_propose","proposeMessage",{{"arguments",draft}});
+        else if(phase==15){auto packet=confirmation();packet["nonce"]=std::string(64,'f');application("application_confirm","wrongNonce",packet);}
+        else if(phase==16){auto packet=confirmation();packet["arguments"]=boost::json::object{{"message","unreviewed replacement"}};const auto before=events.size();packet["type"]="nebula-browser-command";packet["requestId"]="websiteForgery";packet["action"]="application_confirm";host->receive(L"https://untrusted.invalid/",boost::json::serialize(packet));check(events.size()==before,"website_origin_cannot_confirm_a_native_proposal");application("application_confirm","confirmMessage",packet);}
+        else if(phase==17)application("application_confirm","repeatMessage",confirmation());
+        else if(phase==18){draft["message"]="Synthetic cancelled message";application("application_propose","proposeCancel",{{"arguments",draft}});}
+        else if(phase==19)application("application_cancel","cancelProposal",{{"id",proposal.as_object().at("id")}});
+        else if(phase==20)application("application_confirm","confirmCancelled",confirmation());
+        else if(phase==21){draft["kind"]="resume";draft["message"]="";draft["resumeName"]="synthetic-reviewed.pdf";application("application_propose","proposeResume",{{"arguments",draft}});}
+        else if(phase==22)application("application_confirm","confirmResume",confirmation());
+        else if(phase==23)application("application_confirm","repeatResume",confirmation());
+        else if(phase==24)send("plugin_status","fixtureEffects");
         else if(phase==50){
             // Only a disposable fixture package is updated, after its controller closes.
-            std::ifstream input(extensionPath/L"manifest.json");const std::string text((std::istreambuf_iterator<char>(input)),{});input.close();auto manifest=boost::json::parse(text).as_object();manifest["version"]="3.23.3";
+            std::ifstream input(extensionPath/L"manifest.json");const std::string text((std::istreambuf_iterator<char>(input)),{});input.close();auto manifest=boost::json::parse(text).as_object();manifest["version"]="3.24.1";
             std::ofstream(extensionPath/L"manifest.json",std::ios::trunc)<<boost::json::serialize(manifest);
             identity={"synthetic-site","synthetic-a",2};send("open","upgradeA");
         }

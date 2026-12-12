@@ -3,6 +3,8 @@
 #include "client/companion/BrowserExtensionOptions/BrowserExtensionOptions.h"
 #include "client/companion/BrowserProfilePath/BrowserProfilePath.h"
 #include "client/companion/RecruitmentSnapshot/RecruitmentSnapshot.h"
+#include "client/companion/ExtensionChannel/ExtensionChannel.h"
+#include "client/companion/RecruitmentApproval/RecruitmentApproval.h"
 #include "client/storage/WindowsProtection/WindowsProtection.h"
 #include <boost/json.hpp>
 #include <algorithm>
@@ -30,10 +32,11 @@ bool readResultValid(const std::string&action,const boost::json::value&value){
     if(action=="plugin_snapshot")return recruitmentSnapshotValid(value);
     if(action=="plugin_preview"||action=="plugin_search"||action=="plugin_messages"||action=="plugin_pause"){const auto*p=o.if_contains("requested");return o.size()==1&&p&&p->is_bool();}
     if(action=="plugin_status"){
-        if(o.size()!=4&&o.size()!=6)return false;
+        if(o.size()!=4&&o.size()!=6&&o.size()!=7)return false;
         for(const auto*name:{"panel","ready","failed"}){const auto*p=o.if_contains(name);if(!p||!p->is_bool())return false;}
         const auto stage=string(o,"stage");if(stage!="storage"&&stage!="compatibility"&&stage!="legacy"&&stage!="ready"&&stage!="absent")return false;
-        if(o.size()==6)for(const auto*name:{"fixtureWitness","fixtureWritten"}){const auto*p=o.if_contains(name);if(!p||!p->is_bool())return false;}
+        if(o.size()>=6)for(const auto*name:{"fixtureWitness","fixtureWritten"}){const auto*p=o.if_contains(name);if(!p||!p->is_bool())return false;}
+        if(o.size()==7){const auto*p=o.if_contains("fixtureEffects");if(!p||!p->is_int64()||p->as_int64()<0||p->as_int64()>10)return false;}
         return true;
     }
     if(login!="unknown"&&login!="login_required"&&login!="verification_required"&&login!="logged_in_hint")return false;
@@ -54,25 +57,25 @@ bool readResultValid(const std::string&action,const boost::json::value&value){
 }
 }
 struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
-    Options options;BrowserIdentity owner;HWND container{};Com<ICoreWebView2Controller> controller;Com<ICoreWebView2> view;
+    Options options;RecruitmentApproval approvals;std::string writeId;RecruitmentBinding writeBinding;BrowserIdentity owner;HWND container{};Com<ICoreWebView2Controller> controller;Com<ICoreWebView2> view;
     Com<ICoreWebView2Environment> environment;Com<ICoreWebView2_4> downloads;
-    Com<ICoreWebView2Profile7> profile;Com<ICoreWebView2BrowserExtension> extension;
+    std::unique_ptr<ExtensionChannel> channel;Com<ICoreWebView2Profile7> profile;Com<ICoreWebView2BrowserExtension> extension;
     EventRegistrationToken navigation{},completion{},popup{},permission{},download{};
     std::string session,pending,openRequest;std::uint64_t generation{};UINT64 navigationId{};bool opening{},ready{},show{},navigating{};
     double x{},y{},width{},height{};std::chrono::steady_clock::time_point deadline;
-    explicit State(Options value):options(std::move(value)){}
+    explicit State(Options value):options(std::move(value)),approvals(options.data){}
     ~State(){close(false);}
     bool current()const{return owner.signedIn()&&owner==options.identity();}
     void reply(std::string_view request,bool ok,std::string_view state,boost::json::value value={}){
         boost::json::object result{{"type","nebula-browser-result"},{"requestId",request},{"ok",ok},{"state",state},{"browserSessionId",session},{"value",std::move(value)}};
         options.reply(boost::json::serialize(result));
     }
-    void invalidate(std::string_view reason){++generation;if(!pending.empty()){const auto request=std::exchange(pending,{});reply(request,false,reason);}}
+    void invalidate(std::string_view reason){if(!writeId.empty()){try{approvals.finish(writeId,writeBinding,"uncertain","浏览器或账号已变化，需人工核对；不会自动重试。");}catch(...){}writeId.clear();}++generation;if(!pending.empty()){const auto request=std::exchange(pending,{});reply(request,false,reason);}}
     void close(bool notify=true){
         invalidate("cancelled");openRequest.clear();opening=false;ready=false;show=false;navigating=false;
         if(view.value){view->remove_NavigationStarting(navigation);view->remove_NavigationCompleted(completion);view->remove_NewWindowRequested(popup);view->remove_PermissionRequested(permission);}
         if(downloads.value)downloads->remove_DownloadStarting(download);
-        if(controller.value)controller->Close();extension.reset();profile.reset();downloads.reset();view.reset();controller.reset();environment.reset();
+        channel.reset();if(controller.value)controller->Close();extension.reset();profile.reset();downloads.reset();view.reset();controller.reset();environment.reset();
         if(container){DestroyWindow(container);container=nullptr;}
         if(notify&&!session.empty())reply({},true,"closed");session.clear();owner={};
     }
@@ -124,6 +127,7 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
             if(auto s=weak.lock();s&&s->opening&&s->generation==ticket&&s->current()){
                 if(FAILED(hr)||!installed){s->fail(request,"extension_failed");return S_OK;}
                 installed->AddRef();s->extension.value=installed;
+                LPWSTR rawId{};if(SUCCEEDED(installed->get_Id(&rawId))&&rawId){const auto expected=s->session;const std::weak_ptr<State>owner=s;s->channel=std::make_unique<ExtensionChannel>(s->view.value,narrow(rawId),[owner,expected]{const auto current=owner.lock();return current&&current->current()&&current->session==expected;});if(!s->channel->start())s->channel.reset();}CoTaskMemFree(rawId);
                 s->reply({},true,"plugin_installed",s->extensionStatus());s->navigate(request);
             }return S_OK;});
         const auto hr=profile->AddBrowserExtension(options.extension.c_str(),callback);callback->Release();if(FAILED(hr))fail(request,"extension_failed");
@@ -148,13 +152,13 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
             if(auto s=weak.lock()){
                 LPWSTR uri{};args->get_Uri(&uri);const bool allowed=s->current()&&uri&&browserNavigationAllowed(uri,s->options.fixtureOrigin);CoTaskMemFree(uri);
                 if(!allowed){args->put_Cancel(TRUE);s->reply({},false,"navigation_blocked");}
-                else {s->invalidate("navigation_changed");args->get_NavigationId(&s->navigationId);s->navigating=true;s->ready=false;s->deadline=std::chrono::steady_clock::now()+std::chrono::seconds(30);s->resize();s->reply({},true,"loading");}
+                else {s->invalidate("navigation_changed");if(s->channel)s->channel->navigate();args->get_NavigationId(&s->navigationId);s->navigating=true;s->ready=false;s->deadline=std::chrono::steady_clock::now()+std::chrono::seconds(30);s->resize();s->reply({},true,"loading");}
             }return S_OK;});
         const auto navCode=view->add_NavigationStarting(nav,&navigation);nav->Release();if(FAILED(navCode)){fail(request,"security_settings_failed");return;}
         auto*done=new Callback<ICoreWebView2NavigationCompletedEventHandler,ICoreWebView2*,ICoreWebView2NavigationCompletedEventArgs*>(IID_ICoreWebView2NavigationCompletedEventHandler,[weak](auto*,auto*args){
             if(auto s=weak.lock();s&&s->current()&&s->navigating){
                 UINT64 completedId{};args->get_NavigationId(&completedId);if(completedId!=s->navigationId)return S_OK;
-                BOOL ok{};args->get_IsSuccess(&ok);s->navigating=false;s->opening=false;s->ready=ok;s->show=true;s->resize();s->reply(std::exchange(s->openRequest,{}),ok,ok?"ready":"navigation_failed");
+                BOOL ok{};args->get_IsSuccess(&ok);s->navigating=false;s->opening=false;s->ready=ok;if(ok&&s->channel)s->channel->documentReady();s->show=true;s->resize();s->reply(std::exchange(s->openRequest,{}),ok,ok?"ready":"navigation_failed");
             }return S_OK;});
         view->add_NavigationCompleted(done,&completion);done->Release();
         auto*pop=new Callback<ICoreWebView2NewWindowRequestedEventHandler,ICoreWebView2*,ICoreWebView2NewWindowRequestedEventArgs*>(IID_ICoreWebView2NewWindowRequestedEventHandler,[weak](auto*,auto*args){
@@ -208,6 +212,11 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
     }
     void read(const std::string&request,const std::string&action){
         if(!view.value||!ready||!current()){reply(request,false,"not_ready");return;}
+        if(action=="plugin_channel"){
+            if(!channel){reply(request,true,"read_complete",boost::json::object{{"nativeExtensionChannel",true},{"available",false}});return;}
+            if(!pending.empty()){reply(request,false,"busy");return;}pending=request;const auto ticket=generation;const std::weak_ptr<State>weak=shared_from_this();deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);
+            channel->identify([weak,request,ticket](bool ok,boost::json::value value){if(auto s=weak.lock();s&&s->current()&&s->generation==ticket&&s->pending==request){s->pending.clear();s->reply(request,true,"read_complete",boost::json::object{{"nativeExtensionChannel",true},{"available",ok},{"identity",std::move(value)}});}});return;
+        }
         if(action=="plugin_status"&&!extension.value){reply(request,true,"read_complete",extensionStatus());return;}
         if(!pending.empty()){reply(request,false,"busy");return;}
         LPWSTR uri{};view->get_Source(&uri);const bool allowed=uri&&browserNavigationAllowed(uri,options.fixtureOrigin);CoTaskMemFree(uri);
@@ -221,7 +230,7 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
             script=wide("(()=>{const available=!!document.getElementById('nebula-recruitment-snapshot');if(available)document.dispatchEvent(new Event('nebula-recruitment-"+command+"'));return {requested:available}})()");
         }else if(action=="plugin_status"){
             script=L"(()=>({panel:!!document.getElementById('cpp-helper-root'),ready:document.getElementById('nebula-recruitment-state')?.dataset.ready==='true',failed:document.getElementById('nebula-recruitment-state')?.dataset.ready==='false',stage:document.getElementById('nebula-recruitment-state')?.dataset.stage||'absent'";
-            if(!options.fixtureOrigin.empty())script+=L",fixtureWitness:document.getElementById('nebula-fixture-witness')?.dataset.reused==='true',fixtureWritten:document.getElementById('nebula-fixture-witness')?.dataset.written==='true'";
+            if(!options.fixtureOrigin.empty())script+=L",fixtureWitness:document.getElementById('nebula-fixture-witness')?.dataset.reused==='true',fixtureWritten:document.getElementById('nebula-fixture-witness')?.dataset.written==='true',fixtureEffects:Number(document.getElementById('fixture-effects')?.dataset.sends||0)";
             script+=L"}))()";
         }else{
         std::ifstream input(options.adapter,std::ios::binary);
@@ -246,8 +255,62 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
         const auto hr=view->ExecuteScript(script.c_str(),handler);handler->Release();
         if(FAILED(hr)){pending.clear();reply(request,false,"read_failed");}
     }
+    RecruitmentBinding binding()const{return {sha256(owner.site+"\n"+owner.account),session,generation};}
+    static std::int64_t seconds(){return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();}
+    void applicationReply(const std::string&request,const char*state,boost::json::value proposal={},std::string note={}){
+        auto visible=proposal.is_null()?proposal:RecruitmentApproval::publicView(proposal);
+        if(!proposal.is_null()&&string(proposal.as_object(),"state")=="pending"){
+            const auto&row=proposal.as_object();const auto*epoch=row.if_contains("epoch"),*expires=row.if_contains("expires");
+            if(string(row,"session")!=session||!epoch||!epoch->is_number()||epoch->to_number<std::uint64_t>()!=generation||!expires||!expires->is_int64()||expires->as_int64()<seconds()){visible.as_object()["state"]="stale";visible.as_object().erase("nonce");}
+        }
+        reply(request,true,state,boost::json::object{{"nativeRecruitment",true},{"ownerKey",sha256(owner.site+"\n"+owner.account)},{"proposal",std::move(visible)},{"note",std::move(note)}});
+    }
+    void application(const std::string&request,const std::string&action,const boost::json::object&packet){
+        if(!view.value||!ready||!current()||!channel||!channel->available()){reply(request,false,"application_not_ready");return;}
+        const auto scope=binding();const auto ticket=generation;const std::weak_ptr<State>weak=shared_from_this();
+        if(action=="application_cancel"){
+            const auto id=string(packet,"id");std::string execution;try{execution=string(approvals.inspect(id,scope).as_object(),"nonce");approvals.cancel(id,scope);}catch(...){reply(request,false,"application_error");return;}
+            channel->invoke("cancel",boost::json::object{{"id",execution}},[](bool,boost::json::value){});
+            try{applicationReply(request,"application_cancelled",approvals.inspect(id,scope),"已停止后续动作；若已点击发送，请核对网站记录。");}catch(...){reply(request,false,"application_storage_error");}return;
+        }
+        if(!pending.empty()||!writeId.empty()){reply(request,false,"busy");return;}
+        if(action=="application_inspect"){try{applicationReply(request,"application_result",approvals.inspect(string(packet,"id"),scope));}catch(...){reply(request,false,"application_error");}return;}
+        pending=request;deadline=std::chrono::steady_clock::now()+std::chrono::seconds(15);
+        if(action=="application_propose"){
+            boost::json::object arguments;try{const auto*a=packet.if_contains("arguments");if(!a||!a->is_object())throw std::runtime_error("Missing proposal");arguments=RecruitmentApproval::validateDraft(a->as_object());}catch(...){pending.clear();reply(request,false,"application_invalid");return;}
+            channel->invoke("prepare",arguments,[weak,request,ticket,scope,arguments](bool ok,boost::json::value result)mutable{
+                auto s=weak.lock();if(!s||!s->current()||s->generation!=ticket||s->pending!=request)return;s->pending.clear();
+                if(!ok||!result.is_object()){s->reply(request,false,"application_error");return;}const auto&o=result.as_object();const auto*r=o.if_contains("ready");
+                if(!r||!r->is_bool()||!r->as_bool()){s->applicationReply(request,"application_manual_required",{},string(o,"note").substr(0,640));return;}
+                const auto digest=string(o,"contextDigest");if(digest.size()!=64||digest.find_first_not_of("0123456789abcdef")!=std::string::npos){s->reply(request,false,"application_error");return;}
+                arguments["contextDigest"]=digest;try{s->applicationReply(request,"application_proposed",s->approvals.propose(arguments,scope,seconds()));}catch(...){s->reply(request,false,"application_storage_error");}
+            });return;
+        }
+        if(action!="application_confirm"){pending.clear();reply(request,false,"unsupported_action");return;}
+        const auto id=string(packet,"id"),digest=string(packet,"digest"),nonce=string(packet,"nonce");boost::json::value proposal;
+        try{proposal=approvals.inspect(id,scope);}catch(...){pending.clear();reply(request,false,"application_invalid");return;}
+        if(string(proposal.as_object(),"state")!="pending"){pending.clear();applicationReply(request,"application_result",proposal,"该动作已有记录，不会自动重试。");return;}
+        const auto arguments=proposal.as_object().at("arguments").as_object();
+        channel->invoke("prepare",arguments,[weak,request,ticket,scope,id,digest,nonce,arguments](bool ok,boost::json::value check){
+            auto s=weak.lock();if(!s||!s->current()||s->generation!=ticket||s->pending!=request)return;
+            const auto*r=check.is_object()?check.as_object().if_contains("ready"):nullptr;
+            if(!ok||!r||!r->is_bool()||!r->as_bool()){s->pending.clear();s->applicationReply(request,"application_manual_required",{},check.is_object()?string(check.as_object(),"note").substr(0,640):"重新核对失败，未执行。");return;}
+            try{
+                const auto claim=s->approvals.claim(id,digest,nonce,scope,seconds()).as_object();if(!claim.at("claimed").as_bool()){s->pending.clear();s->applicationReply(request,"application_result",claim.at("proposal"));return;}
+                s->writeId=id;s->writeBinding=scope;
+            }catch(...){s->pending.clear();s->reply(request,false,"application_confirmation_rejected");return;}
+            s->channel->invoke("execute",boost::json::object{{"id",nonce},{"arguments",arguments}},[weak,request,ticket,scope,id](bool ok,boost::json::value result){
+                auto s=weak.lock();if(!s||!s->current()||s->generation!=ticket||s->pending!=request)return;s->pending.clear();
+                const auto*clicked=ok&&result.is_object()?result.as_object().if_contains("clicked"):nullptr;
+                const auto outcome=ok&&result.is_object()&&string(result.as_object(),"state")=="observed"?"observed":clicked&&clicked->is_bool()&&!clicked->as_bool()&&string(result.as_object(),"state")=="blocked"?"not_sent":"uncertain";
+                const auto note=ok&&result.is_object()?string(result.as_object(),"note").substr(0,640):"网站执行结果未知，需人工核对；不会自动重试。";
+                try{s->approvals.finish(id,scope,outcome,note);}catch(...){}s->writeId.clear();
+                try{s->applicationReply(request,"application_finished",s->approvals.inspect(id,scope));}catch(...){s->reply(request,false,"application_storage_error");}
+            });
+        });
+    }
     void receive(std::wstring_view source,std::string_view message){
-        if(!source.starts_with(options.trustedOrigin+L"/")||message.size()>4096)return;
+        if(!source.starts_with(options.trustedOrigin+L"/")||message.size()>16384)return;
         boost::system::error_code error;const auto packet=boost::json::parse(message,error);
         if(error||!packet.is_object())return;const auto&object=packet.as_object();
         if(string(object,"type")!="nebula-browser-command")return;
@@ -255,6 +318,7 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
         if(!browserRequestIdValid(request))return;
         if(!browserCommandAllowed(action)){reply(request,false,"unsupported_action");return;}
         if(!session.empty()&&!current())close();
+        if(action.starts_with("application_")){application(request,action,object);return;}
         if(action=="open"){open(request);return;}
         if(action=="close"){close();reply(request,true,"closed");return;}
         if(action=="bounds"){
@@ -271,7 +335,7 @@ struct EmbeddedBrowserHost::State:std::enable_shared_from_this<State>{
     void tick(){
         if(!session.empty()&&!current()){close();return;}
         if((opening||!pending.empty()||view.value&&!ready)&&std::chrono::steady_clock::now()>deadline){
-            if(opening||!ready)fail({},"navigation_timeout");else invalidate("read_timeout");
+            if(!writeId.empty())fail({},"application_uncertain");else if(opening||!ready)fail({},"navigation_timeout");else invalidate("read_timeout");
         }
     }
 };

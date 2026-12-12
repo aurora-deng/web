@@ -1,11 +1,11 @@
-import { bindAccount } from '../../accounts/AccountBindings/AccountBindings.js?v=7880b04b366674dc';
-import { bindComposer } from '../ComposerBindings/ComposerBindings.js?v=7880b04b366674dc';
-import { bindAi } from '../../ai/AiBindings/AiBindings.js?v=7880b04b366674dc';
-import { bindContacts } from '../../contacts/ContactsBindings/ContactsBindings.js?v=7880b04b366674dc';
-import { bindKnowledge } from '../../knowledge/KnowledgeBindings/KnowledgeBindings.js?v=7880b04b366674dc';
-import { bindConversation } from '../ConversationBindings/ConversationBindings.js?v=7880b04b366674dc';
-import { bindGroup } from '../GroupBindings/GroupBindings.js?v=7880b04b366674dc';
-import { bindDialog } from '../DialogBindings/DialogBindings.js?v=7880b04b366674dc';
+import { bindAccount } from '../../accounts/AccountBindings/AccountBindings.js?v=e1e72cb8b0c27f60';
+import { bindComposer } from '../ComposerBindings/ComposerBindings.js?v=e1e72cb8b0c27f60';
+import { bindAi } from '../../ai/AiBindings/AiBindings.js?v=e1e72cb8b0c27f60';
+import { bindContacts } from '../../contacts/ContactsBindings/ContactsBindings.js?v=e1e72cb8b0c27f60';
+import { bindKnowledge } from '../../knowledge/KnowledgeBindings/KnowledgeBindings.js?v=e1e72cb8b0c27f60';
+import { bindConversation } from '../ConversationBindings/ConversationBindings.js?v=e1e72cb8b0c27f60';
+import { bindGroup } from '../GroupBindings/GroupBindings.js?v=e1e72cb8b0c27f60';
+import { bindDialog } from '../DialogBindings/DialogBindings.js?v=e1e72cb8b0c27f60';
 /** Subscription composition only. Domain handlers live beside their ports. */
 export function bindChat(context) {
   bindAccount(context);

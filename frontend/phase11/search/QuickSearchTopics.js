@@ -1,4 +1,4 @@
-import { treeApi } from '../tree/TreeApi/TreeApi.js?v=7880b04b366674dc';
+import { treeApi } from '../tree/TreeApi/TreeApi.js?v=e1e72cb8b0c27f60';
 
 export function mountQuickSearchTopics(form, api, account) {
   const search = form.querySelector('input');

@@ -1,10 +1,10 @@
-import { mergeConversationView } from '../ConversationView/ConversationView.js?v=7880b04b366674dc';
-import { sharedApi } from "../../shared/SharedApi/SharedApi.js?v=7880b04b366674dc";
-import { chatApi } from "../ChatApi/ChatApi.js?v=7880b04b366674dc";
-import { readConversationDraft,writeConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=7880b04b366674dc';
-import {xiaoYanAvatar} from '../../shared/XiaoYan/XiaoYan.js?v=7880b04b366674dc';
-import { icon } from '../../shared/DesignSystem/Icon.js?v=7880b04b366674dc';
-import {xiaoYanFriendRow,matchesXiaoYan} from '../../shared/XiaoYan/XiaoYanFriend.js?v=7880b04b366674dc';
+import { mergeConversationView } from '../ConversationView/ConversationView.js?v=e1e72cb8b0c27f60';
+import { sharedApi } from "../../shared/SharedApi/SharedApi.js?v=e1e72cb8b0c27f60";
+import { chatApi } from "../ChatApi/ChatApi.js?v=e1e72cb8b0c27f60";
+import { readConversationDraft,writeConversationDraft } from '../ConversationDrafts/ConversationDrafts.js?v=e1e72cb8b0c27f60';
+import {xiaoYanAvatar} from '../../shared/XiaoYan/XiaoYan.js?v=e1e72cb8b0c27f60';
+import { icon } from '../../shared/DesignSystem/Icon.js?v=e1e72cb8b0c27f60';
+import {xiaoYanFriendRow,matchesXiaoYan} from '../../shared/XiaoYan/XiaoYanFriend.js?v=e1e72cb8b0c27f60';
 export const dependencies={"resources":["$","userPickers","unreadWatermarks","elements","state","messageView","history","sender","runtime"],"commands":["savePendingMessages","settleHistoryPending","setStatus","toast","initials","api","paintAvatar","renderConversationMembers","renderGroupGovernance","renderCurrentMessages","acknowledge","applyAiModels","loadAiModels","refreshCancelButton","connectRealtime","refreshPendingBadge","loadFriendsPreview","showSelectedFile"],"types":["UserPicker","BusinessApi","AnnouncementPlayer","formatChatTime"]};
 /** ConversationController: explicit use cases; shared state/other controllers arrive through context. */
 export function createConversationController(context) {
@@ -55,7 +55,7 @@ export function createConversationController(context) {
     if(!aiLoading&&!aiPanel){
       aiPane.textContent='正在连接小研…';const host=aiPane;
       aiLoading=(async()=>{
-        const {AssistantPanel}=await import('../../shared/AssistantPanel/AssistantPanel.js?v=7880b04b366674dc');
+        const {AssistantPanel}=await import('../../shared/AssistantPanel/AssistantPanel.js?v=e1e72cb8b0c27f60');
         if(epoch!==aiEpoch||String(state.me?.id)!==String(owner))return;
         aiPanel=new AssistantPanel(host,{surface:'friend'});await aiPanel.start();
       })().catch(error=>{if(epoch===aiEpoch)host.textContent=error.message;})

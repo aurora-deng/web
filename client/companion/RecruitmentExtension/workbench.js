@@ -25,6 +25,7 @@ function recruitmentSnapshot(data, event, revision, matcher, queueable, operatio
   return result;
 }
 function installRecruitmentWorkbench() {
+  installNativeRecruitmentActions();
   let marker=document.getElementById('nebula-recruitment-snapshot');
   if(marker)return;
   marker=document.createElement('script');marker.id='nebula-recruitment-snapshot';marker.type='application/json';document.body.append(marker);

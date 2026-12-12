@@ -98,14 +98,15 @@ if not args.build_only:
         result=subprocess.run([str(test)],cwd=output,check=True,capture_output=True,text=True,encoding='utf-8')
         report['tests'].append({'name':name,'passed':True,'seconds':time.monotonic()-start,'output':result.stdout.strip()})
         print(result.stdout.strip(),flush=True)
-    test=output/'browser_profile_path_contract.exe'
-    subprocess.run([compiler,*flags,'tests/client/browser_profile_path_contract.cpp',*objects,'-municode','-o',
-                    os.path.relpath(test,root),*libraries],cwd=root,check=True)
-    fixture=Path(tempfile.mkdtemp(prefix='profile-',dir=output))
-    start=time.monotonic()
-    result=subprocess.run([str(test),str(fixture)],cwd=output,check=True,capture_output=True,text=True,encoding='utf-8')
-    report['tests'].append({'name':'browser_profile_path','passed':True,'seconds':time.monotonic()-start,'output':result.stdout.strip()})
-    print(result.stdout.strip(),flush=True)
+    for name in ['browser_profile_path','recruitment_approval']:
+        test=output/f'{name}_contract.exe'
+        subprocess.run([compiler,*flags,f'tests/client/{name}_contract.cpp',*objects,'-municode','-o',
+                        os.path.relpath(test,root),*libraries],cwd=root,check=True)
+        fixture=Path(tempfile.mkdtemp(prefix=name+'-',dir=output))
+        start=time.monotonic()
+        result=subprocess.run([str(test),str(fixture)],cwd=output,check=True,capture_output=True,text=True,encoding='utf-8')
+        report['tests'].append({'name':name,'passed':True,'seconds':time.monotonic()-start,'output':result.stdout.strip()})
+        print(result.stdout.strip(),flush=True)
     for name in ['tls_probe','http_pool_probe']:
         subprocess.run([compiler,*flags,f'tests/client/{name}.cpp',*objects,'-o',
             os.path.relpath(output/f'companion_{name}.exe',root),*libraries],cwd=root,check=True)

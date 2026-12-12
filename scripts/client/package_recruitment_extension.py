@@ -29,7 +29,7 @@ def package(output):
         if content.count(before)!=1:raise RuntimeError('Legacy write boundary changed; package requires review')
         content=content.replace(before,after)
     content=content.replace("text:'C++ 实习助手 · 脚本猫版'","text:'招聘助手 · NEBULA托管版'")
-    content=content.replace("先看匹配条件，再开始收集。已内置你确认过的简历技能。","可采集、筛选并保存本机草稿；发送、AI、附件与导出功能将在后续阶段接入客户端。")
+    content=content.replace("先看匹配条件，再开始收集。已内置你确认过的简历技能。","先采集和复核，再到客户端逐条核对已有会话的消息或已选附件。AI、附件解析与导出尚未接入。")
     button_boundary="else if(PAUSE_LOCKED_ACTIONS.has(label))el.dataset.pauseLocked='true';return el;};"
     if content.count(button_boundary)!=1:raise RuntimeError('Legacy button boundary changed; package requires review')
     content=content.replace(button_boundary,"else if(PAUSE_LOCKED_ACTIONS.has(label))el.dataset.pauseLocked='true';if(/投递|发简历|发附件|发送|AI|解析|导出|备份/.test(label)){el.disabled=true;el.title='本功能正在迁移到 NEBULA 客户端，当前阶段尚未开放';}return el;};")
@@ -45,7 +45,7 @@ def package(output):
     }.items():
         if content.count(before)!=1:raise RuntimeError('Legacy preview boundary changed; package requires review')
         content=content.replace(before,after)
-    hook=(ROOT/'client/companion/RecruitmentExtension/workbench.js').read_text(encoding='utf-8')
+    hook=(ROOT/'client/companion/RecruitmentExtension/confirmed.js').read_text(encoding='utf-8')+'\n'+(ROOT/'client/companion/RecruitmentExtension/workbench.js').read_text(encoding='utf-8')
     content=content.replace('  function ensureMounted() {',hook+'\n  function ensureMounted() {')
     # These two existing primary buttons now request a preview, with the original
     # search/review pipeline stopping before the communication phase.
@@ -64,7 +64,7 @@ def package(output):
     for name in ('manifest.json','bootstrap.js'):shutil.copyfile(resources/name,output/name)
     (output/'legacy.js').write_text(content,encoding='utf-8')
     record={'source':'frontend/phase11/jobs/boss-helper.user.js','sourceVersion':'3.23.1','extensionVersion':json.loads((resources/'manifest.json').read_text(encoding='utf-8'))['version'],
-            'sourceSha256':hashlib.sha256(original.encode()).hexdigest(),'mode':'preview-only',
+            'sourceSha256':hashlib.sha256(original.encode()).hexdigest(),'mode':'confirmed-only',
             'guardedActions':['send_message','send_resume','account_setting','contact','site_confirmation','legacy_automation'],
             'files':{name:hashlib.sha256((output/name).read_bytes()).hexdigest() for name in ('manifest.json','bootstrap.js','legacy.js')}}
     (output/'package.json').write_text(json.dumps(record,indent=2)+'\n',encoding='utf-8')

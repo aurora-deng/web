@@ -1,15 +1,15 @@
-import {mountTreeMotionSetting} from '../../wishes/TreeCard/TreeCard.js?v=7880b04b366674dc';
-import { accountsApi } from '../../accounts/AccountsApi/AccountsApi.js?v=7880b04b366674dc';
-import { profilesApi } from '../ProfilesApi/ProfilesApi.js?v=7880b04b366674dc';
-import { uploadAttachment } from '../../files/AttachmentUpload/AttachmentUpload.js?v=7880b04b366674dc';
-import { uploadCapabilities } from '../../shared/UploadCapabilities/UploadCapabilities.js?v=7880b04b366674dc';
-import { applyTheme } from '../../shared/Theme/Theme.js?v=7880b04b366674dc';
-import { LocalAssistantApi } from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=7880b04b366674dc';
-import { openSpeechSettings } from '../../shared/SpeechSettings/SpeechSettings.js?v=7880b04b366674dc';
-import { WebSpeechApi } from '../../speech/WebSpeechApi/WebSpeechApi.js?v=7880b04b366674dc';
-import {mountDevices} from '../../settings/Devices/Devices.js?v=7880b04b366674dc';
-import {mountAccountAppearance} from '../../settings/AccountAppearance/AccountAppearance.js?v=7880b04b366674dc';
-import {mountLocalStorage} from '../../settings/LocalStorage/LocalStorage.js?v=7880b04b366674dc';
+import {mountTreeMotionSetting} from '../../wishes/TreeCard/TreeCard.js?v=e1e72cb8b0c27f60';
+import { accountsApi } from '../../accounts/AccountsApi/AccountsApi.js?v=e1e72cb8b0c27f60';
+import { profilesApi } from '../ProfilesApi/ProfilesApi.js?v=e1e72cb8b0c27f60';
+import { uploadAttachment } from '../../files/AttachmentUpload/AttachmentUpload.js?v=e1e72cb8b0c27f60';
+import { uploadCapabilities } from '../../shared/UploadCapabilities/UploadCapabilities.js?v=e1e72cb8b0c27f60';
+import { applyTheme } from '../../shared/Theme/Theme.js?v=e1e72cb8b0c27f60';
+import { LocalAssistantApi } from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=e1e72cb8b0c27f60';
+import { openSpeechSettings } from '../../shared/SpeechSettings/SpeechSettings.js?v=e1e72cb8b0c27f60';
+import { WebSpeechApi } from '../../speech/WebSpeechApi/WebSpeechApi.js?v=e1e72cb8b0c27f60';
+import {mountDevices} from '../../settings/Devices/Devices.js?v=e1e72cb8b0c27f60';
+import {mountAccountAppearance} from '../../settings/AccountAppearance/AccountAppearance.js?v=e1e72cb8b0c27f60';
+import {mountLocalStorage} from '../../settings/LocalStorage/LocalStorage.js?v=e1e72cb8b0c27f60';
 
 /** 本人设置复用账号、动态、上传与语音的原有接口。 */
 export function mountProfileSettings(root, api, refreshProfile) {
