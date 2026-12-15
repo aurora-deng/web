@@ -1,4 +1,4 @@
-import { treeApi } from '../TreeApi/TreeApi.js?v=aaa21dfee9a5e099';
+import { treeApi } from '../TreeApi/TreeApi.js?v=ec4918c6311cc950';
 
 export function trainingConsentControl(api, post, status) {
   if (!post.treeChannel || !post.body?.trim() || String(post.authorId) !== String(api.user?.id)) return null;

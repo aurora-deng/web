@@ -1,12 +1,12 @@
-import { wishesApi } from '../wishes/WishesApi/WishesApi.js?v=aaa21dfee9a5e099';
-import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=aaa21dfee9a5e099';
-import { accountEntry } from '../shared/AccountSession/AccountSession.js?v=aaa21dfee9a5e099';
-import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=aaa21dfee9a5e099';
-import { contactsApi } from '../contacts/ContactsApi/ContactsApi.js?v=aaa21dfee9a5e099';
-import { treeApi } from '../tree/TreeApi/TreeApi.js?v=aaa21dfee9a5e099';
-import { storyText } from '../tree/StoryPreview/StoryPreview.js?v=aaa21dfee9a5e099';
-import { newSearchHistory } from './SearchHistory.js?v=aaa21dfee9a5e099';
-import { ServerRefresh } from '../shared/ServerRefresh/ServerRefresh.js?v=aaa21dfee9a5e099';
+import { wishesApi } from '../wishes/WishesApi/WishesApi.js?v=ec4918c6311cc950';
+import { mountNavigation } from '../shared/AppNavigation/AppNavigation.js?v=ec4918c6311cc950';
+import { accountEntry } from '../shared/AccountSession/AccountSession.js?v=ec4918c6311cc950';
+import { BusinessApi } from '../shared/BusinessApi/BusinessApi.js?v=ec4918c6311cc950';
+import { contactsApi } from '../contacts/ContactsApi/ContactsApi.js?v=ec4918c6311cc950';
+import { treeApi } from '../tree/TreeApi/TreeApi.js?v=ec4918c6311cc950';
+import { storyText } from '../tree/StoryPreview/StoryPreview.js?v=ec4918c6311cc950';
+import { newSearchHistory } from './SearchHistory.js?v=ec4918c6311cc950';
+import { ServerRefresh } from '../shared/ServerRefresh/ServerRefresh.js?v=ec4918c6311cc950';
 
 const $ = id => document.getElementById(id);
 const api = new BusinessApi();

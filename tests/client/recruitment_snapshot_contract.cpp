@@ -6,6 +6,10 @@ void check(bool value,const char*name){if(!value)throw std::runtime_error(name);
 int main(){try{
     auto sample=boost::json::parse(R"({"version":1,"revision":"fixture_1","event":"preview_ready","phase":"idle","total":1,"done":0,"resumeName":"synthetic.pdf","note":"synthetic only","jobs":[{"jobId":"one","url":"https://www.zhipin.com/job_detail/one.html","title":"Synthetic role","company":"Synthetic company","recipient":"Synthetic recruiter","score":75,"eligible":true,"complete":true,"reasons":["Synthetic match"]}],"messages":[{"jobId":"one","kind":"resume","preview":"Synthetic attachment request"}]})");
     check(recruitmentSnapshotValid(sample),"bounded job and message preview accepted");
+    for(const auto*phase:{"apply","contact","watch","greeting"}){auto running=sample;running.as_object()["phase"]=phase;check(recruitmentSnapshotValid(running),"original automation phase is accepted by the client status contract");}
+    auto withJd=sample;withJd.as_object().at("jobs").as_array()[0].as_object()["description"]="Synthetic persisted full JD";check(recruitmentSnapshotValid(withJd),"saved JD preview accepted without requiring an application draft");
+    withJd.as_object().at("jobs").as_array()[0].as_object()["description"]=std::string(16001,'x');check(!recruitmentSnapshotValid(withJd),"JD preview byte cap enforced");
+    withJd=sample;withJd.as_object().at("jobs").as_array()[0].as_object()["unexpected"]="not a JD";check(!recruitmentSnapshotValid(withJd),"unknown job fields are still rejected");
     check(recruitmentSnapshotValid(boost::json::parse(R"({"available":false})")),"missing extension snapshot is an explicit waiting state");
     auto changed=sample;changed.as_object()["profile"]="not allowed";check(!recruitmentSnapshotValid(changed),"profile and unknown root fields rejected");
     changed=sample;changed.as_object()["event"]="submitted";check(!recruitmentSnapshotValid(changed),"page cannot report an application success through preview schema");

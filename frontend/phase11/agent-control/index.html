@@ -3,15 +3,14 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>NEBULA · Agent 执行工作台</title>
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=aaa21dfee9a5e099">
-  <link rel="stylesheet" href="/phase11/shared/DesignSystem/components.css?v=aaa21dfee9a5e099">
-  <link rel="stylesheet" href="/phase11/agent-control/style.css?v=aaa21dfee9a5e099">
-  <script src="/phase11/shared/SchemaForm/SchemaForm.js?v=aaa21dfee9a5e099" defer></script>
-  <script src="/phase11/agent-control/WorkflowCanvas.js?v=aaa21dfee9a5e099" defer></script>
-  <script src="/phase11/agent-control/app.js?v=aaa21dfee9a5e099" defer></script>
-  <link rel="stylesheet" href="/phase11/shared/EmbeddedBrowser/EmbeddedBrowserPanel.css?v=aaa21dfee9a5e099">
-  <script src="/phase11/shared/EmbeddedBrowser/EmbeddedBrowserPanel.js?v=aaa21dfee9a5e099" defer></script>
-  <script type="module" src="/phase11/shared/DesignSystem/StandaloneDropdowns.js?v=aaa21dfee9a5e099"></script>
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/tokens.css?v=ec4918c6311cc950">
+  <link rel="stylesheet" href="/phase11/shared/DesignSystem/components.css?v=ec4918c6311cc950">
+  <link rel="stylesheet" href="/phase11/agent-control/style.css?v=ec4918c6311cc950">
+  <script src="/phase11/shared/SchemaForm/SchemaForm.js?v=ec4918c6311cc950" defer></script>
+  <script src="/phase11/agent-control/WorkflowCanvas.js?v=ec4918c6311cc950" defer></script>
+  <script src="/phase11/agent-control/app.js?v=ec4918c6311cc950" defer></script>
+  <link rel="stylesheet" href="/phase11/shared/EmbeddedBrowser/EmbeddedBrowserPanel.css?v=ec4918c6311cc950">
+  <script type="module" src="/phase11/shared/DesignSystem/StandaloneDropdowns.js?v=ec4918c6311cc950"></script>
 </head>
 <body>
 <header>
@@ -26,7 +25,7 @@
   <p id="control-access-status" role="status">控制台仅对获明确授权的特殊账号开放，其他功能可通过上方导航返回。</p>
 </header>
 <main id="control-workspace" hidden inert>
-  <section data-embedded-browser></section>
+  <section class="panel"><h2>招聘浏览器</h2><p>使用求职页中常驻的同一浏览器、登录与插件资料。切换功能区后仍保留网页。</p><a href="/career?tab=browser&workflow=1">打开招聘浏览器与工作流执行面板</a></section>
   <aside class="notice"><strong>真实账号数据边界</strong> · 聊天与学习内容来自当前登录账号，不是合成演示库。写入申请须明确确认并由另一位有权限的审批者批准，再由申请者执行。改派、隔离、提醒仅保存提案；模拟重排审批可创建模拟任务，不控制真实机器人。</aside>
   <section class="layout">
     <article class="panel">
@@ -47,7 +46,7 @@
     </article>
   </section>
   <section class="panel"><div class="section-head"><h2>写入申请与人工提案</h2><button id="refresh" class="secondary">刷新</button></div><p class="muted">审批前展开检查参数、原因与提案内容。批准写入后仍需申请者执行；非模拟重排提案不下发车队控制或外部通知。</p><div id="proposals">正在读取当前账号可见的队列…</div></section>
-  <section class="panel workflow-panel"><div class="section-head"><div><h2>Visual Workflow control flow</h2><p class="muted">Drag nodes, connect edges and edit parameters. The draft is local; execution still uses Agent/DAG permissions and approval.</p></div><span class="workflow-badge">Dify-style draft</span></div><div id="workflow-canvas-root"></div><pre id="workflow-definition" class="workflow-definition" aria-live="polite"></pre></section>
+  <section class="panel workflow-panel"><div class="section-head"><div><h2>可视化工作流</h2><p class="muted">拖动节点、连接依赖、编辑参数。执行使用本次定义快照；可运行只读技能或具身协作模拟，招聘节点在求职页运行。</p></div><span class="workflow-badge">只读执行 · 确认边界保留</span></div><div id="workflow-canvas-root"></div><pre id="workflow-definition" class="workflow-definition" aria-live="polite"></pre></section>
 </main>
 <footer>本入口复用 Nebula 原有登录、权限和网关；不创建独立开发账号，不暴露额外服务端口。真实机器人 / Nav2 调度尚未开放。</footer>
 </body>

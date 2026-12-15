@@ -1,5 +1,5 @@
-import { chatApi } from "../ChatApi/ChatApi.js?v=aaa21dfee9a5e099";
-import { createChatScope } from '../ChatScope/ChatScope.js?v=aaa21dfee9a5e099';
+import { chatApi } from "../ChatApi/ChatApi.js?v=ec4918c6311cc950";
+import { createChatScope } from '../ChatScope/ChatScope.js?v=ec4918c6311cc950';
 export const dependencies={"resources":["$","elements","state"],"commands":["setStatus","toast","clearConversationView","setButtonBusy","api","loadConversations","openConversation","refreshCurrentGroup"],"types":[],"events":true};
 /** Group UI subscriptions. All listeners belong to the page lifecycle. */
 export function bindGroup(context) {

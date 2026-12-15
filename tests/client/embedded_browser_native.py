@@ -23,7 +23,7 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         <script>globalThis.NebulaManagedRecruitment={nativeIdentify:()=>({extensionWorld:false,version:'3.24.0',mode:'preview-only'})};let reported=false;new MutationObserver(()=>{const el=document.getElementById('nebula-recruitment-state');if(!reported&&el?.dataset.ready==='false'){reported=true;fetch('/extension-diagnostic?value='+encodeURIComponent(el.dataset.diagnostic||'none')+'&detail='+encodeURIComponent(el.dataset.detail||''));}}).observe(document.documentElement,{subtree:true,attributes:true,childList:true});setTimeout(()=>{location.href='about:blank?blocked-by-native-policy';},500);</script>'''.replace(b'TITLE_PLACEHOLDER',b'&#x1F600;'*200).replace(b'CHAT_TITLE',b'&#x1F600;'*160)
         self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Content-Length',str(len(page)));self.end_headers();self.wfile.write(page)
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('--binary',type=pathlib.Path,required=True);parser.add_argument('--loader',type=pathlib.Path,required=True);parser.add_argument('--extension',type=pathlib.Path);parser.add_argument('--data-parent',type=pathlib.Path,help='Explicit owned build-client test directory for Windows path-length diagnosis');args=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument('--binary',type=pathlib.Path,required=True);parser.add_argument('--loader',type=pathlib.Path,required=True);parser.add_argument('--extension',type=pathlib.Path);parser.add_argument('--passive-extension',action='store_true');parser.add_argument('--drop-first-binding',action='store_true',help='Synthetic loss of the first extension handshake reply in each document');parser.add_argument('--data-parent',type=pathlib.Path,help='Explicit owned build-client test directory for Windows path-length diagnosis');args=parser.parse_args()
     folder=ROOT/'build-client/function381-browser';folder.mkdir(parents=True,exist_ok=True);run=pathlib.Path(tempfile.mkdtemp(prefix='native-',dir=folder))
     server=http.server.ThreadingHTTPServer(('127.0.0.1',0),Fixture);thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
     try:
@@ -36,11 +36,22 @@ def main():
         if args.extension:
             packaged=args.extension.resolve();assert packaged.is_relative_to((ROOT/'build-client').resolve())
             extension=run/'extension';extension.mkdir()
-            for name in ('manifest.json','bootstrap.js','legacy.js'):shutil.copyfile(packaged/name,extension/name)
+            for name in ('manifest.json','bootstrap.js','legacy.js','native-channel.html','native-channel.js','catalog.js'):shutil.copyfile(packaged/name,extension/name)
             manifest=json.loads((extension/'manifest.json').read_text('utf-8'));matches=['http://127.0.0.1/*'];manifest['host_permissions']=matches;manifest['content_scripts'][0]['matches']=matches;manifest['web_accessible_resources'][0]['matches']=matches;(extension/'manifest.json').write_text(json.dumps(manifest),encoding='utf-8')
+            bootstrap=extension/'bootstrap.js'
+            seed="""sessionStorage.setItem('cpp-helper-session','fixture-shared-tab');
+            if(!GM_getValue('cpp-helper-v1',null))await GM_setValue('cpp-helper-v1',{version:1,jobs:[],profile:{scorePolicyVersion:3},runner:{mode:'search',queue:['historical-query'],index:0,owner:'fixture-shared-tab',page:null,heartbeat:1,token:'historical-token',day:new Date(Date.now()+8*3600000).toISOString().slice(0,10),batchKeys:[],coarseStats:{}}});
+            await import(chrome.runtime.getURL('legacy.js'))"""
+            bootstrap.write_text(bootstrap.read_text(encoding='utf-8').replace("await import(chrome.runtime.getURL('legacy.js'))",seed),encoding='utf-8')
+            if args.drop_first_binding:
+                text=bootstrap.read_text(encoding='utf-8');boundary="if(request.method!=='cancel')nativeBusy=true;"
+                assert text.count(boundary)==1
+                text=text.replace(boundary,"if(request.method==='bind'&&!globalThis.__fixtureDroppedBind){globalThis.__fixtureDroppedBind=true;return;}"+boundary)
+                bootstrap.write_text(text,encoding='utf-8')
             # A separate synthetic key proves engine persistence without inspecting user storage.
             with (extension/'bootstrap.js').open('a',encoding='utf-8') as out:out.write("\n(async()=>{const key='native-fixture-witness',old=await chrome.storage.local.get(key),el=document.createElement('div');el.id='nebula-fixture-witness';el.dataset.reused=String(old[key]===true);document.body.append(el);await chrome.storage.local.set({[key]:true});el.dataset.written='true';})();\n")
             command.append(str(extension))
+            if args.passive_extension:command.append('passive')
         result=subprocess.run(command,capture_output=True,timeout=45,creationflags=subprocess.CREATE_NO_WINDOW)
         report=json.loads((run/'report.json').read_text('utf-8'));print(json.dumps({'artifact':str(run),'exitCode':result.returncode,'fixtureDiagnostic':getattr(server,'diagnostic',None),**report}));return result.returncode
     finally:server.shutdown();server.server_close();thread.join(timeout=3)

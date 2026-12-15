@@ -1,4 +1,4 @@
-import { icon } from './Icon.js?v=aaa21dfee9a5e099';
+import { icon } from './Icon.js?v=ec4918c6311cc950';
 
 let sequence = 0;
 const enhanced = new WeakMap();

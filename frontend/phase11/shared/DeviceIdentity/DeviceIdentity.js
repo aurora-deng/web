@@ -1,4 +1,4 @@
-import {companionSession} from '../ClientBootstrap/ClientBootstrap.js?v=aaa21dfee9a5e099';
+import {companionSession} from '../ClientBootstrap/ClientBootstrap.js?v=ec4918c6311cc950';
 let ephemeral;
 export async function deviceIdentity() {
   const session=await companionSession().catch(()=>({available:false}));

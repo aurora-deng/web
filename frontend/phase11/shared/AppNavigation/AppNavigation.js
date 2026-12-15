@@ -1,17 +1,17 @@
-import { sharedApi } from '../SharedApi/SharedApi.js?v=aaa21dfee9a5e099';
-import { readAdminRole } from '../../admin/AdminAccess/AdminAccess.js?v=aaa21dfee9a5e099';
-import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=aaa21dfee9a5e099';
-import { accountEntry, protectRestoredWorkspace } from '../AccountSession/AccountSession.js?v=aaa21dfee9a5e099';
-import { mountTheme } from '../Theme/Theme.js?v=aaa21dfee9a5e099';
-import { companionSession } from '../ClientBootstrap/ClientBootstrap.js?v=aaa21dfee9a5e099';
-import { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=aaa21dfee9a5e099';
-import { mountChatBackdrop } from '../../chat/ChatBackdrop/ChatBackdrop.js?v=aaa21dfee9a5e099';
-import { icon } from '../DesignSystem/Icon.js?v=aaa21dfee9a5e099';
-import { mountSharedDropdowns } from '../DesignSystem/Dropdown.js?v=aaa21dfee9a5e099';
-import { registerDialog } from '../DesignSystem/DialogHistory.js?v=aaa21dfee9a5e099';
-import { mountMessagePrivacy } from '../../contacts/MessagePrivacy/MessagePrivacy.js?v=aaa21dfee9a5e099';
-import { mountQuickSearchTopics } from '../../search/QuickSearchTopics.js?v=aaa21dfee9a5e099';
-import { mountReferenceUi, mountReferenceNavigation } from '../DesignSystem/ReferenceUi.js?v=aaa21dfee9a5e099';
+import { sharedApi } from '../SharedApi/SharedApi.js?v=ec4918c6311cc950';
+import { readAdminRole } from '../../admin/AdminAccess/AdminAccess.js?v=ec4918c6311cc950';
+import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=ec4918c6311cc950';
+import { accountEntry, protectRestoredWorkspace } from '../AccountSession/AccountSession.js?v=ec4918c6311cc950';
+import { mountTheme } from '../Theme/Theme.js?v=ec4918c6311cc950';
+import { companionSession } from '../ClientBootstrap/ClientBootstrap.js?v=ec4918c6311cc950';
+import { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=ec4918c6311cc950';
+import { mountChatBackdrop } from '../../chat/ChatBackdrop/ChatBackdrop.js?v=ec4918c6311cc950';
+import { icon } from '../DesignSystem/Icon.js?v=ec4918c6311cc950';
+import { mountSharedDropdowns } from '../DesignSystem/Dropdown.js?v=ec4918c6311cc950';
+import { registerDialog } from '../DesignSystem/DialogHistory.js?v=ec4918c6311cc950';
+import { mountMessagePrivacy } from '../../contacts/MessagePrivacy/MessagePrivacy.js?v=ec4918c6311cc950';
+import { mountQuickSearchTopics } from '../../search/QuickSearchTopics.js?v=ec4918c6311cc950';
+import { mountReferenceUi, mountReferenceNavigation } from '../DesignSystem/ReferenceUi.js?v=ec4918c6311cc950';
 
 const sections = [
   { page:'study', title:'升学', icon:'study', href:'/study' },
@@ -32,8 +32,8 @@ const secondaryBranches = {
     ['分数线', 'scores'], ['试卷', 'papers'], ['资料', 'resources'],
     ['错题', 'mistakes'],
   ],
-  jobs: [['推荐', 'recommend'], ['已投', 'submitted'], ['收藏', 'saved'], ['公司', 'companies'], ['简历', 'resume']],
-  interest: [['编程', 'programming'], ['机器人', 'robotics'], ['考研', 'graduate-exam'], ['阅读', 'reading'], ['摄影', 'photography']],
+  jobs: [['推荐', 'recommend'], ['已投', 'submitted'], ['收藏', 'saved'], ['公司', 'companies'], ['简历', 'resume'], ['浏览器', 'browser']],
+  interest: [['广场', 'plaza']],
   tree: [['全部', 'all'], ['学习', 'study'], ['求职', 'career'], ['兴趣', 'interest'], ['树洞', 'tree-hole'], ['同校', 'campus']],
   tools: [['全部', 'all'], ['最近使用', 'recent'], ['学习', 'study'], ['求职', 'career'], ['数据', 'data'], ['系统', 'system']],
   search: [['热搜', 'hot'], ['帖子', 'posts'], ['话题', 'topics'], ['同学', 'users']],
@@ -123,7 +123,7 @@ function bindShell(header, active) {
   const shortcuts = new Map([['s', sections[0].href], ['c', community.href], ['i', sections[2].href], ['t', sections[3].href]]);
   const showCommandPalette = async () => {
     if (document.querySelector('.command-palette[open]')) return;
-    const {openCommandPalette} = await import('../CommandPalette/CommandPalette.js?v=aaa21dfee9a5e099');
+    const {openCommandPalette} = await import('../CommandPalette/CommandPalette.js?v=ec4918c6311cc950');
     if (!document.querySelector('.command-palette[open]')) openCommandPalette();
   };
   let jumpUntil = 0;
@@ -162,12 +162,21 @@ const probingCompanion=companionSession();
 if (bootstrapping) await probingCompanion;
 
 export function mountNavigation(active, { api = new BusinessApi() } = {}) {
+  if(globalThis.chrome?.webview&&!document.documentElement.dataset.nativeCareerLinks){
+    document.documentElement.dataset.nativeCareerLinks='true';
+    document.addEventListener('click',event=>{
+      if(document.body.dataset.careerPage||event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+      const link=event.target.closest('a[href]');if(!link||link.target==='_blank')return;
+      const url=new URL(link.href);if(url.origin!==location.origin||!['/career','/career/'].includes(url.pathname))return;
+      event.preventDefault();globalThis.chrome.webview.postMessage({type:'nebula-workspace-activate',href:url.href});
+    });
+  }
   mountSharedDropdowns();
   if (document.getElementById('nebula-navigation')) return;
   protectRestoredWorkspace();
-  const styles=['/phase11/shared/DesignSystem/components.css?v=aaa21dfee9a5e099', '/phase11/shared/AppNavigation/AppNavigation.css?v=aaa21dfee9a5e099'];
+  const styles=['/phase11/shared/DesignSystem/components.css?v=ec4918c6311cc950', '/phase11/shared/AppNavigation/AppNavigation.css?v=ec4918c6311cc950'];
   for (const href of styles) {
-    if (document.querySelector(`link[href="${href}"],link[href^="/phase11/shared/DesignSystem/workspaces.css?v=aaa21dfee9a5e099"]`)) continue;
+    if (document.querySelector(`link[href="${href}"],link[href^="/phase11/shared/DesignSystem/workspaces.css?v=ec4918c6311cc950"]`)) continue;
     const sheet = document.createElement('link');
     sheet.rel = 'stylesheet';
     sheet.href = href;
@@ -380,7 +389,7 @@ export function mountNavigation(active, { api = new BusinessApi() } = {}) {
     if (!user?.id) return { user: null, role: null };
 
     if (active !== 'read' && 'indexedDB' in window) {
-      import('../Reading/ContinueReading.js?v=aaa21dfee9a5e099').then(module => module.continueReading(user.id)).then(book => {
+      import('../Reading/ContinueReading.js?v=ec4918c6311cc950').then(module => module.continueReading(user.id)).then(book => {
         if (!book || current !== generation) return;
         const url = '/read/' + encodeURIComponent(book.id);
         continueLink.href = url;

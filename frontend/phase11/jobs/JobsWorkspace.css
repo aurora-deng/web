@@ -1,5 +1,6 @@
 body[data-workspace="jobs"]{background:var(--bg);color:var(--text);font-family:system-ui,"Microsoft YaHei",sans-serif}
 .jobs-workspace{max-width:1180px;margin:0 auto;padding:34px 22px 72px;display:grid;gap:22px}
+.jobs-workspace [hidden]{display:none!important}.career-company-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.career-company-grid>button{justify-content:flex-start;padding:20px}.career-pagination{display:flex;justify-content:center;gap:12px;margin:20px 0}
 .jobs-hero{padding:34px;border-radius:24px;background:linear-gradient(135deg,var(--brand-soft),var(--surface));border:1px solid var(--line)}
 .jobs-hero .eyebrow{font-size:12px;letter-spacing:.18em;color:var(--brand-text);margin:0 0 8px}
 .jobs-hero h1{font-size:clamp(28px,4vw,43px);margin:0 0 8px}

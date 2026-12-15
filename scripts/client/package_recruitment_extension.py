@@ -29,44 +29,54 @@ def package(output):
         if content.count(before)!=1:raise RuntimeError('Legacy write boundary changed; package requires review')
         content=content.replace(before,after)
     content=content.replace("text:'C++ 实习助手 · 脚本猫版'","text:'招聘助手 · NEBULA托管版'")
-    content=content.replace("先看匹配条件，再开始收集。已内置你确认过的简历技能。","先采集和复核，再到客户端逐条核对已有会话的消息或已选附件。AI、附件解析与导出尚未接入。")
-    button_boundary="else if(PAUSE_LOCKED_ACTIONS.has(label))el.dataset.pauseLocked='true';return el;};"
-    if content.count(button_boundary)!=1:raise RuntimeError('Legacy button boundary changed; package requires review')
-    content=content.replace(button_boundary,"else if(PAUSE_LOCKED_ACTIONS.has(label))el.dataset.pauseLocked='true';if(/投递|发简历|发附件|发送|AI|解析|导出|备份/.test(label)){el.disabled=true;el.title='本功能正在迁移到 NEBULA 客户端，当前阶段尚未开放';}return el;};")
-    content=content.replace("type:'password','aria-label':'AI API Key'","type:'password',disabled:true,'aria-label':'AI API Key'")
     for before,after in {
-        "if(!p.resumeFile)throw Error('请填写BOSS附件的完整文件名或关键词。');":"/* Preview may collect without an attachment; saving a reviewed client draft still requires its exact name. */",
-        "async function maybeStartDailyStatusSync(force=false,now=Date.now()) {":"async function maybeStartDailyStatusSync(force=false,now=Date.now()) { return false; /* Managed previews never start legacy background communication. */",
-        "async function maybeStartAiPatrol() {":"async function maybeStartAiPatrol() { return false; /* AI data authorization belongs to the client workflow. */",
+        "function saveProfileForm() {":"function saveProfileForm(previewOnly=false,validateOnly=false) {",
+        "if(!p.resumeFile)throw Error('请填写BOSS附件的完整文件名或关键词。');":"if(!previewOnly&&!p.resumeFile)throw Error('请填写BOSS附件的完整文件名或关键词。');",
+        "if(aiKey){GM_setValue(AI_SECRET,aiKey);":"if(aiKey&&!validateOnly){GM_setValue(AI_SECRET,aiKey);",
+        "p.extraQueries=E.resumeQueries(p);panel.querySelector('#cpp-queries')":"p.extraQueries=E.resumeQueries(p);if(!validateOnly)panel.querySelector('#cpp-queries')",
+        "    clearTimeout(draftTimer);draftTimer=null;\n    return mutate(d=>{if(d.runner)":"    if(validateOnly)return Promise.resolve();\n    clearTimeout(draftTimer);draftTimer=null;\n    return mutate(d=>{if(d.runner)",
+        "const latest=read(),result=fn(latest);if(options.reconcile!==false)":"const latest=read(),result=fn(latest);pruneRejectedCandidates(latest);if(options.reconcile!==false)",
+        "  function rememberState(d,job) {":"  function rememberState(d,job) {\n    if(d.candidateFilterExclusions?.token===(d.runner?.token||'manual')&&d.candidateFilterExclusions.keys.includes(job.key||E.key(job)))return null;",
+        "    const byKey=new Map(d.jobs.filter(j=>j.key).map(j=>[j.key,j]));":"    pruneRejectedCandidates(d);\n    const byKey=new Map(d.jobs.filter(j=>j.key).map(j=>[j.key,j]));",
+        "[...db.jobs].filter(j=>(progress===":"[...db.jobs].filter(j=>!j.candidateFiltered&&(progress===",
+        "人工最高优先级：跳过自动筛选与分数线":"人工优先：通过资格与最低分后优先处理",
+        "async function maybeStartDailyStatusSync(force=false,now=Date.now()) {":"async function maybeStartDailyStatusSync(force=false,now=Date.now()) { if(!globalThis.NebulaManagedRecruitment.automationAllowed())return false;",
+        "async function maybeStartAiPatrol() {":"async function maybeStartAiPatrol() { if(!globalThis.NebulaManagedRecruitment.automationAllowed())return false;",
         "async function begin(mode,queue,pipeline=false,options={}) {":"async function begin(mode,queue,pipeline=false,options={}) {\n    if(!['search','review'].includes(mode))globalThis.NebulaManagedRecruitment.beforeAction('legacy_automation');",
-        "}else if(r.pipeline&&r.mode==='review'){":"}else if(r.pipeline&&r.mode==='review'){\n      await stop('JD复核完成，已生成 NEBULA 待确认清单；尚未沟通或投递。');globalThis.NebulaManagedRecruitment.hooks.publishPreview();return;",
-        "worked=true;taskToken=r.token;":"worked=true;taskToken=r.token;\n      if(!['search','review'].includes(r.mode)){await stop('当前托管阶段只恢复搜索和JD复核；外部动作未执行。');return;}",
+        "    const snapshot=read(),candidate=snapshot.runner;if(snapshot.pauseState?.active||!candidate||candidate.owner!==tabId)return {_idle:true,state:snapshot};":"    const snapshot=read(),candidate=snapshot.runner;if(!globalThis.NebulaManagedRecruitment.runnerAllowed(candidate)||snapshot.pauseState?.active||!candidate||candidate.owner!==tabId)return {_idle:true,state:snapshot};",
+        "owner:tabId,page:pageId,heartbeat:Date.now()":"nebulaBrowserSession:globalThis.NebulaManagedRecruitment.browserSession(),nebulaExecutionMode:options.origin==='nebula_preview'?'preview':globalThis.NebulaManagedRecruitment.executionMode(),owner:tabId,page:pageId,heartbeat:Date.now()",
+        "d.runner={...saved,owner:tabId,page:null":"d.runner={...saved,nebulaBrowserSession:globalThis.NebulaManagedRecruitment.browserSession(),nebulaExecutionMode:globalThis.NebulaManagedRecruitment.executionMode(),owner:tabId,page:null",
+        "async function resumeHeldTask() {":"async function resumeHeldTask() {\n    if(!globalThis.NebulaManagedRecruitment.browserSession())throw Error('浏览器任务通道尚未就绪，请稍后手动继续。');",
+        "if(!r||r.token!==token||r.owner!==tabId||r.day!==E.day())":"if(!globalThis.NebulaManagedRecruitment.runnerAllowed(r)||!r||r.token!==token||r.owner!==tabId||r.day!==E.day())",
+        "async function navigate(url,options={}) {":"async function navigate(url,options={}) {\n    const navigationToken=read().runner?.token;if(!navigationToken||!globalThis.NebulaManagedRecruitment.runnerAllowed(read().runner))return;",
+        "location.assign(url);":"if(read().runner?.token===navigationToken&&globalThis.NebulaManagedRecruitment.runnerAllowed(read().runner))location.assign(url);",
+        "async function cleanupExpired(force=false) {":"async function cleanupExpired(force=false) {if(!force&&!globalThis.NebulaManagedRecruitment.browserSession())return 0;",
+        "async function syncLiveState(force=false) {":"async function syncLiveState(force=false) {\n    if(!force&&!globalThis.NebulaManagedRecruitment.browserSession())return false;",
+        "}else if(r.pipeline&&r.mode==='review'){":"}else if(r.pipeline&&r.mode==='review'){\n      if(r.nebulaExecutionMode!=='automation'){await stop('只读预览完成；一键自动投递请使用原插件的一键启动。');globalThis.NebulaManagedRecruitment.hooks.publishPreview();return;}",
+        "async function hold(message='用户已强制暂停。',source='manual') {":"async function hold(message='用户已强制暂停。',source='manual') {\n    await globalThis.NebulaManagedRecruitment.revokeAutomation();",
         "if(document.body)setup();else ensureMounted();":"if(document.body){setup();installRecruitmentWorkbench();}else ensureMounted();",
     }.items():
         if content.count(before)!=1:raise RuntimeError('Legacy preview boundary changed; package requires review')
         content=content.replace(before,after)
-    hook=(ROOT/'client/companion/RecruitmentExtension/confirmed.js').read_text(encoding='utf-8')+'\n'+(ROOT/'client/companion/RecruitmentExtension/workbench.js').read_text(encoding='utf-8')
+    begin_guard="if(!['search','review'].includes(mode))globalThis.NebulaManagedRecruitment.beforeAction('legacy_automation');"
+    content=content.replace(begin_guard,begin_guard+"\n    if(!globalThis.NebulaManagedRecruitment.browserSession())throw Error('浏览器任务通道尚未就绪，请稍后手动启动。');")
+    hook='\n'.join((ROOT/'client/companion/RecruitmentExtension'/name).read_text(encoding='utf-8') for name in ('greeting.js','confirmed.js','qualification.js','automation.js','workbench.js'))
     content=content.replace('  function ensureMounted() {',hook+'\n  function ensureMounted() {')
-    # These two existing primary buttons now request a preview, with the original
-    # search/review pipeline stopping before the communication phase.
-    start="button('一键自动投递（从搜索开始）',()=>runPrimaryAction('一键自动投递（从搜索开始）',async isCurrent=>{await saveProfileForm();if(!isCurrent())return;await begin('search',E.queries(read().profile),true);}))"
-    filtered="button('一键投递已筛选岗位',()=>runPrimaryAction('一键投递已筛选岗位',isCurrent=>applyReady(isCurrent)))"
-    for before,after in [(start,"button('一键投递 · 搜索并预览',()=>globalThis.NebulaManagedRecruitment.hooks.runPreview('search'))"),(filtered,"button('一键投递 · 预览已筛岗位',()=>globalThis.NebulaManagedRecruitment.hooks.runPreview('preview'))")]:
-        if content.count(before)!=1:raise RuntimeError('Legacy primary action changed; package requires review')
-        content=content.replace(before,after)
-    content=content.replace("if(/投递|发简历|发附件|发送|AI|解析|导出|备份/.test(label))","if(!(label.includes('一键投递 · ')||label==='解析并保存')&&/投递|发简历|发附件|发送|AI|解析|导出|备份/.test(label))")
+    button_action="const button=(label,fn)=>{const el=node('button',{type:'button',text:label,onclick:QUEUE_START_ACTIONS.has(label)?()=>runPrimaryAction(label,fn):fn});"
+    if content.count(button_action)!=1:raise RuntimeError('Original button action boundary changed; package requires review')
+    content=content.replace(button_action,"const button=(label,fn)=>{const el=node('button',{type:'button',text:label});el.addEventListener('click',event=>Promise.resolve().then(()=>globalThis.NebulaManagedRecruitment.runPanelAction(label,event,()=>QUEUE_START_ACTIONS.has(label)?runPrimaryAction(label,fn):fn())).catch(e=>{notice(e.message);}));")
     output=output.resolve()
     allowed=(ROOT/'build-client').resolve()
     if not output.is_relative_to(allowed):raise ValueError('Package must stay in the project build-client directory')
     if any(part.is_symlink() or getattr(part,'is_junction',lambda:False)() for part in (output,*output.parents) if part.exists()):raise ValueError('Package cannot use a symbolic link or junction')
     output.mkdir(parents=True,exist_ok=True)
     resources=ROOT/'client/companion/RecruitmentExtension'
-    for name in ('manifest.json','bootstrap.js'):shutil.copyfile(resources/name,output/name)
+    for name in ('manifest.json','bootstrap.js','native-channel.html','native-channel.js','catalog.js'):shutil.copyfile(resources/name,output/name)
     (output/'legacy.js').write_text(content,encoding='utf-8')
     record={'source':'frontend/phase11/jobs/boss-helper.user.js','sourceVersion':'3.23.1','extensionVersion':json.loads((resources/'manifest.json').read_text(encoding='utf-8'))['version'],
-            'sourceSha256':hashlib.sha256(original.encode()).hexdigest(),'mode':'confirmed-only',
+            'sourceSha256':hashlib.sha256(original.encode()).hexdigest(),'mode':'original-pipeline',
             'guardedActions':['send_message','send_resume','account_setting','contact','site_confirmation','legacy_automation'],
-            'files':{name:hashlib.sha256((output/name).read_bytes()).hexdigest() for name in ('manifest.json','bootstrap.js','legacy.js')}}
+            'files':{name:hashlib.sha256((output/name).read_bytes()).hexdigest() for name in ('manifest.json','bootstrap.js','legacy.js','native-channel.html','native-channel.js','catalog.js')}}
     (output/'package.json').write_text(json.dumps(record,indent=2)+'\n',encoding='utf-8')
     return record
 

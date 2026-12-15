@@ -52,8 +52,17 @@ void ClientRuntime::write(bool running) {
     if(!ordinary(temp)||!ordinary(status)) throw std::runtime_error("本机运行记录不能使用链接");
     { std::ofstream out(temp,std::ios::binary|std::ios::trunc);out<<boost::json::serialize(value);out.flush();
       if(!out) throw std::runtime_error("无法保存本机运行状态"); }
-    if(!MoveFileExW(temp.c_str(),status.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
-        throw std::runtime_error("无法原子更新本机运行状态");
+    // A status observer may briefly hold a read handle without delete sharing.
+    // Replacement can report ACCESS_DENIED for such a handle as well. Keep the
+    // old complete file; permanent denial still fails after the bounded wait.
+    for(unsigned attempt=0;;++attempt) {
+        if(!ordinary(temp)||!ordinary(status))throw std::runtime_error("本机运行记录不能使用链接");
+        if(MoveFileExW(temp.c_str(),status.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))break;
+        const auto error=GetLastError();
+        if(attempt==20||(error!=ERROR_SHARING_VIOLATION&&error!=ERROR_LOCK_VIOLATION&&error!=ERROR_ACCESS_DENIED))
+            throw std::runtime_error("无法原子更新本机运行状态");
+        Sleep(10);
+    }
 }
 void ClientRuntime::event(const char* name) {
     SYSTEMTIME now{};GetSystemTime(&now);

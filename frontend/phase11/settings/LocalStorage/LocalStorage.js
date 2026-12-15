@@ -1,5 +1,5 @@
-import {companionSession} from '../../shared/ClientBootstrap/ClientBootstrap.js?v=aaa21dfee9a5e099';
-import {LocalAssistantApi} from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=aaa21dfee9a5e099';
+import {companionSession} from '../../shared/ClientBootstrap/ClientBootstrap.js?v=ec4918c6311cc950';
+import {LocalAssistantApi} from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=ec4918c6311cc950';
 
 export const storageSessionAvailable=session=>session?.available===true&&session.authenticated===true&&/^[0-9]{1,24}$/.test(String(session.accountId||''));
 

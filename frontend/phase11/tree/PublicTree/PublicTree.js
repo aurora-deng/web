@@ -1,9 +1,9 @@
-import { treeApi } from '../TreeApi/TreeApi.js?v=aaa21dfee9a5e099';
-import { wishesApi } from '../../wishes/WishesApi/WishesApi.js?v=aaa21dfee9a5e099';
-import { treeCard, playTreeCard } from '../../wishes/TreeCard/TreeCard.js?v=aaa21dfee9a5e099';
-import { storyText } from '../StoryPreview/StoryPreview.js?v=aaa21dfee9a5e099';
-import { hangingPlaque, mountTreeViewport } from '../TreeViewport/TreeViewport.js?v=aaa21dfee9a5e099';
-import {PublicTreeFeed} from './PublicTreeFeed.js?v=aaa21dfee9a5e099';
+import { treeApi } from '../TreeApi/TreeApi.js?v=ec4918c6311cc950';
+import { wishesApi } from '../../wishes/WishesApi/WishesApi.js?v=ec4918c6311cc950';
+import { treeCard, playTreeCard } from '../../wishes/TreeCard/TreeCard.js?v=ec4918c6311cc950';
+import { storyText } from '../StoryPreview/StoryPreview.js?v=ec4918c6311cc950';
+import { hangingPlaque, mountTreeViewport } from '../TreeViewport/TreeViewport.js?v=ec4918c6311cc950';
+import {PublicTreeFeed} from './PublicTreeFeed.js?v=ec4918c6311cc950';
 const capacity=36;
 
 export function mountPublicTree(root, api, openStory) {

@@ -1,5 +1,5 @@
-import { chatApi } from '../ChatApi/ChatApi.js?v=aaa21dfee9a5e099';
-import { messageIsVisible } from '../MessageVisibility/MessageVisibility.js?v=aaa21dfee9a5e099';
+import { chatApi } from '../ChatApi/ChatApi.js?v=ec4918c6311cc950';
+import { messageIsVisible } from '../MessageVisibility/MessageVisibility.js?v=ec4918c6311cc950';
 
 export function messageThreadRoot(message) {
   if (message.threadRootId) return String(message.threadRootId);

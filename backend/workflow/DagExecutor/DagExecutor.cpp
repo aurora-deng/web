@@ -75,9 +75,9 @@ WorkResult execute(const Node& node, const NodeContext& context, const std::func
 
 class Run {
 public:
-    Run(const WorkflowGraph& graph, RunOptions options, WorkerPool& workers)
+    Run(const WorkflowGraph& graph, RunOptions options, WorkerPool& workers, std::uint64_t parentCall = 0)
         : graph_(graph), options_(std::move(options)), workers_(workers),
-          deadline_(clockNow(options_.now) + options_.timeout), signals_(std::make_shared<Wakeup>()) {
+          deadline_(clockNow(options_.now) + options_.timeout), signals_(std::make_shared<Wakeup>()), parentCall_(parentCall) {
         slots_.resize(graph_.steps().size());
         for (std::size_t i = 0; i < slots_.size(); ++i) slots_[i].result.nodeId = graph_.steps()[i].node.id;
     }
@@ -250,6 +250,14 @@ private:
     void launch(std::size_t index) {
         auto& slot = slots_[index];
         const auto& step = graph_.steps()[index];
+        FunctionTrace::Scope call;
+        TraceCorrelation correlation;
+        if (options_.functionTrace) {
+            try {
+                correlation = {graph_.name(), options_.runId, options_.traceId, step.node.id, options_.browserSessionId, options_.jobId};
+                call = options_.functionTrace->enter(TraceFunction::dispatchNode, correlation, parentCall_);
+            } catch (...) { /* Allocation failure in diagnostics cannot stop dispatch. */ }
+        }
         auto attempt = std::make_shared<Attempt>();
         attempt->start = clockNow(options_.now);
         attempt->deadline = std::min(deadline_, attempt->start + step.node.timeout);
@@ -263,10 +271,21 @@ private:
         transition(index, State::started);
         workers_.submit([node = &step.node, attempt, wakeup = signals_, runId = options_.runId,
                          trace = options_.traceId, key = std::move(key), number = slot.result.attempts, clock = options_.now,
-                         inputs = std::move(inputs)] {
-            const NodeContext context{runId, trace, key, number, attempt->deadline, attempt->stop.get_token(), inputs};
+                         inputs = std::move(inputs), functions = options_.functionTrace,
+                         correlation = std::move(correlation), parent = call.id()] {
+            FunctionTrace::Scope call;
+            if (functions) call = functions->enter(TraceFunction::executeNode, correlation, parent);
+            const NodeContext context{runId, trace, key, number, attempt->deadline, attempt->stop.get_token(), inputs,
+                functions.get(), functions ? &correlation : nullptr, call.id()};
             auto result = execute(*node, context, clock);
             const auto finished = clockNow(clock);
+            if (finished >= context.deadline) call.result(TraceOutcome::timeout);
+            else if (context.stop.stop_requested()) call.result(TraceOutcome::cancelled);
+            else if (result.status == WorkStatus::uncertain) call.result(TraceOutcome::uncertain);
+            else if (result.status != WorkStatus::success) call.result(TraceOutcome::failed);
+            // Finish diagnostics before publishing completion. A caller may
+            // export the trace immediately after run() drains the mailbox.
+            call = FunctionTrace::Scope{};
             {
                 std::lock_guard lock(wakeup->mutex);
                 attempt->completion.emplace(Completion{std::move(result), finished});
@@ -296,6 +315,7 @@ private:
     State stop_{State::pending};
     std::uint64_t lastNs_{};
     std::uint64_t sequence_{};
+    std::uint64_t parentCall_{};
 };
 }
 
@@ -314,6 +334,16 @@ RunResult DagExecutor::run(const WorkflowGraph& graph, RunOptions options) {
         options.timeout > Milliseconds{600000}) throw std::invalid_argument("invalid workflow run");
     if (options.traceId.empty()) options.traceId = newTraceId();
     if (!validTraceId(options.traceId)) throw std::invalid_argument("invalid workflow trace ID");
-    return Run(graph, std::move(options), workers_).start();
+    FunctionTrace::Scope call;
+    if (options.functionTrace) {
+        try { call = options.functionTrace->enter(TraceFunction::dagRun,
+            {graph.name(), options.runId, options.traceId, {}, options.browserSessionId, options.jobId}); }
+        catch (...) { /* Diagnostics do not change workflow admission or execution. */ }
+    }
+    auto result = Run(graph, std::move(options), workers_, call.id()).start();
+    if (result.state == State::cancelled) call.result(TraceOutcome::cancelled);
+    else if (result.state == State::timeout) call.result(TraceOutcome::timeout);
+    else if (result.state != State::success) call.result(TraceOutcome::failed);
+    return result;
 }
 }

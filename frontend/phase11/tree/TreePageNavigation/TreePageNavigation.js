@@ -24,6 +24,7 @@ export class TreePageNavigation {
     root.addEventListener('touchstart',this.touchStart,{passive:true});root.addEventListener('touchend',this.touchEnd,{passive:true});
   }
   blocked(target) {
+    if(this.root.body?.dataset.interestPlugin)return true;
     return this.root.querySelector('dialog[open],.assistant-drawer:not([hidden])')||target?.closest?.('input,textarea,select,button,a,audio,video,[contenteditable=true],#nebula-navigation,.community-sidebar');
   }
   reset(){clearTimeout(this.timer);this.amount=0;this.progress(null);}

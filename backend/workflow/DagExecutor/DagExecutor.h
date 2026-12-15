@@ -2,6 +2,7 @@
 
 #include "../WorkerPool/WorkerPool.h"
 #include "../WorkflowGraph/WorkflowGraph.h"
+#include "../FunctionTrace/FunctionTrace.h"
 
 #include <cstdint>
 
@@ -53,6 +54,9 @@ struct RunOptions {
     std::function<void(const Event&)> onEvent{};
     // Optional monotonic clock for deterministic tests. Called by the scheduler and by workers.
     std::function<Clock::time_point()> now{};
+    // Default-off, bounded local function tracing. No automatic I/O/export.
+    std::shared_ptr<FunctionTrace> functionTrace{};
+    std::string browserSessionId{}, jobId{};
 };
 
 class DagExecutor {

@@ -5,17 +5,18 @@ const root=path.resolve(__dirname,'../..'),STORE='cpp-helper-v1';
 const clone=value=>value===undefined?undefined:structuredClone(value);
 function profile(){return {values:{},changes:[],locks:new Map()};}
 async function world(disk){
-  const marker=[];
+  const marker=[],events=new Map();
   const chrome={storage:{local:{
     async get(key){return Object.fromEntries((Array.isArray(key)?key:[key]).filter(name=>Object.hasOwn(disk.values,name)).map(name=>[name,clone(disk.values[name])]))},
-    async set(value){await new Promise(setImmediate);const changes={};for(const [key,item]of Object.entries(value)){changes[key]={oldValue:clone(disk.values[key]),newValue:clone(item)};disk.values[key]=clone(item);}for(const callback of disk.changes)queueMicrotask(()=>callback(changes,'local'));}
-  },onChanged:{addListener:callback=>disk.changes.push(callback)}},runtime:{getURL:name=>'chrome-extension://synthetic/'+name}};
+    async set(value){await new Promise(setImmediate);const changes={};for(const [key,item]of Object.entries(value)){changes[key]={oldValue:clone(disk.values[key]),newValue:clone(item)};disk.values[key]=clone(item);}for(const callback of disk.changes)queueMicrotask(()=>callback(changes,'local'));},
+    async remove(keys){for(const key of (Array.isArray(keys)?keys:[keys]))delete disk.values[key];}
+  },onChanged:{addListener:callback=>disk.changes.push(callback),removeListener:callback=>{disk.changes=disk.changes.filter(item=>item!==callback);}}},runtime:{getURL:name=>'chrome-extension://synthetic/'+name}};
   const navigator={locks:{request(name,options,callback){const work=typeof options==='function'?options:callback;const next=(disk.locks.get(name)||Promise.resolve()).then(()=>work({name}));disk.locks.set(name,next.catch(()=>{}));return next;}}};
-  const context=vm.createContext({chrome,navigator,structuredClone,TextEncoder,queueMicrotask,document:{createElement:()=>({dataset:{},setAttribute(){},textContent:''}),body:{append:element=>marker.push(element)}},__loadLegacy:async()=>{}});
+  const context=vm.createContext({chrome,navigator,crypto:require('node:crypto').webcrypto,Event,window:{addEventListener(type,fn){if(!events.has(type))events.set(type,[]);events.get(type).push(fn);}},location:{href:'https://www.zhipin.com/job_detail/fixture_1.html'},structuredClone,TextEncoder,queueMicrotask,document:{createElement:()=>({dataset:{},setAttribute(){},textContent:''}),body:{append:element=>marker.push(element)}},__loadLegacy:async()=>{}});
   const source=await fs.readFile(path.join(root,'client/companion/RecruitmentExtension/bootstrap.js'),'utf8');
   assert.equal(source.split("await import(chrome.runtime.getURL('legacy.js'))").length,2);
   await vm.runInContext(source.replace("await import(chrome.runtime.getURL('legacy.js'))",'await __loadLegacy()'),context);
-  return {context,marker};
+  return {context,marker,fire:(type,event)=>{for(const fn of events.get(type)||[])fn(event||{});}};
 }
 (async()=>{
   const checks=[],disk=profile(),a=await world(disk),b=await world(disk);
@@ -30,18 +31,81 @@ async function world(disk){
   assert.throws(()=>a.context.GM_setValue('cpp-helper-ai-secret','synthetic-only'),/NEBULA/);
   assert.throws(()=>a.context.GM_setValue(STORE,{text:'😀'.repeat(600000)}),/上限/);assert.equal(disk.values[STORE].counter,21);checks.push('credentials and oversized UTF-8 records are rejected without overwriting data');
   let blocked=0;a.context.GM_xmlhttpRequest({onerror:()=>blocked++});await new Promise(setImmediate);assert.equal(blocked,1);checks.push('direct external requests are unavailable');
-  for(const action of ['send_message','send_resume','account_setting','contact','site_confirmation','legacy_automation'])assert.throws(()=>a.context.NebulaManagedRecruitment.beforeAction(action),/尚未开放/);checks.push('all packaged external effects require the later client approval path');
+  for(const action of ['send_message','send_resume','account_setting','contact','site_confirmation','legacy_automation'])assert.throws(()=>a.context.NebulaManagedRecruitment.beforeAction(action),/一键启动/);checks.push('opening a plugin document cannot authorize any legacy external effect');
   const folder=path.join(root,'build-client/recruitment-contract');await fs.mkdir(folder,{recursive:true});const output=await fs.mkdtemp(path.join(folder,'package-'));
   execFileSync('python',['scripts/client/package_recruitment_extension.py','--output',output],{cwd:root,stdio:'pipe'});
   const manifest=JSON.parse(await fs.readFile(path.join(output,'manifest.json'),'utf8')),record=JSON.parse(await fs.readFile(path.join(output,'package.json'),'utf8'));
   assert.deepEqual(manifest.permissions,['storage']);assert.deepEqual(manifest.host_permissions,['https://www.zhipin.com/*']);assert.deepEqual(manifest.content_scripts[0].matches,manifest.host_permissions);assert.equal(manifest.content_scripts[0].all_frames,false);
-  const packaged=await fs.readFile(path.join(output,'legacy.js'),'utf8');assert.equal((packaged.match(/NebulaManagedRecruitment\.beforeAction/g)||[]).length,6);assert.equal(record.mode,'confirmed-only');assert.equal(/@(?:connect|require)\s/.test(packaged),false);execFileSync(process.execPath,['--check',path.join(output,'legacy.js')],{stdio:'pipe'});checks.push('local package is BOSS-only with six explicit legacy write boundaries and valid JavaScript');
+  const packaged=await fs.readFile(path.join(output,'legacy.js'),'utf8');assert.equal((packaged.match(/NebulaManagedRecruitment\.beforeAction/g)||[]).length,6);assert.equal(record.mode,'original-pipeline');assert.equal(/@(?:connect|require)\s/.test(packaged),false);execFileSync(process.execPath,['--check',path.join(output,'legacy.js')],{stdio:'pipe'});checks.push('local package is BOSS-only and preserves the original pipeline behind explicit start boundaries');
   const transition=packaged.slice(packaged.indexOf('async function nextPhase(r) {'),packaged.indexOf('async function tick() {'));
   let stopped=0,published=0;const pipeline=vm.createContext({stop:async()=>stopped++,globalThis:{NebulaManagedRecruitment:{hooks:{publishPreview:()=>published++}}}});
-  vm.runInContext(transition,pipeline);await vm.runInContext("nextPhase({pipeline:true,mode:'review'})",pipeline);assert.equal(stopped,1);assert.equal(published,1);checks.push('the original search/review pipeline stops and publishes a preview before its apply transition');
-  const background=vm.createContext({});
+  vm.runInContext(transition,pipeline);await vm.runInContext("nextPhase({pipeline:true,mode:'review',nebulaExecutionMode:'preview'})",pipeline);assert.equal(stopped,1);assert.equal(published,1);checks.push('the separately selected readonly preview still stops before an apply transition');
+  const background=vm.createContext({globalThis:{NebulaManagedRecruitment:{automationAllowed:()=>false}}});
   vm.runInContext(packaged.slice(packaged.indexOf('async function maybeStartDailyStatusSync('),packaged.indexOf('function cleanupStaleRecords(')),background);
   vm.runInContext(packaged.slice(packaged.indexOf('async function maybeStartAiPatrol()'),packaged.indexOf('async function sendResumeOnce(')),background);
-  assert.equal(await vm.runInContext('maybeStartDailyStatusSync(true)',background),false);assert.equal(await vm.runInContext('maybeStartAiPatrol()',background),false);checks.push('legacy daily patrol and AI takeover remain inactive throughout managed previews');
+  assert.equal(await vm.runInContext('maybeStartDailyStatusSync(true)',background),false);assert.equal(await vm.runInContext('maybeStartAiPatrol()',background),false);checks.push('background patrol remains inactive until an explicit original automation start');
+  const managed=a.context.NebulaManagedRecruitment,oldTask={owner:'fixture-tab',mode:'search',heartbeat:1,nebulaBrowserSession:'b'.repeat(64),nebulaExecutionMode:'preview'};
+  assert.equal(managed.runnerAllowed(oldTask),false);
+  assert.throws(()=>managed.nativeDispatch('bind',{id:'invalid'}),/binding/);
+  assert.equal(managed.nativeDispatch('bind',{id:'a'.repeat(64),epoch:'f'.repeat(64)}).bound,true);
+  assert.equal(managed.runnerAllowed(oldTask),false);assert.equal(oldTask.heartbeat,1);
+  assert.equal(managed.runnerAllowed({...oldTask,nebulaBrowserSession:'a'.repeat(64)}),true);
+  checks.push('only an explicitly stamped task from the current native browser lifetime is eligible to run');
+  assert.equal(managed.consumePreviewPermit('preview'),false);let nativePreviews=0;
+  managed.hooks.runPreview=async mode=>{assert.equal(managed.consumePreviewPermit(mode),true);assert.equal(managed.consumePreviewPermit(mode),false);nativePreviews++;};
+  assert.equal((await managed.nativeDispatch('preview',{mode:'preview'})).requested,true);assert.equal(nativePreviews,1);assert.equal(managed.consumePreviewPermit('preview'),false);
+  assert.throws(()=>managed.nativeDispatch('preview',{mode:'send'}),/command/);checks.push('task requests have a single-use native permit and reject page-originated or unknown actions');
+  managed.runFromPanel('preview',new Event('click'));assert.equal(nativePreviews,1);
+  managed.runFromPanel('preview',{isTrusted:true,type:'click'});assert.equal(nativePreviews,1);checks.push('script-created events cannot start a plugin panel task');
+  const channelDisk=profile(),content=await world(channelDisk),bridgeContext=vm.createContext({chrome:content.context.chrome,crypto:require('node:crypto').webcrypto});
+  vm.runInContext(await fs.readFile(path.join(root,'client/companion/RecruitmentExtension/native-channel.js'),'utf8'),bridgeContext);
+  const bridge=bridgeContext.NebulaExtensionBridge,href=content.context.location.href;
+  const take=async id=>{for(let n=0;n<100;n++){await new Promise(setImmediate);const result=bridge.take(id);if(result.done)return result;}throw Error('Synthetic extension storage reply timed out');};
+  assert.equal(bridge.enqueue({id:'bind_1',method:'bind',args:{id:'c'.repeat(64),epoch:'f'.repeat(64)},href}),true);
+  assert.equal((await take('bind_1')).value.bound,true);
+  let localPreviews=0;content.context.NebulaManagedRecruitment.hooks.runPreview=async mode=>{assert.equal(content.context.NebulaManagedRecruitment.consumePreviewPermit(mode),true);localPreviews++;};
+  assert.equal(bridge.enqueue({id:'preview_1',method:'preview',args:{mode:'preview'},href}),true);assert.equal((await take('preview_1')).value.requested,true);assert.equal(localPreviews,1);
+  checks.push('the private extension page invokes the installed content script through extension-only storage');
+  let finishExecute,cancelled=false;
+  content.context.NebulaManagedRecruitment.hooks.nativeExecute=()=>new Promise(resolve=>{finishExecute=resolve;});
+  content.context.NebulaManagedRecruitment.hooks.nativeCancel=()=>{cancelled=true;finishExecute({state:'blocked',clicked:false});return {cancelled:true};};
+  assert.equal(bridge.enqueue({id:'execute_1',method:'execute',args:{},href}),true);for(let n=0;n<100&&!finishExecute;n++)await new Promise(setImmediate);assert.equal(typeof finishExecute,'function');
+  assert.equal(bridge.cancel({id:'cancel_1',method:'cancel',args:{id:'synthetic-execution'},href}),true);
+  assert.equal((await take('execute_1')).value.clicked,false);assert.equal(cancelled,true);checks.push('cancellation reaches the extension while another operation is awaiting its result');
+  content.fire('pagehide',{persisted:true});assert.equal(content.context.NebulaManagedRecruitment.browserSession(),'');content.fire('pageshow',{persisted:true});
+  bridge.reset();assert.equal(bridge.enqueue({id:'bind_restored',method:'bind',args:{id:'d'.repeat(64),epoch:'f'.repeat(64)},href}),true);assert.equal((await take('bind_restored')).value.bound,true);
+  for(let n=0;n<3;n++){content.fire('pagehide',{persisted:true});content.fire('pageshow',{persisted:true});}
+  bridge.reset();assert.equal(bridge.enqueue({id:'bind_repeated',method:'bind',args:{id:'e'.repeat(64),epoch:'f'.repeat(64)},href}),true);assert.equal((await take('bind_repeated')).value.bound,true);checks.push('cached page restoration reattaches the private connection without reusing a stale task binding');
+  const channelHeader=await fs.readFile(path.join(root,'client/companion/ExtensionChannel/ExtensionChannel.h'),'utf8');assert.equal(/CallDevToolsProtocolMethod|Runtime\.enable|Runtime\.evaluate/.test(channelHeader),false);
+  assert.equal(manifest.web_accessible_resources.some(row=>row.resources.some(name=>name.startsWith('native-channel'))),false);checks.push('website debugging and public access to the private extension page are absent');
+  let state={runner:oldTask,pauseState:{active:false}},mutations=0;
+  const runner=vm.createContext({globalThis:{NebulaManagedRecruitment:managed},read:()=>structuredClone(state),tabId:'fixture-tab',pageId:'fixture-page',mutate:async fn=>{mutations++;return fn(state);},E:{clone:structuredClone}});
+  vm.runInContext(packaged.slice(packaged.indexOf('async function claim() {'),packaged.indexOf('function releaseClaimSync() {')),runner);
+  for(let n=0;n<40;n++)assert.equal((await vm.runInContext('claim()',runner))._idle,true);
+  assert.equal(mutations,0);assert.equal(state.runner.heartbeat,1);
+  state.runner.nebulaBrowserSession='a'.repeat(64);const claimed=await vm.runInContext('claim()',runner);assert.equal(claimed.page,'fixture-page');assert.equal(mutations,1);
+  checks.push('repeated idle ticks preserve historical progress without claiming, mutating or navigating it');
+  const original=await fs.readFile(path.join(root,'frontend/phase11/jobs/boss-helper.user.js'),'utf8');state.runner=structuredClone(oldTask);mutations=0;
+  vm.runInContext(original.slice(original.indexOf('async function claim() {'),original.indexOf('function releaseClaimSync() {')),runner);
+  assert.equal((await vm.runInContext('claim()',runner)).page,'fixture-page');assert.equal(mutations,1);
+  checks.push('the unguarded original claim reproduces historical-task activation without a new start');
+  let assigned=0;state.runner={...oldTask,token:'explicit-run',nebulaBrowserSession:'a'.repeat(64)};
+  runner.location={assign:()=>assigned++};runner.sleep=async()=>{state.runner=null;};
+  vm.runInContext(packaged.slice(packaged.indexOf('async function navigate(url,options={}) {'),packaged.indexOf('async function begin(mode,')),runner);
+  await vm.runInContext("navigate('http://127.0.0.1/never-requested-after-pause')",runner);assert.equal(assigned,0);
+  state.runner={...oldTask,token:'explicit-run',nebulaBrowserSession:'a'.repeat(64)};runner.sleep=async()=>{};
+  await vm.runInContext("navigate('http://127.0.0.1/explicit-fixture')",runner);assert.equal(assigned,1);
+  checks.push('a pause during navigation preparation cancels the later location assignment');
+  const freshWorld=await world(disk);assert.equal(freshWorld.context.NebulaManagedRecruitment.browserSession(),'');assert.equal(freshWorld.context.NebulaManagedRecruitment.runnerAllowed(state.runner),false);
+  checks.push('a new extension document waits for native binding even when old records are present');
+  const jdText='Synthetic responsibilities: develop C++ services, test Linux networking, review memory ownership, and document the expected behavior.';
+  const detailWorld=vm.createContext({location:{href},document:{},E:{jobId:url=>/\/job_detail\/([A-Za-z0-9_]+)\.html/.exec(url)?.[1],safeUrl:url=>url},structuredJobData:()=>({}),selectText:(_doc,selectors)=>selectors[0]==='.job-banner h1'?'Synthetic C++ role':selectors[0]==='.sider-company .company-info a'?'Synthetic company':'',all:()=>[{innerText:jdText}],text:()=>'',read:()=>({jobs:[]}),rankingData:()=>({}),publicationData:()=>({})});
+  vm.runInContext(original.slice(original.indexOf('function detailData('),original.indexOf('function communicationIdentity(')),detailWorld);
+  const jd=vm.runInContext('detailData()',detailWorld);assert.equal(jd.complete,true);assert.equal(jd.description,jdText);
+  await content.context.GM_setValue(STORE,{jobs:[jd]});await content.context.NebulaManagedRecruitment.flush();const restored=await world(channelDisk);
+  assert.equal(restored.context.GM_getValue(STORE).jobs[0].description,jdText);
+  const {recruitmentSnapshot}=require('../../client/companion/RecruitmentExtension/workbench.js');
+  const snapshot=recruitmentSnapshot(restored.context.GM_getValue(STORE),'preview_ready','fixture_jd',{classifyReply:()=>({})},()=>false);
+  assert.equal(snapshot.jobs[0].description,jdText);checks.push('a parsed full JD survives extension reload and appears in the bounded client preview');
   console.log(JSON.stringify({passed:true,checks,externalNetwork:false,installedDependencies:false}));
 })().catch(error=>{console.error(error.message);process.exitCode=1;});

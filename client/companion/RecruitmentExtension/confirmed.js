@@ -45,7 +45,7 @@ function createConfirmedRecruitment(io) {
     })();
     return operation.promise;
   }
-  return Object.freeze({prepare,execute,cancel:id=>{const operation=operations.get(id);if(operation)operation.cancelled=true;return {cancelled:!!operation};}});
+  return Object.freeze({prepare,execute,cancel:id=>{const operation=operations.get(id);if(operation)operation.cancelled=true;return {cancelled:!!operation};},cancelAll:()=>{for(const operation of operations.values())operation.cancelled=true;}});
 }
 function installNativeRecruitmentActions() {
   const norm=value=>String(value||'').normalize('NFKC').replace(/\s+/g,' ').trim();
@@ -90,8 +90,25 @@ function installNativeRecruitmentActions() {
     pause:milliseconds=>sleep(milliseconds)
   });
   const hooks=globalThis.NebulaManagedRecruitment.hooks;
-  hooks.nativePrepare=async args=>{const result=await controller.prepare(args);delete result.contextKey;return result;};
-  hooks.nativeExecute=packet=>controller.execute(packet.id,packet.arguments);
-  hooks.nativeCancel=packet=>controller.cancel(packet.id);
+  const greeting=installNativeGreetingActions();
+  hooks.greetingPlan=greeting.plan;hooks.greetingSettings=greeting.settings;
+  const recorded=new Set();
+  hooks.nativePrepare=async args=>{const result=await (args?.kind==='greeting'?greeting:controller).prepare(args);delete result.contextKey;return result;};
+  hooks.nativeExecute=async packet=>{
+    if(packet.arguments?.kind==='greeting')return greeting.execute(packet.id,packet.arguments);
+    const result=await controller.execute(packet.id,packet.arguments);
+    if(result.state==='observed'&&result.clicked&&!recorded.has(packet.id))try{
+      recorded.add(packet.id);
+      await mutate(data=>{const job=data.jobs.find(row=>E.jobId(row.url)===packet.arguments.jobId);if(!job)return;const now=new Date().toISOString();
+        if(packet.arguments.kind==='resume'){Object.assign(job,{status:'submitted',submittedAt:now,attachmentQueueState:'sent',attachmentObservedAt:now,evidence:'NEBULA 在同一会话观察到匹配的我方附件消息；送达未核实'});queueRemove(data,'attachment',job.key);queueRemove(data,'progress',job.key);}
+        else{if(job.status!=='submitted')job.status='contacted';job.contactedAt=job.contactedAt||now;job.evidence='NEBULA 在同一会话观察到匹配的我方文字消息；送达未核实';}
+        job.updatedAt=now;recordCommunication(data,job,'confirmed',job.evidence);
+      });
+      globalThis.NebulaManagedRecruitment.hooks.publishPreview();
+    }catch{result.note+='；插件的本机状态未能更新，请核对原生回执。';}
+    return result;
+  };
+  hooks.nativeCancel=packet=>{const a=controller.cancel(packet.id),b=greeting.cancel(packet.id);return {cancelled:a.cancelled||b.cancelled};};
+  window.addEventListener('pagehide',()=>controller.cancelAll());
 }
 if(typeof module!=='undefined'&&module.exports)module.exports={createConfirmedRecruitment};

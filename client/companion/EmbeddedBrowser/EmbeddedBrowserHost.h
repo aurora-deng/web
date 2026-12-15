@@ -16,12 +16,16 @@ public:
         std::function<void(const std::string&)> reply;
         std::wstring fixtureOrigin; // Native tests only; the app always leaves this empty.
         std::filesystem::path extension; // Fixed packaged extension, never a web command parameter.
+        bool activateExtension=false; // Explicit opt-in; production browsing starts without automation.
+        bool allowGeneralNavigation=false;
+        std::wstring fixtureBrowseOrigin; // Optional second synthetic origin, never an automation target.
+        std::string environmentId; // Native-generated profile identity, never an arbitrary directory.
     };
     explicit EmbeddedBrowserHost(Options options);
     ~EmbeddedBrowserHost();
     void receive(std::wstring_view source,std::string_view message);
-    void tick();void resize();void close();
+    void tick();void resize();void close();void workspaceVisible(bool visible);
 private:
-    struct State;std::shared_ptr<State> state_;
+    struct State;struct Pool;std::shared_ptr<Pool> pool_;
 };
 }

@@ -30,10 +30,11 @@ class RecruitmentApproval final {
         if(arguments.size()!=limits.size())throw std::runtime_error("Unexpected recruitment fields");boost::json::object sorted;
         for(const auto&[name,limit]:limits){const auto value=field(arguments,name.c_str());if(value.size()>limit)throw std::runtime_error("Recruitment field is too long");sorted[name]=value;}
         const auto kind=field(sorted,"kind"),id=field(sorted,"jobId");
-        if(!hex(field(sorted,"contextDigest"))||(kind!="message"&&kind!="resume")||id.empty()||id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")!=std::string::npos)throw std::runtime_error("Unsupported recruitment action");
+        if(!hex(field(sorted,"contextDigest"))||(kind!="message"&&kind!="resume"&&kind!="greeting")||id.empty()||id.size()>128||id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")!=std::string::npos)throw std::runtime_error("Unsupported recruitment action");
         for(const auto*name:{"title","company","recipient"})if(field(sorted,name).find_first_not_of(" \t\r\n")==std::string::npos)throw std::runtime_error("Recruitment recipient must be reviewed");
         if(kind=="message"&&(field(sorted,"message").find_first_not_of(" \t\r\n")==std::string::npos||!field(sorted,"resumeName").empty()))throw std::runtime_error("Message confirmation must contain exactly its reviewed text");
         if(kind=="resume"&&(field(sorted,"resumeName").empty()||field(sorted,"resumeName").find_first_of("/\\:")!=std::string::npos||!field(sorted,"message").empty()))throw std::runtime_error("Attachment confirmation must identify one reviewed filename");
+        if(kind=="greeting"&&(field(sorted,"message")!="boss_account_default_greeting_and_online_resume"||!field(sorted,"resumeName").empty()||field(sorted,"recipient")!="该岗位招聘方"))throw std::runtime_error("Greeting confirmation must identify its exact site-side policy");
         return boost::json::serialize(sorted);
     }
     static void validateBinding(const boost::json::object&row,const RecruitmentBinding&scope){

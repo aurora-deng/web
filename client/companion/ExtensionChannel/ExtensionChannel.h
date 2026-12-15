@@ -1,106 +1,101 @@
 #pragma once
 #include "client/companion/EmbeddedBrowser/WebViewCallbacks.h"
 #include <boost/json.hpp>
-#include <array>
-#include <map>
+#include <chrono>
+#include <functional>
 #include <memory>
 #include <string>
-#include <functional>
 namespace nebula::client {
-// Only the native host calls this channel. No debugging port or website bridge.
+// Commands use our extension's own local page. The recruitment website never
+// receives a debugging session, a host object, or access to extension storage.
 class ExtensionChannel final {
     struct State:std::enable_shared_from_this<State>{
         using Result=std::function<void(bool,boost::json::value)>;
-        ICoreWebView2*view{};std::string extension,frame;std::uint64_t epoch{};bool alive=true;
-        std::function<bool()>current;
-        std::map<std::int64_t,std::string>contexts;
-        std::array<webview::Com<ICoreWebView2DevToolsProtocolEventReceiver>,3>receivers;
-        std::array<EventRegistrationToken,3>tokens{};
-        State(ICoreWebView2*v,std::string id,std::function<bool()>scope):view(v),extension(std::move(id)),current(std::move(scope)){}
-        bool valid()const{return alive&&view&&current();}
-        static std::string text(const boost::json::object&o,const char*key){const auto*p=o.if_contains(key);return p&&p->is_string()?std::string(p->as_string()):std::string{};}
+        ICoreWebView2*main{};ICoreWebView2Environment*environment{};HWND parent{};
+        webview::Com<ICoreWebView2Controller>controller;webview::Com<ICoreWebView2>bridge;
+        std::wstring origin;std::function<bool()>current;std::function<void()>notify,review;Result result;
+        std::uint64_t epoch{},sequence{};std::string pending,activeMethod;bool alive=true,ready{},polling{};
+        EventRegistrationToken navigation{},completion{},notification{};
+        std::chrono::steady_clock::time_point nextPoll{};
+        State(ICoreWebView2*v,ICoreWebView2Environment*env,HWND window,std::string id,std::function<bool()>scope,std::function<void()>changed,std::function<void()>requested):main(v),environment(env),parent(window),origin(L"chrome-extension://"+std::wstring(id.begin(),id.end())+L"/native-channel.html"),current(std::move(scope)),notify(std::move(changed)),review(std::move(requested)){}
+        bool valid()const{return alive&&main&&current();}
+        static std::wstring wide(const std::string&text){const auto count=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text.data(),static_cast<int>(text.size()),nullptr,0);if(count<=0)return {};std::wstring out(count,L'\0');MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text.data(),static_cast<int>(text.size()),out.data(),count);return out;}
         static boost::json::value parse(LPCWSTR raw){
-            if(!raw||wcsnlen(raw,16385)>16384)return {};
-            const auto length=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,raw,-1,nullptr,0,nullptr,nullptr);if(length<=1||length>32768)return {};
-            std::string text(length,'\0');if(!WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,raw,-1,text.data(),length,nullptr,nullptr))return {};text.pop_back();
-            boost::system::error_code error;auto value=boost::json::parse(text,error);return error?boost::json::value{}:value;
+            if(!raw||wcsnlen(raw,65537)>65536)return {};
+            const auto length=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,raw,-1,nullptr,0,nullptr,nullptr);if(length<=1||length>131072)return {};
+            std::string text(length,'\0');if(!WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,raw,-1,text.data(),length,nullptr,nullptr))return {};text.pop_back();boost::system::error_code error;auto value=boost::json::parse(text,error);return error?boost::json::value{}:value;
         }
-        void close(){if(!alive)return;alive=false;for(std::size_t n=0;n<receivers.size();++n){if(receivers[n].value)receivers[n]->remove_DevToolsProtocolEventReceived(tokens[n]);receivers[n].reset();}contexts.clear();frame.clear();view=nullptr;}
-        bool subscribe(){
-            const wchar_t*names[]={L"Runtime.executionContextCreated",L"Runtime.executionContextDestroyed",L"Runtime.executionContextsCleared"};const std::weak_ptr<State>weak=shared_from_this();
-            for(std::size_t n=0;n<receivers.size();++n){
-                if(FAILED(view->GetDevToolsProtocolEventReceiver(names[n],&receivers[n].value)))return false;
-                auto*handler=new webview::Callback<ICoreWebView2DevToolsProtocolEventReceivedEventHandler,ICoreWebView2*,ICoreWebView2DevToolsProtocolEventReceivedEventArgs*>(IID_ICoreWebView2DevToolsProtocolEventReceivedEventHandler,[weak,n](auto*sender,auto*args){
-                    const auto s=weak.lock();if(!s||!s->valid()||s->view!=sender)return S_OK;
-                    LPWSTR raw{};args->get_ParameterObjectAsJson(&raw);auto packet=parse(raw);CoTaskMemFree(raw);if(!packet.is_object())return S_OK;const auto&o=packet.as_object();
-                    if(n==2){s->contexts.clear();return S_OK;}
-                    if(n==1){const auto*p=o.if_contains("executionContextId");if(p&&p->is_int64())s->contexts.erase(p->as_int64());return S_OK;}
-                    const auto*context=o.if_contains("context");if(!context||!context->is_object())return S_OK;const auto&c=context->as_object();
-                    const auto*id=c.if_contains("id"),*aux=c.if_contains("auxData");if(!id||!id->is_int64()||id->as_int64()<=0||!aux||!aux->is_object())return S_OK;
-                    const auto&a=aux->as_object();const auto*isDefault=a.if_contains("isDefault");const auto origin=text(c,"origin"),frame=text(a,"frameId");
-                    if(!isDefault||!isDefault->is_bool()||isDefault->as_bool()||frame.empty()||frame.size()>128||
-                       (origin!="chrome-extension://"+s->extension&&origin!="chrome-extension://"+s->extension+"/"))return S_OK;
-                    if(s->contexts.size()<16)s->contexts[id->as_int64()]=frame;
-                    return S_OK;
-                });
-                const auto code=receivers[n]->add_DevToolsProtocolEventReceived(handler,&tokens[n]);handler->Release();if(FAILED(code))return false;
+        static std::string narrow(LPCWSTR text){if(!text)return {};const auto count=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,text,-1,nullptr,0,nullptr,nullptr);if(count<=1||count>16384)return {};std::string out(count,'\0');WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,text,-1,out.data(),count,nullptr,nullptr);out.pop_back();return out;}
+        bool trusted()const{if(!valid()||!bridge.value)return false;LPWSTR source{};const auto code=bridge->get_Source(&source);const bool allowed=SUCCEEDED(code)&&source&&origin==source;CoTaskMemFree(source);return allowed;}
+        void finish(bool ok,boost::json::value value={}){pending.clear();activeMethod.clear();polling=false;auto done=std::move(result);result={};if(done)done(ok,std::move(value));}
+        void close(){
+            if(!alive)return;alive=false;ready=false;result={};pending.clear();activeMethod.clear();
+            if(bridge.value){bridge->remove_NavigationStarting(navigation);bridge->remove_NavigationCompleted(completion);bridge->remove_WebMessageReceived(notification);bridge->ExecuteScript(L"globalThis.NebulaExtensionBridge?.close()",nullptr);}
+            if(controller.value)controller->Close();bridge.reset();controller.reset();main=nullptr;environment=nullptr;
+        }
+        bool start(){
+            if(!valid()||!environment||!IsWindow(parent))return false;const std::weak_ptr<State>weak=shared_from_this();
+            auto*created=new webview::Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler,HRESULT,ICoreWebView2Controller*>(IID_ICoreWebView2CreateCoreWebView2ControllerCompletedHandler,[weak](HRESULT code,auto*control){
+                const auto s=weak.lock();if(!s||!s->valid()){if(control)control->Close();return S_OK;}
+                if(FAILED(code)||!control)return S_OK;control->AddRef();s->controller.value=control;
+                if(FAILED(control->get_CoreWebView2(&s->bridge.value))||!s->bridge.value)return S_OK;
+                const RECT area{0,0,1,1};control->put_Bounds(area);control->put_IsVisible(FALSE);
+                webview::Com<ICoreWebView2Settings>settings;if(FAILED(s->bridge->get_Settings(&settings.value))||!settings.value)return S_OK;
+                if(FAILED(settings->put_IsWebMessageEnabled(TRUE))||FAILED(settings->put_AreHostObjectsAllowed(FALSE))||FAILED(settings->put_AreDevToolsEnabled(FALSE))||FAILED(settings->put_AreDefaultScriptDialogsEnabled(FALSE)))return S_OK;
+                auto*message=new webview::Callback<ICoreWebView2WebMessageReceivedEventHandler,ICoreWebView2*,ICoreWebView2WebMessageReceivedEventArgs*>(IID_ICoreWebView2WebMessageReceivedEventHandler,[weak](auto*sender,auto*args){
+                    if(const auto owner=weak.lock();owner&&owner->trusted()&&sender==owner->bridge.value){LPWSTR source{},raw{};args->get_Source(&source);args->get_WebMessageAsJson(&raw);
+                        if(source&&owner->origin==source&&raw&&wcsnlen(raw,1025)<=1024){const auto value=parse(raw);if(value.is_object()&&value.as_object().size()==1){const auto*type=value.as_object().if_contains("type");if(type&&type->is_string()){if(type->as_string()=="nebula-extension-catalog-changed"&&owner->notify)owner->notify();else if(type->as_string()=="nebula-extension-greeting-review"&&owner->review)owner->review();}}}CoTaskMemFree(source);CoTaskMemFree(raw);
+                    }return S_OK;
+                });s->bridge->add_WebMessageReceived(message,&s->notification);message->Release();
+                auto*nav=new webview::Callback<ICoreWebView2NavigationStartingEventHandler,ICoreWebView2*,ICoreWebView2NavigationStartingEventArgs*>(IID_ICoreWebView2NavigationStartingEventHandler,[weak](auto*,auto*args){if(const auto owner=weak.lock()){LPWSTR uri{};args->get_Uri(&uri);if(!uri||owner->origin!=uri)args->put_Cancel(TRUE);CoTaskMemFree(uri);}else args->put_Cancel(TRUE);return S_OK;});
+                const auto added=s->bridge->add_NavigationStarting(nav,&s->navigation);nav->Release();if(FAILED(added))return S_OK;
+                auto*done=new webview::Callback<ICoreWebView2NavigationCompletedEventHandler,ICoreWebView2*,ICoreWebView2NavigationCompletedEventArgs*>(IID_ICoreWebView2NavigationCompletedEventHandler,[weak](auto*,auto*args){if(const auto owner=weak.lock();owner&&owner->trusted()){BOOL ok{};args->get_IsSuccess(&ok);owner->ready=ok!=FALSE;}return S_OK;});
+                s->bridge->add_NavigationCompleted(done,&s->completion);done->Release();s->bridge->Navigate(s->origin.c_str());return S_OK;
+            });
+            const auto code=environment->CreateCoreWebView2Controller(parent,created);created->Release();return SUCCEEDED(code);
+        }
+        void navigate(){++epoch;pending.clear();activeMethod.clear();result={};polling=false;if(trusted())bridge->ExecuteScript(L"globalThis.NebulaExtensionBridge?.reset()",nullptr);}
+        bool available()const{return ready&&trusted();}
+        void invoke(const std::string&method,const boost::json::object&arguments,Result done){
+            // A lost handshake must not keep every later handshake behind it.
+            // Supersede only binding reads; never replay or replace an execution.
+            if(method=="bind"&&activeMethod=="bind"&&!pending.empty())navigate();
+            if(!available()||(!pending.empty()&&method!="cancel")||(method!="catalog"&&method!="bind"&&method!="preview"&&method!="automation"&&method!="identify"&&method!="greetingPlan"&&method!="greetingSettings"&&method!="prepare"&&method!="execute"&&method!="cancel")){done(false,{});return;}
+            LPWSTR uri{};main->get_Source(&uri);const auto source=narrow(uri);CoTaskMemFree(uri);if(source.empty()){done(false,{});return;}
+            if(method=="cancel"){
+                const auto input=boost::json::serialize(boost::json::object{{"id","cancel_"+std::to_string(++sequence)},{"method",method},{"args",arguments},{"href",source}});if(input.size()>32768){done(false,{});return;}
+                const auto script=wide("globalThis.NebulaExtensionBridge?.cancel("+input+")");const auto ticket=epoch;const std::weak_ptr<State>weak=shared_from_this();
+                auto*handler=new webview::Callback<ICoreWebView2ExecuteScriptCompletedHandler,HRESULT,LPCWSTR>(IID_ICoreWebView2ExecuteScriptCompletedHandler,[weak,ticket,done](HRESULT code,LPCWSTR raw){const auto s=weak.lock();const auto value=parse(raw);const bool ok=s&&s->epoch==ticket&&s->trusted()&&SUCCEEDED(code)&&value.is_bool()&&value.as_bool();done(ok,boost::json::object{{"cancelled",ok}});return S_OK;});
+                const auto code=bridge->ExecuteScript(script.c_str(),handler);handler->Release();if(FAILED(code))done(false,{});return;
             }
-            auto*handler=new webview::Callback<ICoreWebView2CallDevToolsProtocolMethodCompletedHandler,HRESULT,LPCWSTR>(IID_ICoreWebView2CallDevToolsProtocolMethodCompletedHandler,[](HRESULT,LPCWSTR){return S_OK;});
-            const auto code=view->CallDevToolsProtocolMethod(L"Runtime.enable",L"{}",handler);handler->Release();return SUCCEEDED(code);
+            pending="request_"+std::to_string(epoch)+"_"+std::to_string(++sequence);activeMethod=method;result=std::move(done);const auto ticket=epoch;const auto id=pending;
+            const auto input=boost::json::serialize(boost::json::object{{"id",id},{"method",method},{"args",arguments},{"href",source}});if(input.size()>32768){finish(false);return;}
+            const auto script=wide("globalThis.NebulaExtensionBridge?.enqueue("+input+")");const std::weak_ptr<State>weak=shared_from_this();
+            auto*handler=new webview::Callback<ICoreWebView2ExecuteScriptCompletedHandler,HRESULT,LPCWSTR>(IID_ICoreWebView2ExecuteScriptCompletedHandler,[weak,ticket,id](HRESULT code,LPCWSTR raw){if(const auto s=weak.lock();s&&s->epoch==ticket&&s->pending==id){const auto value=parse(raw);if(FAILED(code)||!s->trusted()||!value.is_bool()||!value.as_bool())s->finish(false);}return S_OK;});
+            const auto code=bridge->ExecuteScript(script.c_str(),handler);handler->Release();if(FAILED(code))finish(false);
         }
-        void navigate(){++epoch;frame.clear();contexts.clear();}
-        void documentReady(){
-            if(!valid())return;const auto ticket=epoch;const std::weak_ptr<State>weak=shared_from_this();
-            auto*handler=new webview::Callback<ICoreWebView2CallDevToolsProtocolMethodCompletedHandler,HRESULT,LPCWSTR>(IID_ICoreWebView2CallDevToolsProtocolMethodCompletedHandler,[weak,ticket](HRESULT hr,LPCWSTR raw){
-                if(const auto s=weak.lock();s&&s->valid()&&s->epoch==ticket&&SUCCEEDED(hr)){
-                    const auto packet=parse(raw);if(!packet.is_object())return S_OK;const auto*tree=packet.as_object().if_contains("frameTree");if(!tree||!tree->is_object())return S_OK;
-                    const auto*f=tree->as_object().if_contains("frame");if(!f||!f->is_object())return S_OK;const auto id=text(f->as_object(),"id");if(!id.empty()&&id.size()<=128)s->frame=id;
-                }return S_OK;
+        void tick(){
+            const auto now=std::chrono::steady_clock::now();if(pending.empty()||polling||now<nextPoll||!available())return;polling=true;nextPoll=now+std::chrono::milliseconds(80);
+            const auto ticket=epoch;const auto id=pending;const std::weak_ptr<State>weak=shared_from_this();const auto script=wide("globalThis.NebulaExtensionBridge?.take("+boost::json::serialize(boost::json::value(id))+")");
+            auto*handler=new webview::Callback<ICoreWebView2ExecuteScriptCompletedHandler,HRESULT,LPCWSTR>(IID_ICoreWebView2ExecuteScriptCompletedHandler,[weak,ticket,id](HRESULT code,LPCWSTR raw){
+                if(const auto s=weak.lock();s&&s->epoch==ticket&&s->pending==id){s->polling=false;auto value=parse(raw);if(FAILED(code)||!s->trusted()||!value.is_object()){s->finish(false);return S_OK;}
+                    const auto&o=value.as_object();const auto*done=o.if_contains("done");if(!done||!done->is_bool()){s->finish(false);return S_OK;}if(done->as_bool()){const auto*ok=o.if_contains("ok"),*body=o.if_contains("value");s->finish(ok&&ok->is_bool()&&ok->as_bool(),body?*body:boost::json::value{});}}
+                return S_OK;
             });
-            view->CallDevToolsProtocolMethod(L"Page.getFrameTree",L"{}",handler);handler->Release();
-        }
-        bool available()const{if(!valid()||frame.empty())return false;for(const auto&[id,parent]:contexts)if(parent==frame)return true;return false;}
-        void invoke(const std::string&method,const boost::json::object&arguments,Result result){
-            if((method!="prepare"&&method!="execute"&&method!="cancel")||!available()){result(false,{});return;}
-            std::int64_t context{};for(const auto&[id,parent]:contexts)if(parent==frame){if(context){result(false,{});return;}context=id;}
-            const auto ticket=epoch;const std::weak_ptr<State>weak=shared_from_this();
-            const auto expression="globalThis.NebulaManagedRecruitment.nativeDispatch("+boost::json::serialize(boost::json::value(method))+","+boost::json::serialize(arguments)+")";
-            const auto parameters=boost::json::serialize(boost::json::object{{"expression",expression},{"contextId",context},{"returnByValue",true},{"awaitPromise",true}});
-            const int count=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,parameters.data(),static_cast<int>(parameters.size()),nullptr,0);if(count<=0){result(false,{});return;}std::wstring wide(count,L'\0');MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,parameters.data(),static_cast<int>(parameters.size()),wide.data(),count);
-            auto*handler=new webview::Callback<ICoreWebView2CallDevToolsProtocolMethodCompletedHandler,HRESULT,LPCWSTR>(IID_ICoreWebView2CallDevToolsProtocolMethodCompletedHandler,[weak,ticket,context,result](HRESULT hr,LPCWSTR raw){
-                const auto s=weak.lock();if(!s||!s->valid()||s->epoch!=ticket||!s->contexts.contains(context)){result(false,{});return S_OK;}
-                auto packet=parse(raw);if(FAILED(hr)||!packet.is_object()||packet.as_object().contains("exceptionDetails")){result(false,{});return S_OK;}
-                const auto*r=packet.as_object().if_contains("result");const auto*v=r&&r->is_object()?r->as_object().if_contains("value"):nullptr;
-                if(!v||!v->is_object()){result(false,{});return S_OK;}result(true,*v);return S_OK;
-            });
-            const auto code=view->CallDevToolsProtocolMethod(L"Runtime.evaluate",wide.c_str(),handler);handler->Release();if(FAILED(code))result(false,{});
-        }
-        void identify(Result result){
-            if(!available()){result(false,{});return;}
-            std::int64_t context{};for(const auto&[id,parent]:contexts)if(parent==frame){if(context){result(false,{});return;}context=id;}
-            const auto ticket=epoch;const std::weak_ptr<State>weak=shared_from_this();
-            const auto parameters=boost::json::serialize(boost::json::object{{"expression","globalThis.NebulaManagedRecruitment?.nativeIdentify()"},{"contextId",context},{"returnByValue",true},{"awaitPromise",false}});
-            const std::wstring wide(parameters.begin(),parameters.end());
-            auto*handler=new webview::Callback<ICoreWebView2CallDevToolsProtocolMethodCompletedHandler,HRESULT,LPCWSTR>(IID_ICoreWebView2CallDevToolsProtocolMethodCompletedHandler,[weak,ticket,context,result](HRESULT hr,LPCWSTR raw){
-                const auto s=weak.lock();if(!s||!s->valid()||s->epoch!=ticket||!s->contexts.contains(context)){result(false,{});return S_OK;}
-                auto packet=parse(raw);if(FAILED(hr)||!packet.is_object()||packet.as_object().contains("exceptionDetails")){result(false,{});return S_OK;}
-                const auto*r=packet.as_object().if_contains("result");const auto*v=r&&r->is_object()?r->as_object().if_contains("value"):nullptr;
-                if(!v||!v->is_object()){result(false,{});return S_OK;}const auto&o=v->as_object();const auto*own=o.if_contains("extensionWorld");
-                if(o.size()!=3||!own||!own->is_bool()||!own->as_bool()||text(o,"version")!="3.24.0"||text(o,"mode")!="confirmed-only"){result(false,{});return S_OK;}
-                result(true,*v);return S_OK;
-            });
-            const auto code=view->CallDevToolsProtocolMethod(L"Runtime.evaluate",wide.c_str(),handler);handler->Release();if(FAILED(code))result(false,{});
+            const auto code=bridge->ExecuteScript(script.c_str(),handler);handler->Release();if(FAILED(code))finish(false);
         }
     };
     std::shared_ptr<State>state_;
 public:
-    ExtensionChannel(ICoreWebView2*view,std::string id,std::function<bool()>current):state_(std::make_shared<State>(view,std::move(id),std::move(current))){}
+    ExtensionChannel(ICoreWebView2*view,ICoreWebView2Environment*environment,HWND parent,std::string id,std::function<bool()>current,std::function<void()>notify={},std::function<void()>review={}):state_(std::make_shared<State>(view,environment,parent,std::move(id),std::move(current),std::move(notify),std::move(review))){}
     ~ExtensionChannel(){state_->close();}
-    bool start(){return state_->subscribe();}
+    bool start(){return state_->start();}
     void navigate(){state_->navigate();}
-    void documentReady(){state_->documentReady();}
-    void identify(State::Result result){state_->identify(std::move(result));}
+    void documentReady(){}
     bool available()const{return state_->available();}
+    bool idle()const{return state_->pending.empty();}
+    void tick(){state_->tick();}
+    void identify(State::Result result){state_->invoke("identify",{},std::move(result));}
     void invoke(const std::string&method,const boost::json::object&arguments,State::Result result){state_->invoke(method,arguments,std::move(result));}
 };
 }

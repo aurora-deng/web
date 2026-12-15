@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <span>
 #include <stop_token>
@@ -10,6 +11,8 @@
 #include <vector>
 
 namespace nebula::workflow {
+class FunctionTrace;
+struct TraceCorrelation;
 using Clock = std::chrono::steady_clock;
 using Milliseconds = std::chrono::milliseconds;
 
@@ -38,6 +41,11 @@ struct NodeContext {
     Clock::time_point deadline;
     std::stop_token stop;
     std::span<const DependencyValue> inputs;
+    // Optional instrumentation is borrowed only for the execute callback.
+    // The worker retains its collector and correlation until the callback exits.
+    FunctionTrace* functionTrace{};
+    const TraceCorrelation* functionCorrelation{};
+    std::uint64_t functionCallId{};
 };
 
 struct Node {

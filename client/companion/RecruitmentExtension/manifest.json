@@ -1,11 +1,37 @@
 {
   "manifest_version": 3,
   "name": "NEBULA 招聘助手",
-  "version": "3.24.0",
-  "description": "本机预装招聘助手；已有会话的消息与已选附件须在客户端逐条核对确认。",
-  "permissions": ["storage"],
-  "host_permissions": ["https://www.zhipin.com/*"],
-  "content_scripts": [{"matches": ["https://www.zhipin.com/*"], "js": ["bootstrap.js"], "run_at": "document_idle", "all_frames": false}],
-  "web_accessible_resources": [{"resources": ["legacy.js"], "matches": ["https://www.zhipin.com/*"]}],
-  "content_security_policy": {"extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'"}
+  "version": "3.28.1",
+  "description": "保留原插件的一键搜索、筛选、沟通投递与回复巡检；按用户启动和原有设置运行。",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.zhipin.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.zhipin.com/*"
+      ],
+      "js": [
+        "bootstrap.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "legacy.js"
+      ],
+      "matches": [
+        "https://www.zhipin.com/*"
+      ]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'"
+  }
 }

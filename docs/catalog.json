@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-12-12",
+  "generated": "2026-12-15",
   "scope": "public human-readable documents; raw evidence and local account files excluded",
   "documents": [
     {
@@ -1054,8 +1054,38 @@
       "kind": "document"
     },
     {
+      "path": "docs/function3/function381-browser-lifecycle.md",
+      "title": "Function3.8.1：浏览器显隐、导航与任务生命周期",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
+      "path": "docs/function3/function381-capability-audit-20261215.md",
+      "title": "Function3.8.1 总体能力与工具验收核对（2026-12-15）",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
+      "path": "docs/function3/function381-plugin-parity.md",
+      "title": "原招聘插件功能保留检查",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
+      "path": "docs/function3/function381-remaining-tasks.md",
+      "title": "Function3.8.1 持续任务与验收账本",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
       "path": "docs/function3/function381.md",
       "title": "Function3.8.1：桌面内嵌浏览器与前端体验",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
+      "path": "docs/function3/interest-plugin-sdk.md",
+      "title": "兴趣插件开发接口（第一版）",
       "category": "function3",
       "kind": "document"
     },
@@ -1122,6 +1152,12 @@
     {
       "path": "docs/function3/ux-v26-implementation.md",
       "title": "NEBULA UX v2.6 实施记录",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
+      "path": "docs/function3/visual-workflow-execution.md",
+      "title": "可视化工作流执行与调用追踪",
       "category": "function3",
       "kind": "document"
     },

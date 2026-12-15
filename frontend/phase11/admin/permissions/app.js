@@ -1,7 +1,7 @@
-import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=aaa21dfee9a5e099';
-import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=aaa21dfee9a5e099';
-import { adminApi } from '../AdminApi/AdminApi.js?v=aaa21dfee9a5e099';
-import { sharedApi } from '../../shared/SharedApi/SharedApi.js?v=aaa21dfee9a5e099';
+import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=ec4918c6311cc950';
+import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=ec4918c6311cc950';
+import { adminApi } from '../AdminApi/AdminApi.js?v=ec4918c6311cc950';
+import { sharedApi } from '../../shared/SharedApi/SharedApi.js?v=ec4918c6311cc950';
 const api = new BusinessApi(), $ = id => document.getElementById(id);
 let rows = [], cursor = '0', pending, loading = false, writing = false, generation = 0, currentUser;
 const roleNames = {user:'普通用户', moderator:'内容管理员', administrator:'站点管理员'};

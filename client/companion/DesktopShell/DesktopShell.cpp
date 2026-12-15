@@ -11,6 +11,7 @@
 #include <functional>
 #include <thread>
 #include <stdexcept>
+#include <boost/json.hpp>
 #ifdef NEBULA_HAS_WEBVIEW2
 #include <WebView2.h>
 #include "client/companion/EmbeddedBrowser/EmbeddedBrowserHost.h"
@@ -39,6 +40,8 @@ struct Desktop:std::enable_shared_from_this<Desktop> {
     std::filesystem::path data;std::wstring origin;Com<ICoreWebView2Controller> controller;Com<ICoreWebView2Controller3> scaling;Com<ICoreWebView2> view;
     EventRegistrationToken navigation{},completion{},newWindow{},webMessage{};bool closing{},runtimeAvailable{},hasTray{};
     std::unique_ptr<EmbeddedBrowserHost> browser;
+    Com<ICoreWebView2Environment> environment;Com<ICoreWebView2Controller>careerController;Com<ICoreWebView2Controller3>careerScaling;Com<ICoreWebView2>careerView;
+    EventRegistrationToken careerNavigation{},careerCompletion{},careerMessage{},careerPopup{};bool careerActive{},careerWanted{},careerCreating{};std::wstring careerTarget;BrowserIdentity careerOwner;
     std::wstring error=L"正在加载桌面界面…";
     Desktop(ProxyServer& p,SingleInstance& i,std::filesystem::path d):proxy(p),instance(i),data(std::move(d)){
         const auto url=proxy.launchUrl();origin=std::wstring(url.begin(),url.begin()+url.find('/',7));
@@ -55,10 +58,11 @@ struct Desktop:std::enable_shared_from_this<Desktop> {
            <<",\"rasterizationScale\":"<<raster<<",\"zoomFactor\":"<<zoom<<"}";
     }
     void fail(const wchar_t* message,const char* state){error=message;status(state);InvalidateRect(window,nullptr,TRUE);}
-    void show(){ShowWindow(window,SW_RESTORE);SetForegroundWindow(window);if(controller.value)controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);status("activated");}
-    void resize(){if(controller.value){RECT r{};GetClientRect(window,&r);controller->put_Bounds(r);}if(browser)browser->resize();}
-    void close(){if(closing)return;closing=true;browser.reset();if(view.value){view->remove_NavigationStarting(navigation);view->remove_NavigationCompleted(completion);view->remove_NewWindowRequested(newWindow);view->remove_WebMessageReceived(webMessage);}if(controller.value)controller->Close();view.reset();scaling.reset();controller.reset();}
+    void show(){ShowWindow(window,SW_RESTORE);SetForegroundWindow(window);auto*active=careerActive?careerController.value:controller.value;if(active)active->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);status("activated");}
+    void resize(){RECT r{};GetClientRect(window,&r);if(controller.value)controller->put_Bounds(r);if(careerController.value)careerController->put_Bounds(r);if(browser)browser->resize();}
+    void close(){if(closing)return;closing=true;browser.reset();releaseCareer();if(view.value){view->remove_NavigationStarting(navigation);view->remove_NavigationCompleted(completion);view->remove_NewWindowRequested(newWindow);view->remove_WebMessageReceived(webMessage);}if(controller.value)controller->Close();view.reset();scaling.reset();controller.reset();environment.reset();}
     bool local(const std::wstring& uri)const{return uri.starts_with(origin+L"/");}
+    #include "CareerWorkspace.ipp"
     void attach(ICoreWebView2Controller* created) {
         if(closing||!IsWindow(window)){created->Close();return;}
         created->AddRef();controller.value=created;
@@ -77,19 +81,20 @@ struct Desktop:std::enable_shared_from_this<Desktop> {
             [weak](){if(auto s=weak.lock())return s->proxy.browserIdentity();return BrowserIdentity{};},
             [weak](const std::string&json){if(auto s=weak.lock();s&&!s->closing&&s->view.value){
                 const auto n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,json.data(),static_cast<int>(json.size()),nullptr,0);
-                if(n>0){std::wstring text(n,L'\0');MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,json.data(),static_cast<int>(json.size()),text.data(),n);s->view->PostWebMessageAsJson(text.c_str());}
-            }},{},std::filesystem::path(executable).parent_path()/L"browser-runtime/RecruitmentExtension"});
+                if(n>0){std::wstring text(n,L'\0');MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,json.data(),static_cast<int>(json.size()),text.data(),n);auto*target=s->careerView.value?s->careerView.value:s->view.value;target->PostWebMessageAsJson(text.c_str());}
+            }},{},std::filesystem::path(executable).parent_path()/L"browser-runtime/RecruitmentExtension",false,true,{}});
+        browser->workspaceVisible(false);
         auto* message=new Callback<ICoreWebView2WebMessageReceivedEventHandler,ICoreWebView2*,ICoreWebView2WebMessageReceivedEventArgs*>(L"{57213f19-00e6-49fa-8e07-898ea01ecbd2}",[weak](auto* sender,auto* args){
             if(auto s=weak.lock();s&&!s->closing&&sender==s->view.value&&s->browser){
                 LPWSTR source{},raw{};args->get_Source(&source);args->get_WebMessageAsJson(&raw);
                 if(source&&raw&&s->local(source)&&wcsnlen(raw,4097)<=4096){
                     const auto n=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,raw,-1,nullptr,0,nullptr,nullptr);
-                    if(n>0&&n<=4097){std::string json(n,'\0');WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,raw,-1,json.data(),n,nullptr,nullptr);json.pop_back();s->browser->receive(source,json);}
+                    if(n>0&&n<=4097){std::string json(n,'\0');WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,raw,-1,json.data(),n,nullptr,nullptr);json.pop_back();if(!s->workspaceMessage(json))s->browser->receive(source,json);}
                 }CoTaskMemFree(source);CoTaskMemFree(raw);
             }return S_OK;});
         view->add_WebMessageReceived(message,&webMessage);message->Release();
         auto* nav=new Callback<ICoreWebView2NavigationStartingEventHandler,ICoreWebView2*,ICoreWebView2NavigationStartingEventArgs*>(L"{9adbe429-f36d-432b-9ddc-f8881fbd76e3}",[weak](auto*,auto* args){
-            if(auto s=weak.lock()){LPWSTR uri{};args->get_Uri(&uri);const bool allowed=uri&&s->local(uri);CoTaskMemFree(uri);if(!allowed)args->put_Cancel(TRUE);else if(s->browser)s->browser->close();}return S_OK;});
+            if(auto s=weak.lock()){LPWSTR uri{};args->get_Uri(&uri);const std::wstring target=uri?uri:L"";CoTaskMemFree(uri);if(!s->local(target))args->put_Cancel(TRUE);else if(s->careerUrl(target)){args->put_Cancel(TRUE);s->openCareer(target);}else{s->careerWanted=false;s->presentCareer(false);}}return S_OK;});
         view->add_NavigationStarting(nav,&navigation);nav->Release();
         auto* done=new Callback<ICoreWebView2NavigationCompletedEventHandler,ICoreWebView2*,ICoreWebView2NavigationCompletedEventArgs*>(L"{d33a35bf-1c49-4f98-93ab-006e0533fe1c}",[weak](auto*,auto* args){
             if(auto s=weak.lock()){BOOL ok{};args->get_IsSuccess(&ok);s->status(ok?"ready":"navigation_failed");}return S_OK;});
@@ -113,7 +118,7 @@ struct Desktop:std::enable_shared_from_this<Desktop> {
         if(!runtimeAvailable||!create){fail(L"未检测到 WebView2 Runtime。请按微软官方指引安装后重试；不会自动安装。","runtime_missing");return;}
         const auto self=shared_from_this();
         auto* handler=new Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler,HRESULT,ICoreWebView2Environment*>(L"{4e8a3389-c9d8-4bd2-b6b5-124fee6cc14d}",[self](HRESULT hr,auto* environment){
-            if(self->closing)return S_OK;if(FAILED(hr)||!environment){self->fail(L"WebView2 环境初始化失败。","environment_failed");return S_OK;}
+            if(self->closing)return S_OK;if(FAILED(hr)||!environment){self->fail(L"WebView2 环境初始化失败。","environment_failed");return S_OK;}environment->AddRef();self->environment.value=environment;
             auto* next=new Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler,HRESULT,ICoreWebView2Controller*>(L"{6c4819f3-c9b7-4260-8127-c9f5bde7f68c}",[self](HRESULT code,auto* control){
                 if(self->closing)return S_OK;
                 if(SUCCEEDED(code)&&control)self->attach(control);else self->fail(L"桌面窗口初始化失败。","controller_failed");return S_OK;});
@@ -132,11 +137,12 @@ LRESULT CALLBACK procedure(HWND window,UINT message,WPARAM w,LPARAM l) {
         const auto* suggested=reinterpret_cast<const RECT*>(l);
         SetWindowPos(window,nullptr,suggested->left,suggested->top,suggested->right-suggested->left,suggested->bottom-suggested->top,SWP_NOZORDER|SWP_NOACTIVATE);
         if(s->controller.value)s->controller->NotifyParentWindowPositionChanged();
+        if(s->careerController.value)s->careerController->NotifyParentWindowPositionChanged();
         s->resize();s->status("dpi_changed");return 0;
     }
-    if(message==WM_MOVE){if(s->controller.value)s->controller->NotifyParentWindowPositionChanged();if(s->browser)s->browser->resize();}
+    if(message==WM_MOVE){if(s->controller.value)s->controller->NotifyParentWindowPositionChanged();if(s->careerController.value)s->careerController->NotifyParentWindowPositionChanged();if(s->browser)s->browser->resize();}
     if(message==WM_CLOSE){if(s->hasTray)ShowWindow(window,SW_HIDE);else s->proxy.stop();return 0;}
-    if(message==WM_TIMER){if(s->instance.consumeActivation())s->show();if(s->browser)s->browser->tick();return 0;}
+    if(message==WM_TIMER){if(s->instance.consumeActivation())s->show();s->checkCareerOwner();if(s->browser)s->browser->tick();return 0;}
     if(message==WM_PAINT){PAINTSTRUCT p{};const auto dc=BeginPaint(window,&p);RECT r{};GetClientRect(window,&r);r.left+=28;r.top+=28;DrawTextW(dc,s->error.c_str(),-1,&r,DT_WORDBREAK);EndPaint(window,&p);return 0;}
     if(message==notify&&l==WM_LBUTTONDBLCLK){s->show();return 0;}
     if(message==notify&&l==WM_RBUTTONUP){const auto menu=CreatePopupMenu();AppendMenuW(menu,MF_STRING,1,L"打开 NEBULA");AppendMenuW(menu,MF_STRING,2,L"设置");AppendMenuW(menu,MF_STRING,3,L"退出");POINT p{};GetCursorPos(&p);SetForegroundWindow(window);const auto chosen=TrackPopupMenu(menu,TPM_RETURNCMD,p.x,p.y,0,window,nullptr);DestroyMenu(menu);if(chosen==1||chosen==2)s->show();if(chosen==2&&s->view.value)s->view->Navigate((s->origin+L"/me/settings").c_str());if(chosen==3)s->proxy.stop();return 0;}
@@ -150,7 +156,7 @@ void runDesktopShell(ProxyServer& proxy,const std::filesystem::path& data,Single
     struct Apartment{~Apartment(){CoUninitialize();}} apartment;
     WNDCLASSW type{};type.lpfnWndProc=procedure;type.hInstance=GetModuleHandleW(nullptr);type.lpszClassName=L"NebulaDesktopWindow";type.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);type.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));
     RegisterClassW(&type);auto state=std::make_shared<Desktop>(proxy,instance,data);
-    state->window=CreateWindowExW(0,type.lpszClassName,L"NEBULA",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1200,820,nullptr,nullptr,type.hInstance,state.get());
+    state->window=CreateWindowExW(0,type.lpszClassName,L"NEBULA",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,1200,820,nullptr,nullptr,type.hInstance,state.get());
     if(!state->window)throw std::runtime_error("无法创建桌面窗口");
     const auto dpi=GetDpiForWindow(state->window);
     MONITORINFO monitor{sizeof(MONITORINFO)};

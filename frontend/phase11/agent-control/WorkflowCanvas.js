@@ -15,6 +15,8 @@
     { type: "boss.submit_application", label: "投递申请", effect: "external", color: "red", defaults: { jobId: "", resumeId: "", message: "" } },
     { type: "boss.verify_receipt", label: "核验回执", effect: "read", color: "green", defaults: { jobId: "" } },
     { type: "observe.record", label: "记录调用轨迹", effect: "read", color: "green", defaults: { operation: "boss.workflow" } },
+    { type: "agent.skill", label: "调用只读技能", effect: "read", color: "blue", defaults: { skillId: "fleet.fleet.overview", parameters: { entity: "tasks", limit: 16 } } },
+    { type: "embody.coordinate", label: "具身协作模拟", effect: "read", color: "purple", defaults: { frameState: "unknown", approved: false } },
   ];
   const byType = new Map(NODE_TYPES.map((item) => [item.type, item]));
   const STORAGE = "nebula.agent-control.workflow.v1";
@@ -161,7 +163,7 @@
     reset.addEventListener("click", () => { if(!confirm("重置会替换当前账号的本机工作流草稿。需要留存时，请先复制定义。确定重置？"))return;loadProblem="";originalDraft="";definition = starter(); selected = definition.nodes[0]?.id || ""; emit(); render(); });
     exportButton.addEventListener("click", async () => { try { await navigator.clipboard.writeText(loadProblem&&originalDraft?originalDraft:JSON.stringify(definition, null, 2)); status.textContent = "定义已复制"; } catch { status.textContent = "剪贴板暂不可用"; } });
     emit(); render();
-    return { getDefinition: () => clone(definition), setDefinition(value) { if(loadProblem)return false;let next;try{next=sanitize(value);}catch(error){status.textContent=error.message;return false;}definition=next;selected = definition.nodes[0]?.id || "";emit();render();return true; } };
+    return { getDefinition: () => clone(definition), setNodeState(id,state) { if(!['running','success','failed','cancelled','awaiting_confirmation'].includes(state))return;const card=cards.get(id);if(card){card.dataset.executionState=state;card.setAttribute('aria-description',state);} }, setDefinition(value) { if(loadProblem)return false;let next;try{next=sanitize(value);}catch(error){status.textContent=error.message;return false;}definition=next;selected = definition.nodes[0]?.id || "";emit();render();return true; } };
   }
   globalThis.NebulaWorkflowCanvas = { mount, nodeTypes: NODE_TYPES.map(clone) };
 })();

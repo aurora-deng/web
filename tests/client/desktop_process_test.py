@@ -29,6 +29,7 @@ def wait_state(path,child):
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--binary',type=Path,required=True)
+    parser.add_argument('--frontend',type=Path,default=ROOT/'frontend/phase11',help='Use the exact frozen candidate frontend when provided')
     parser.add_argument('--desktop-window',action='store_true',help='Use the existing Runtime with a disposable WebView profile')
     parser.add_argument('--output',type=Path,required=True);args=parser.parse_args()
     binary=args.binary.resolve();base=ROOT/'build-client/process-smoke';base.mkdir(parents=True,exist_ok=True)
@@ -38,7 +39,7 @@ def main():
         if not condition:raise RuntimeError(name)
         report['checks'].append(name)
     def command(root,stop,extra=()):
-        return [str(binary),'--data-dir',str(root),'--frontend',str(ROOT/'frontend/phase11'),
+        return [str(binary),'--data-dir',str(root),'--frontend',str(args.frontend.resolve()),
                 '--server','localhost','--tls-port','65432','--stop-file',str(stop),*extra]
     def start(root,stop,extra=()):
         output=(run/f'process-{len(children)}.txt').open('w',encoding='utf-8')

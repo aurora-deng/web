@@ -51,7 +51,7 @@ function parametersFor(name) {
   if (name === "study.log_progress" || name === "study.mistake_add") result.idempotencyKey = freshKey();
   return result;
 }
-async function api(path, body) {
+async function api(path, body, signal) {
   const options = {credentials: "same-origin", headers: {Accept: "application/json"}};
   if (body !== undefined) {
     options.method = "POST";
@@ -59,6 +59,7 @@ async function api(path, body) {
     if (access?.csrfToken) options.headers["X-CSRF-Token"] = access.csrfToken;
     options.body = JSON.stringify(body);
   }
+  if(signal)options.signal=signal;
   const response = await fetch("/api/private/agent-control/" + path, options);
   let result;
   try { result = await response.json(); } catch { throw new Error("服务未返回有效 JSON，请检查登录状态与网关连接。"); }
@@ -250,12 +251,17 @@ load();
 // Account ownership is known before any local workflow draft is read or saved.
 function mountWorkflow(){
 if (access && globalThis.NebulaWorkflowCanvas && $("workflow-canvas-root")) {
-  globalThis.NebulaWorkflowCanvas.mount($("workflow-canvas-root"), {
+  const owner=String(access.id),canvas=globalThis.NebulaWorkflowCanvas.mount($("workflow-canvas-root"), {
     owner:String(access.id),
     onChange(definition) {
       const output = $("workflow-definition");
       if (output) output.textContent = JSON.stringify(definition, null, 2);
     },
   });
+  import('../shared/AgentRuntime/VisualWorkflowPanel.js?v=ec4918c6311cc950').then(({mountVisualWorkflowPanel})=>{
+    if(!access||String(access.id)!==owner)return;
+    mountVisualWorkflowPanel($("workflow-canvas-root").parentElement,{owner,definition:()=>canvas.getDefinition(),setDefinition:value=>canvas.setDefinition(value),onState:event=>canvas.setNodeState(event.nodeId,event.state),skills:()=>catalog,
+      invokeSkill:async(spec,parameters,signal)=>{const verified=await api('access',undefined,signal);if(String(verified.id)!==owner)throw Error('账号已变化');return api('invoke',{skillId:spec.name,version:spec.version,parameters},signal);}});
+  }).catch(()=>{const output=$("workflow-definition");if(output)output.textContent='执行面板未能加载，画布草稿仍保留。';});
 }
 }
