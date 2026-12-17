@@ -1,6 +1,6 @@
 # Companion MCP 工具
 
-2026-12-15现场核对：当前3.28.1预览进程没有配置 `--python`，MCP可用条件不成立。下文是功能实现和使用说明，不能据此认定当前运行实例已经连接。已复跑协议/Office、运行时、适配器与前端专项；真实依赖和全业务验收仍需逐项完成，见[总体核对](function381-capability-audit-20261215.md)。
+2026-12-17更新：已补充配套桌面启动器，明确传入当前选用的 Python，并在启动前检查全部 MCP 文件；构建会将启动器放入运行目录。实际客户端 HTTP → MCP → 自有 Office stdio 链路通过27项合成账号检查，覆盖文档生成、单次授权、重复确认、账号隔离和重启回执。旧预览进程未自动替换，当前测试账号的在线复验仍待恢复测试服务。真实 MATLAB、外部 MCP 和全业务验收仍需逐项完成，见[总体核对](function381-capability-audit-20261215.md)。
 
 从已登录 NEBULA 的 Windows 本机入口打开「设置 → MCP 管理」，或在小研输入区点「+ → 工具目录」。工具箱、命令面板与小研复用同一三通道目录；点击条目仅打开详情。已运行的操作可以在「任务与回执」继续查看。
 
@@ -13,6 +13,10 @@
 - **本机页面验收** 使用用户预先登记的 Node、Playwright 库入口和 Chromium 浏览器程序。打开隔离页面后通过 CDP 读取标题和前 40 个可访问节点。页面与资源限于 Windows 的 `127.0.0.1:18090`，会拦截第三方资源、重定向、WebSocket 和写入请求。
 
 内置工具提供表单，Excel 和通用工具提供 JSON 输入。Windows 构建将协议脚本与内置工具文件放在可执行文件旁的 `mcp-runtime` 目录。运行客户端时，使用已有的 `--python` 配置指定本机 Python。研途 Windows OCR 使用可执行文件旁的 `ocr_attachment.ps1`，沿用 Windows 策略与已安装的 OCR 语言。
+
+推荐使用配套的 `run_desktop.py`，按[便携版启动说明](companion-portable.md)先运行 `--check`。检查不会启动程序、连接工具或写入私人目录；它只核对选定的程序、解释器和配套文件。再次运行不会给已打开的实例补上启动参数，必须先保存工作并正常关闭旧窗口。
+
+`GET /api/local/assistant/mcp` 现在返回非敏感的 `configurationStatus`：`python-not-configured`、`python-unavailable`、`runtime-missing`、`no-services` 或 `configured`。已有 MCP 管理页通过 `configurationWarning` 展示具体启动问题，不输出私人目录。`configured` 仅代表本机运行组件可调用，服务仍需显式连接，各工具依赖也仍需检查。
 
 中文路径下可从项目根目录运行相对路径构建脚本。将下列占位目录替换为机器已配置的 Boost 1.92.0 目录，产物位于 `build-client/debug/companion-only`。
 

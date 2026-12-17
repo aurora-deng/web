@@ -1,0 +1,15 @@
+{
+  "component": "GCC runtime license texts",
+  "origin": "Existing Git for Windows gcc-libs license distribution",
+  "runtimeExceptionVersion": "3.1",
+  "generalPublicLicenseVersion": "3",
+  "reference": "https://gcc.gnu.org/onlinedocs/libstdc++/manual/license.html",
+  "files": {
+    "GCC-COPYING.RUNTIME": {
+      "sha256": "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74"
+    },
+    "GCC-COPYING3": {
+      "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+    }
+  }
+}

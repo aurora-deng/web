@@ -6,6 +6,7 @@
 
 |内容|文件|
 |---|---|
+|[Function3.8.1 发布说明](function3.8.1.md)|内嵌招聘浏览器、兴趣DIY、只读工作流、MCP启动修复和Windows便携包|
 |[Function3.8 工作区预览](function3.8.md)|三维神树、祈福牌、导航、迁移登记与页面路由验收|
 |[Function3.7 源码验证预览](function3.7.md)|Agent / Skill、私有控制入口与验证边界|
 |[Function3.6 发布说明](function3.6.md)|C++ DAG、车队、Agent 和离线 Docker/ZIP · [部署](../ops/runtime/function3.6-deployment.md)|

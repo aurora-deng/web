@@ -49,6 +49,25 @@ int wmain(int argc,wchar_t**argv){try{
     // Component fixture only: no web account is created or authenticated here.
     // Host/Origin/session/account checks belong to the separate HTTP contracts.
     const auto identity=upstream.session();
+    // Missing launch options must be distinguishable from a disconnected tool.
+    // Closed diagnostics never include the configured paths or registry data.
+    const auto statusCheck=[&](const char* name,McpConfiguration settings,const char* expected){
+        McpService service(root/std::filesystem::path(name),upstream,std::move(settings));
+        Fixture fixture{service,identity};const auto result=fixture.okay(http::verb::get,"/mcp");
+        check(result.at("configurationStatus")==expected,"wrong MCP startup diagnostic");
+        check(result.at("available").as_bool()==(std::string_view(expected)=="configured"),"MCP availability disagrees with diagnostic");
+        const auto warning=value(result,"configurationWarning");
+        check((warning.empty())==(std::string_view(expected)=="configured"),"missing MCP startup guidance");
+        check(warning.find(utf8(root))==std::string::npos,"MCP startup warning leaked a private path");
+    };
+    auto missing=configuration;missing.python.clear();statusCheck("unset-python",missing,"python-not-configured");
+    missing.python=L"python.exe";statusCheck("relative-python",missing,"python-not-configured");
+    missing.python=root/L"unavailable.exe";statusCheck("missing-python",missing,"python-unavailable");
+    missing=configuration;missing.runtimeDirectory=root/L"missing-runtime";statusCheck("missing-runtime",missing,"runtime-missing");
+    const auto emptyRuntime=root/L"empty-runtime";std::filesystem::create_directory(emptyRuntime);
+    {std::ofstream script(emptyRuntime/L"mcp_client.py");script<<"# synthetic, never run";}
+    missing={configuration.python,emptyRuntime,{}};statusCheck("no-services",missing,"no-services");
+    statusCheck("configured",configuration,"configured");
     {
         McpService service(root/L"state",upstream,configuration);Fixture fixture{service,identity};
         fixture.discover("office");fixture.discover("documents");

@@ -1,5 +1,7 @@
 # 当前状态
 
+**Function3.8.1（2026-12-17）**。本版交付内嵌招聘浏览器、原插件连续流程保留、独立求职分区、兴趣DIY和只读可视化工作流，以及MCP桌面启动修复。Windows Release构建、79组源码和61项桌面检查通过，真实本机HTTP到Office通过27项合成账号检查。[本版发布与限制](docs/releases/function3.8.1.md) · [持续任务账本](docs/function3/function381-remaining-tasks.md)。下文为此前阶段的历史记录。
+
 **Function3.8 隔离预览**。Linux 构建、PostgreSQL `040` 迁移、Windows `18090` 页面访问已复验。神树和许愿树已使用三维模型，祈福牌支持正文预览和翻牌，短链接经 Envoy 直达页面。本轮使用独立演示库。 [预览与验收范围](docs/releases/function3.8.md) · [各功能状态](docs/function3/ux-v26-implementation.md)
 
 ## 历史交付记录

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-12-15",
+  "generated": "2026-12-17",
   "scope": "public human-readable documents; raw evidence and local account files excluded",
   "documents": [
     {
@@ -1030,6 +1030,12 @@
       "kind": "document"
     },
     {
+      "path": "docs/function3/companion-portable.md",
+      "title": "NEBULA Companion 3.8.1 · Windows 便携版",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
       "path": "docs/function3/crawler-toolbox.md",
       "title": "受限网页采集工具库",
       "category": "function3",
@@ -1560,6 +1566,12 @@
     {
       "path": "docs/releases/function3.7.md",
       "title": "Function3.7 源码验证预览",
+      "category": "releases",
+      "kind": "document"
+    },
+    {
+      "path": "docs/releases/function3.8.1.md",
+      "title": "Function3.8.1 · 内嵌招聘浏览器与本机工具",
       "category": "releases",
       "kind": "document"
     },

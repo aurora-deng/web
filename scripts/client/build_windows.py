@@ -46,11 +46,21 @@ def include_path(directory):
 flags=['-std=c++20','-DWIN32_LEAN_AND_MEAN','-DNOMINMAX','-D_WIN32_WINNT=0x0A00','-DBOOST_ASIO_NO_DEPRECATED',
        '-I.','-I'+include_path(boost)]
 flags+=['-O2','-DNDEBUG'] if args.configuration=='release' else ['-Og','-g1']
+if args.configuration=='release':
+    # The portable executable must not depend on a developer's MinGW PATH or
+    # embed their checkout location in diagnostics and compiler metadata.
+    flags+=['-static']
+    for directory,label in ((root,'.'),(boost,'deps/boost')):
+        for spelling in sorted({str(directory),directory.as_posix()}):
+            flags.append('-ffile-prefix-map='+spelling+'='+label)
 if args.webview_sdk:
     sdk=args.webview_sdk.resolve()
     if not (sdk/'build/native/include/WebView2.h').is_file() or not (sdk/'build/native/x64/WebView2Loader.dll').is_file():
         raise SystemExit('Approved WebView2 SDK files missing')
     flags+=['-DNEBULA_HAS_WEBVIEW2=1','-I'+include_path(sdk/'build/native/include')]
+    if args.configuration=='release':
+        for spelling in sorted({str(sdk),sdk.as_posix()}):
+            flags.append('-ffile-prefix-map='+spelling+'=deps/webview2')
 sources=['client/companion/JsonRuntime/JsonRuntime.cpp','client/storage/SqliteStore/SqliteStore.cpp',
          'client/storage/StorageDefaults/StorageDefaults.cpp','client/storage/StoragePointer/StoragePointer.cpp',
          'client/storage/WindowsProtection/WindowsProtection.cpp',
@@ -130,6 +140,10 @@ if args.webview_sdk:
     subprocess.run([sys.executable,'scripts/client/package_recruitment_extension.py','--output',
                     str(browser_runtime/'RecruitmentExtension')],cwd=root,check=True)
 shutil.copyfile(root/'client/yantu/runtime/ocr_attachment.ps1',output/'ocr_attachment.ps1')
+shutil.copyfile(root/'scripts/client/run_desktop.py',output/'run_desktop.py')
+licenses=output/'runtime-licenses';licenses.mkdir(exist_ok=True)
+for name in ('GCC-COPYING.RUNTIME','GCC-COPYING3','SOURCE.json'):
+    shutil.copyfile(root/'client/companion/licenses'/name,licenses/name)
 runtime=output/'mcp-runtime'
 runtime.mkdir(exist_ok=True)
 for resource in ('client/companion/McpRuntime/mcp_client.py','client/companion/McpRuntime/builtin_server.py',

@@ -46,6 +46,8 @@ def source_checks(report, observer_http):
     for name, script, *args in [
         ('sharedPrivacyRules', 'scripts/privacy/generate_redaction_rules.py', '--check'),
         ('mcpResultPolicy', 'tests/client/test_mcp_result_policy.py'),
+        ('desktopLauncher', 'tests/client/test_desktop_launcher.py'),
+        ('desktopPackage', 'tests/client/test_desktop_package.py'),
         ('toolUiContract', 'tests/project/test_tool_ui_contract.py'),
         ('boundaries', 'scripts/project/check_boundaries.py'),
         ('function3Boundaries', 'tests/function3/architecture/check_boundaries.py'),

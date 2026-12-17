@@ -160,11 +160,25 @@ struct McpService::Impl {
             "updated=?,message='客户端已重启，请核对任务状态。' WHERE state IN ('queued','running')",{currentTime()});
     }
 
-    bool available() const {
+    std::string_view configurationStatus() const {
         std::error_code error;
-        return !servers.empty()&&configuration.python.is_absolute()&&
-               std::filesystem::is_regular_file(configuration.python,error)&&
-               std::filesystem::is_regular_file(configuration.runtimeDirectory/L"mcp_client.py",error);
+        if(configuration.python.empty()||!configuration.python.is_absolute()) return "python-not-configured";
+        if(!std::filesystem::is_regular_file(configuration.python,error)) return "python-unavailable";
+        if(!configuration.runtimeDirectory.is_absolute()||
+           !std::filesystem::is_regular_file(configuration.runtimeDirectory/L"mcp_client.py",error)) return "runtime-missing";
+        if(servers.empty()) return "no-services";
+        return "configured";
+    }
+
+    bool available() const { return configurationStatus()=="configured"; }
+
+    std::string configurationMessage() const {
+        const auto status=configurationStatus();
+        if(status=="python-not-configured")return "本次桌面启动未配置 Python，MCP 尚未启用。请使用配套的 run_desktop.py 或设置 --python 后正常重启。";
+        if(status=="python-unavailable")return "已配置的 Python 无法访问，请核对解释器位置后正常重启。未自动安装或替换程序。";
+        if(status=="runtime-missing")return "桌面 MCP 配套文件缺失，请使用现有依赖重新构建客户端。";
+        if(status=="no-services")return "尚无可用的 MCP 服务登记，请检查配套组件与已审核的登记文件。";
+        return {};
     }
 
     std::string owner(const BoundServerSession& identity) const {
@@ -183,7 +197,7 @@ struct McpService::Impl {
     }
 
     j::object invoke(j::object data,const std::function<bool()>& cancelled) {
-        if(!available()) throw std::runtime_error("MCP 需要本机客户端配套组件与已配置的 Python。");
+        if(!available()) throw std::runtime_error(configurationMessage());
         const auto* requested=data.if_contains("timeoutSeconds");
         const auto seconds=requested?j::value_to<unsigned>(*requested):30u;
         if(seconds!=30&&seconds!=120)throw std::runtime_error("MCP 超时设置无效。");
@@ -368,8 +382,12 @@ ProxyResponse McpService::handle(const ProxyRequest& request,std::string_view ro
                 result.push_back(j::object{{"id",id},{"label",server.label},{"group",server.group},{"transport",server.transport},{"trustedBuiltin",server.trustedBuiltin},
                     {"target",server.target},{"connected",connected},{"declaredTools",std::move(declared)},{"tools",std::move(tools)}});
             }
+            auto warning=service.configurationWarning;
+            const auto startup=service.configurationMessage();
+            if(!startup.empty()){if(!warning.empty())warning+=' ';warning+=startup;}
             return localJson(200,{{"available",service.available()},{"servers",std::move(result)},
-                {"configurationWarning",service.configurationWarning}});
+                {"configurationStatus",std::string(service.configurationStatus())},
+                {"configurationWarning",std::move(warning)}});
         }
         if(method==http::verb::get&&route=="/mcp/tasks"){
             j::array items;

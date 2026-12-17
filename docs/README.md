@@ -1,6 +1,6 @@
 # 项目文档分类
 
-**Function3.8 工作区预览**。[版本与实际验证](releases/function3.8.md) · [功能与待验收项](function3/ux-v26-implementation.md) · [网关与研途部署](ops/runtime/nebula-yantu-community.md) · [按业务学习](business/README.md) · [历史交付](releases/README.md)
+**Function3.8.1**。[本版发布说明](releases/function3.8.1.md) · [Windows便携版](function3/companion-portable.md) · [功能与待验收项](function3/function381-remaining-tasks.md) · [网关与研途部署](ops/runtime/nebula-yantu-community.md) · [按业务学习](business/README.md) · [历史交付](releases/README.md)
 
 本轮工程化收口：[全项目实施清单](roadmap/project-review-implementation-2026-11-19.md) · [原生交付与预检](ops/validation/native-delivery.md) · [真实慢 ACK 排查讲义](observability/ack-diagnosis.md)。
 

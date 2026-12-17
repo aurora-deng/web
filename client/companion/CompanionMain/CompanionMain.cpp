@@ -31,6 +31,8 @@ int wmain(int argc,wchar_t**argv){SetConsoleOutputCP(CP_UTF8);try{
     if(args.version()){std::cout<<clientVersion<<'\n';return 0;}
     if(args.help()){std::cout<<"NEBULA Companion "<<clientVersion<<"\n--data-dir <absolute directory> --frontend <directory>\n"
         "--port <1024..65535> fixes the port; omitted: 18091..18100\n--ui console|tray|desktop (default console)\n"
+        "--python <existing absolute Python.exe> enables the packaged MCP runtime\n--mcp-config <approved absolute registry.json> adds optional registered services\n"
+        "Use the packaged run_desktop.py to validate the runtime and forward Python.\n"
         "--server <host> --tls-port <port> --certificate-sha256 <fingerprint>\nNo model downloads, registration or automatic startup.\n";return 0;}
     auto ascii=[&](const wchar_t*key,std::string fallback={}){return args.ascii(key,std::move(fallback));};
     const bool desktop=args.contains(L"--ui")&&args.at(L"--ui")==L"desktop";

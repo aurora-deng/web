@@ -113,3 +113,21 @@ test('missing MATLAB dependency disables inputs and execution before any preview
     assert.ok(f.root.elements.every(input=>input.disabled));
   }finally{f.dispose();}
 });
+
+test('missing desktop Python shows startup guidance without discovering or invoking any service',async()=>{
+  const f=fixture();
+  try{
+    const calls=[];
+    const api={account:'synthetic',async start(){return {available:true};},async request(path,options){
+      assert.equal(options.method,undefined);calls.push(path);
+      if(path==='/mcp/tasks')return {items:[]};
+      return {available:false,configurationStatus:'python-not-configured',servers:[],
+        configurationWarning:'本次桌面启动未配置 Python，MCP 尚未启用。请使用配套的 run_desktop.py。'};
+    }};
+    const {mountMcpWorkspace}=await import('../../../frontend/phase11/settings/McpWorkspace/McpWorkspace.js');
+    await mountMcpWorkspace(f.root,f.reload,{api,signal:f.life.signal});
+    assert.match(words(f.root),/未配置 Python/);assert.match(words(f.root),/run_desktop\.py/);
+    assert.equal(button(f.root,'连接并读取工具'),undefined);
+    assert.deepEqual(calls.sort(),['/mcp','/mcp/tasks']);
+  }finally{f.dispose();}
+});

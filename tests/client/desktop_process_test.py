@@ -48,7 +48,7 @@ def main():
         children.append((child,output,stop));return child
     try:
         result=subprocess.run([binary,'--version'],capture_output=True,check=True)
-        checked(result.stdout.strip()==b'0.1.0-dev','versionBeforeStorage')
+        checked(result.stdout.strip()==b'3.8.1','versionBeforeStorage')
         result=subprocess.run([binary,'--help'],capture_output=True,check=True)
         checked(b'18091..18100' in result.stdout,'helpBeforeStorage')
         duplicate=run/'duplicate'
@@ -73,7 +73,7 @@ def main():
         connection=http.client.HTTPConnection('localhost',state['port'],timeout=3)
         connection.request('GET','/api/local/session/info',headers={'Host':origin[7:]})
         response=connection.getresponse();info=json.loads(response.read());connection.close()
-        checked(response.status==200 and info['clientVersion']=='0.1.0-dev' and info['protocolVersion']==1,'realHttpVersionHandshake')
+        checked(response.status==200 and info['clientVersion']=='3.8.1' and info['protocolVersion']==1,'realHttpVersionHandshake')
         for asset in ('index.html','WorkflowCanvas.js','SchemaForm/SchemaForm.js'):
             connection=http.client.HTTPConnection('localhost',state['port'],timeout=3)
             connection.request('GET','/phase11/agent-control/'+asset,headers={'Host':origin[7:]})
