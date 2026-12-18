@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "approvedAt": "2026-12-18",
+  "image": "quay.io/centos/centos@sha256:b33c02027732769fe042ef2c4b9ae7ba3f60bd9c04cc4bc0bae4ab99b25c9da9",
+  "maximumDownloadBytes": 1073741824,
+  "maximumInstalledBytes": 3221225472,
+  "maximumIncrementalBytes": 8589934592,
+  "packages": {
+    "gcc-c++": "11.5.0-17.el9",
+    "gcc": "11.5.0-17.el9",
+    "libstdc++-devel": "11.5.0-17.el9",
+    "cmake": "3.31.8-3.el9",
+    "cmake-data": "3.31.8-3.el9",
+    "cmake-filesystem": "3.31.8-3.el9",
+    "make": "4.3-8.el9",
+    "pkgconf-pkg-config": "1.7.3-10.el9",
+    "python3.11": "3.11.13-10.el9",
+    "python3.11-libs": "3.11.13-10.el9",
+    "openssl-devel": "3.5.10-1.el9",
+    "libnghttp2-devel": "1.43.0-8.el9",
+    "libpq-devel": "13.23-1.el9",
+    "libpq": "13.23-1.el9",
+    "postgresql": "16.15-1.module_el9+1456+a04d993c",
+    "postgresql-server": "16.15-1.module_el9+1456+a04d993c",
+    "redis": "6.2.24-1.el9",
+    "libsodium-devel": "1.0.18-9.el9",
+    "libsodium": "1.0.18-9.el9",
+    "gtest-devel": "1.11.0-1.el9",
+    "gtest": "1.11.0-1.el9",
+    "gmock": "1.11.0-1.el9"
+  },
+  "epelKeyFingerprint": "FF8AD1344597106ECE813B918A3872BF3228467C",
+  "curl": {
+    "version": "8.24.0",
+    "url": "https://github.com/curl/curl/releases/download/curl-8_24_0/curl-8.24.0.tar.xz",
+    "bytes": 3043492,
+    "sha256": "fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174",
+    "license": "curl license"
+  }
+}

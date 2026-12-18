@@ -53,6 +53,7 @@ def source_checks(report, observer_http):
         ('hostedPreflight', 'tests/project/test_hosted_preflight.py'),
         ('hostedWindows', 'tests/project/test_hosted_windows.py'),
         ('hostedCentos', 'tests/project/test_hosted_centos.py'),
+        ('centosDependencies', 'tests/project/test_centos_dependency_gate.py'),
         ('toolUiContract', 'tests/project/test_tool_ui_contract.py'),
         ('boundaries', 'scripts/project/check_boundaries.py'),
         ('function3Boundaries', 'tests/function3/architecture/check_boundaries.py'),

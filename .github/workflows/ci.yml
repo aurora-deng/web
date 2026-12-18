@@ -23,7 +23,7 @@ on:
         type: boolean
         default: false
       run_centos:
-        description: 'Inspect the approved CentOS 9 image without RPM installs or application execution'
+        description: 'Verify the fixed CentOS 9 image and approved isolated dependency transaction'
         type: boolean
         default: false
 

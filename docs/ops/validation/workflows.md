@@ -67,6 +67,6 @@ Windows托管关卡还会在解包目录运行实际窗口生命周期检查，�
 
 用户已批准在一次性Runner内下载Boost 1.92.0、WebView2 SDK 1.0.4370.26，并拉取固定CentOS 9镜像预检。`run_windows`现从`.github/hosted-windows-dependencies.json`取得固定来源、长度和摘要；只解压头文件、x64 Loader、元数据与许可，不运行安装器，不安装Runtime。至少8GiB可用空间，临时增量上限3GiB，作业30分钟；Windows本机和原VM不安装。缺摘要、异常跳转、越界或超预算直接失败。
 
-新增`run_centos`只检查`.github/centos9-build-environment.json`指定的镜像。容器使用非root用户、只读根目录、无网络、无宿主目录挂载、无额外能力和资源上限。只查询版本与缺件，不安装RPM、不启动NEBULA，不把环境清点完成当作应用ABI或VM验收通过。超时只清理身份标签核对通过的本次容器；报告保存7天。
+`run_centos`沿用固定镜像，先做非root、只读、断网的基础清点，再按已批准的[固定依赖方案](../../function3/function382-centos-build-plan.md)执行临时容器依赖关卡。安装阶段没有源码或宿主目录挂载，仅容器内root具备RPM所需的有限能力；不转发密钥或宿主环境。解析出的替换/删除、版本漂移、非官方签名、超预算均拒绝安装。结构化包清单与摘要保留7天，原始依赖日志不上传。依赖关卡的成功不代表应用ABI、Redis业务、VM或正式发布通过，报告明确`buildCompleted:false`与`applicationAbiTested:false`。超时只清理身份标签核对通过的本次容器。
 
 两项仍需明确的手动选择和隔离环境；普通推送不会触发新依赖下载。当前候选能否发布继续由维护发布门禁单独判断。

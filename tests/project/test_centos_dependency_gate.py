@@ -1,0 +1,95 @@
+"""Offline rejection-path checks; no Docker, RPM, network or installation is used."""
+from copy import deepcopy
+import base64
+import hashlib
+import json
+from pathlib import Path
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'scripts/project'))
+import centos_provision as provision
+import hosted_centos_build as hosted
+
+
+class CentosDependencyGate(unittest.TestCase):
+    def setUp(self):
+        self.lock = hosted.load_lock(ROOT / '.github/hosted-centos-dependencies.json')
+        self.row = {'name': 'libsodium', 'version': '1.0.18-9.el9', 'arch': 'x86_64',
+                    'repository': 'epel', 'downloadBytes': 100, 'installedBytes': 200, 'license': 'ISC'}
+
+    def test_local_execution_refused_before_any_docker_or_disk_access(self):
+        with patch.dict(hosted.os.environ, {'GITHUB_ACTIONS': 'false'}), \
+             patch.object(hosted.shutil, 'disk_usage') as disk:
+            with self.assertRaisesRegex(RuntimeError, 'ephemeral'):
+                hosted.execute({}, ROOT / 'unused', {})
+            disk.assert_not_called()
+
+    def test_provision_container_receives_no_source_mounts_or_secrets(self):
+        args = hosted.container_command(self.lock, 'fixture', 'owned')
+        self.assertIn('--cap-drop=ALL', args)
+        self.assertIn('--security-opt=no-new-privileges', args)
+        self.assertEqual(args[-4:], [hosted.IMAGE, '/usr/bin/python3', '-u', '-'])
+        self.assertFalse(any(x in args for x in ('--privileged', '-v', '--mount', '--pid=host', '--network=host')))
+        self.assertEqual([x for x in args if x.startswith('--env=')], ['--env=NEBULA_HOSTED_CENTOS_APPROVED=true'])
+
+    def test_exact_owner_label_is_required_before_cleanup(self):
+        from unittest.mock import Mock
+        for owner in ('other-owner', 'expected-owner'):
+            run = Mock(return_value=SimpleNamespace(returncode=0, stdout=owner))
+            hosted.remove_owned('exact-container', 'expected-owner', run)
+            removals = [call.args[0] for call in run.call_args_list if call.args[0][1:3] == ['rm', '-f']]
+            self.assertEqual(removals, [['docker', 'rm', '-f', 'exact-container']] if owner == 'expected-owner' else [])
+
+    def test_replacements_unknown_origins_architectures_and_versions_are_refused(self):
+        provision.validate_transaction([self.row], [], self.lock)
+        with self.assertRaisesRegex(ValueError, 'replace or remove'):
+            provision.validate_transaction([self.row], ['glibc'], self.lock)
+        for change in ({'repository': 'unknown'}, {'arch': 'i686'}, {'version': '1.0.22-1.el9'},
+                       {'name': 'unapproved-epel-tool'}, {'license': ''}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                provision.validate_transaction([{**self.row, **change}], [], self.lock)
+
+    def test_download_and_expanded_budgets_are_enforced_before_install(self):
+        for change in ({'downloadBytes': 1024**3}, {'installedBytes': 3*1024**3+1}):
+            with self.assertRaisesRegex(ValueError, 'budget'):
+                provision.validate_transaction([{**self.row, **change}], [], self.lock)
+        for value in (-1, float('nan'), True):
+            with self.assertRaisesRegex(ValueError, 'invalid sizes'):
+                provision.validate_transaction([{**self.row, 'downloadBytes': value}], [], self.lock)
+
+    def test_lock_pin_drift_is_refused(self):
+        base = ROOT / 'build-function3/centos-lock-tests'; base.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=base) as temporary:
+            path = Path(temporary) / 'lock.json'
+            for change in ('package', 'image', 'budget', 'curl'):
+                row = deepcopy(self.lock)
+                if change == 'package': row['packages']['redis'] = '7.2.17-1.el9'
+                if change == 'image': row['image'] = 'centos:latest'
+                if change == 'budget': row['maximumDownloadBytes'] += 1
+                if change == 'curl': row['curl']['sha256'] = '0'*64
+                path.write_text(json.dumps(row))
+                with self.subTest(change=change), self.assertRaises(ValueError): hosted.load_lock(path)
+
+    def test_public_key_fingerprint_and_secret_key_rejection(self):
+        packet = b'\x04' + b'synthetic-public-packet'
+        def armor(tag):
+            raw = bytes([0xc0 | tag, len(packet)]) + packet
+            return b'-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n' + base64.b64encode(raw) + b'\n-----END PGP PUBLIC KEY BLOCK-----\n'
+        expected = hashlib.sha1(b'\x99' + len(packet).to_bytes(2, 'big') + packet).hexdigest().upper()
+        self.assertEqual(provision.key_fingerprint(armor(6)), expected)
+        with self.assertRaisesRegex(ValueError, 'Secret keys'):
+            provision.key_fingerprint(armor(5))
+
+    def test_redirects_refuse_credentials_http_and_unrelated_hosts(self):
+        for url in ('http://dl.fedoraproject.org/key', 'https://token@github.com/file',
+                    'https://github.com.evil.example/file', 'https://github.com:444/file'):
+            with self.subTest(url=url), self.assertRaises(ValueError): provision.approved_url(url)
+
+
+if __name__ == '__main__':
+    unittest.main()

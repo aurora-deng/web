@@ -57,4 +57,8 @@ Windows便携包：客户端 `3.8.2-rc.1`，前端 `1de3743b18d828ed`，插件 `
 
 该候选已替换本轮自行启动的旧隔离预览，旧预览正常退出，预览数据沿用；新进程状态为 `ready`，窗口可见。隔离预览没有连接业务后端，没有动原账号及浏览器资料，也没有调用真实麦克风、摄像头或招聘发送。
 
-CentOS镜像预检仅证明镜像身份和基础系统信息。报告为 `inspectionCompleted:true`、`buildReady:false`、`applicationAbiTested:false`、`softwareInstalled:false`、`vmUsed:false`。该次Ubuntu业务制品不能替代CentOS兼容包；正式维护预发布仍由CentOS构建、Redis协议及VM启动等未完成关卡阻塞。下一阶段的固定依赖、合成数据范围、预算和回收方式见[待批准兼容构建方案](function382-centos-build-plan.md)。
+CentOS镜像预检仅证明镜像身份和基础系统信息。报告为 `inspectionCompleted:true`、`buildReady:false`、`applicationAbiTested:false`、`softwareInstalled:false`、`vmUsed:false`。该次Ubuntu业务制品不能替代CentOS兼容包；正式维护预发布仍由CentOS构建、Redis协议及VM启动等未完成关卡阻塞。下一阶段的固定依赖、合成数据范围、预算和回收方式见[兼容构建方案](function382-centos-build-plan.md)。
+
+## 已批准的CentOS接续关卡
+
+用户明确回复“同意，继续”，批准上述兼容构建方案。当前先接通签名验证后的固定依赖事务：安装期间不挂载项目、不给容器真实凭据；解析后若需要删除或替换基础包，或任一固定依赖无法满足，立即失败并保留结构化证据。只有依赖关卡真实通过后才进入断网编译、Redis与业务测试。新增关卡不会把 `buildCompleted:false` 或 `applicationAbiTested:false` 改成应用通过；Windows、原虚拟机和真实账号资料不受此阶段影响。
