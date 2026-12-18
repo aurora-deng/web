@@ -163,8 +163,8 @@ def owned_server_process(binary, root, env, log_path, expected_exit=0, prefix=()
 
 
 @contextmanager
-def owned_server(binary, root, env, log_path):
-    with owned_server_process(binary, root, env, log_path) as (port, _):
+def owned_server(binary, root, env, log_path, *, prefix=()):
+    with owned_server_process(binary, root, env, log_path, prefix=prefix) as (port, _):
         yield port
 
 

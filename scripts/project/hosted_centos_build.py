@@ -52,7 +52,111 @@ def remove_owned(name, owner, run=subprocess.run):
         run(['docker', 'rm', '-f', name], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=20)
 
 
-def execute(lock, output, report):
+def snapshot_path(name):
+    path = Path(name)
+    roots = {'backend', 'client', 'frontend', 'shared', 'scripts', 'tests', 'tools', 'config', 'static', 'cmake'}
+    return (not any(p.startswith('.') for p in path.parts) and '.local.' not in name
+            and not name.endswith('.local') and '.env' not in path.name.lower()
+            and path.suffix.lower() not in ('.key', '.pem', '.p12', '.pfx', '.db', '.sqlite', '.onnx')
+            and path.name not in ('auth.json', 'credentials.json', 'secrets.json')
+            and (path.parts[0] in roots or name.startswith('docs/contracts/')
+                 or name in ('main.cpp', 'CMakeLists.txt', 'LICENSE')))
+
+
+def source_snapshot(destination, revision):
+    actual = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    if actual != revision:
+        raise ValueError('Hosted source SHA changed before snapshot')
+    names = subprocess.check_output(['git', 'ls-tree', '-r', '--name-only', '-z', 'HEAD'], cwd=ROOT).decode().split('\0')
+    selected = [n for n in names if n and snapshot_path(n)]
+    if not selected or len(selected) > 20000 or sum(map(len, selected)) > 1024**2:
+        raise ValueError('Source snapshot file list exceeded its bound')
+    with destination.open('xb') as output:
+        subprocess.run(['git', '--literal-pathspecs', 'archive', '--format=tar', 'HEAD', '--', *selected],
+                       cwd=ROOT, stdout=output, check=True, timeout=60)
+    if destination.stat().st_size > 512*1024**2:
+        raise ValueError('Source snapshot exceeded its size bound')
+    return {'sha256': hashlib.sha256(destination.read_bytes()).hexdigest(), 'files': len(selected),
+            'bytes': destination.stat().st_size, 'gitCredentialsIncluded': False}
+
+
+def run_attached(name, program, log, baseline, timeout):
+    with log.open('wb') as stream:
+        child = subprocess.Popen(['docker', 'start', '-a', '-i', name], stdin=subprocess.PIPE, stdout=stream, stderr=stream)
+        try:
+            child.stdin.write(program.encode()); child.stdin.close()
+            deadline = time.monotonic() + timeout
+            while child.poll() is None:
+                if baseline - shutil.disk_usage(ROOT).free > 8*1024**3:
+                    raise RuntimeError('CentOS gate exceeded its 8 GiB space budget')
+                if time.monotonic() > deadline:
+                    raise RuntimeError('CentOS container exceeded its stage deadline')
+                time.sleep(1)
+            return child.returncode
+        finally:
+            if child.poll() is None: child.terminate(); child.wait(timeout=10)
+
+
+def business_command(image, name, owner, revision):
+    return ['docker', 'create', '-i', '--name', name, '--label', 'nebula.centos-run=' + owner,
+        '--platform=linux/amd64', '--network=none', '--user=65534:65534', '--memory=3g', '--pids-limit=512',
+        '--cpus=2', '--cap-drop=ALL', '--security-opt=no-new-privileges',
+        '--env=NEBULA_SOURCE_REVISION=' + revision, '--env=LC_ALL=C.UTF-8', image, '/usr/bin/python3.11', '-u', '-']
+
+
+def business_stages(dependency_container, owner, output, report, baseline):
+    revision = report['revision']
+    if not isinstance(revision, str) or not re.fullmatch(r'[a-f0-9]{40}', revision):
+        raise ValueError('Full source SHA is required for the compatible build')
+    source = output.parent / 'centos-source.tar'
+    report['sourceSnapshot'] = source_snapshot(source, revision)
+    program = (ROOT / 'scripts/project/centos_business.py').read_text(encoding='utf-8')
+    build_name, verify_name = 'nebula-centos-build-' + owner, 'nebula-centos-verify-' + owner
+    delivery = output.parent / 'centos-delivery'; delivery.mkdir(exist_ok=False)
+    image = subprocess.check_output(['docker', 'commit', dependency_container], text=True, timeout=60).strip()
+    if not re.fullmatch(r'sha256:[a-f0-9]{64}', image):
+        raise ValueError('Unexpected owned dependency image identity')
+    try:
+        subprocess.run(business_command(image, build_name, owner, revision), check=True, capture_output=True, timeout=30)
+        subprocess.run(['docker', 'cp', str(source), build_name + ':/work/source.tar'], check=True, capture_output=True, timeout=60)
+        report['phase'] = 'offline-business-build-and-redis'
+        try:
+            code = run_attached(build_name, program + '\nbuild(' + repr(revision) + ')\n',
+                                output.parent / 'centos-business.log', baseline, 17*60)
+        finally:
+            subprocess.run(['docker', 'cp', build_name + ':/out/.', str(delivery)], capture_output=True, timeout=60)
+        proof_path = delivery / 'centos-business.json'
+        if proof_path.exists(): report['business'] = json.loads(proof_path.read_text())
+        if code or report.get('business', {}).get('passed') is not True:
+            raise RuntimeError('CentOS offline business build failed; see structured business evidence')
+        report.update(buildCompleted=True, serviceStarted=True, temporaryServicesOnly=True)
+        subprocess.run(business_command(image, verify_name, owner, revision), check=True, capture_output=True, timeout=30)
+        subprocess.run(['docker', 'cp', str(source), verify_name + ':/work/source.tar'], check=True, capture_output=True, timeout=60)
+        archive = delivery / 'delivery/nebula-linux-x86_64.tar.gz'
+        subprocess.run(['docker', 'cp', str(archive), verify_name + ':/work/release.tar.gz'], check=True, capture_output=True, timeout=60)
+        report['phase'] = 'independent-container-extraction'
+        try:
+            code = run_attached(verify_name, program + '\nverify(' + repr(revision) + ')\n',
+                                output.parent / 'centos-extraction.log', baseline, 3*60)
+        finally:
+            subprocess.run(['docker', 'cp', verify_name + ':/out/centos9-abi.json', str(output.parent / 'centos9-abi.json')],
+                           capture_output=True, timeout=30)
+        proof_path = output.parent / 'centos9-abi.json'
+        if proof_path.exists(): report['abi'] = json.loads(proof_path.read_text())
+        if code or report.get('abi', {}).get('passed') is not True:
+            raise RuntimeError('Independent CentOS runtime extraction failed')
+        if report['abi']['archiveSha256'] != report['business']['archiveSha256']:
+            raise ValueError('Independent runtime proof belongs to another archive')
+        report.update(applicationAbiTested=True, phase='compatible-business-and-redis-verified')
+    finally:
+        remove_owned(verify_name, owner); remove_owned(build_name, owner)
+        found = subprocess.run(['docker', 'image', 'inspect', '--format', '{{index .Config.Labels "nebula.centos-run"}}', image],
+                               capture_output=True, text=True, timeout=15)
+        if found.returncode == 0 and found.stdout.strip() == owner:
+            subprocess.run(['docker', 'image', 'rm', image], check=True, capture_output=True, timeout=30)
+
+
+def execute(lock, output, report, build_business=False):
     if (sys.platform != 'linux' or os.environ.get('GITHUB_ACTIONS') != 'true'
             or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted'):
         raise RuntimeError('CentOS build requires an ephemeral GitHub-hosted Linux runner')
@@ -96,30 +200,34 @@ def execute(lock, output, report):
             raise RuntimeError('CentOS dependency transaction failed; see structured dependency evidence')
         if baseline - shutil.disk_usage(ROOT).free > lock['maximumIncrementalBytes']:
             raise RuntimeError('CentOS dependency gate exceeded its 8 GiB space budget')
-        report.update(passed=True, phase='dependencies-verified', softwareInstalled=True)
+        report.update(phase='dependencies-verified', softwareInstalled=True)
+        if build_business:
+            business_stages(name, owner, output, report, baseline)
+        report['passed'] = True
     finally:
         remove_owned(name, owner)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--provision-approved', action='store_true')
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--provision-approved', action='store_true')
+    mode.add_argument('--build-approved', action='store_true')
     args = parser.parse_args()
-    if not args.provision_approved:
-        parser.error('Explicit --provision-approved is required')
     output = ROOT / 'build-function3/centos9-build.json'
     output.parent.mkdir(parents=True, exist_ok=True)
     report = {'schema': 1, 'passed': False, 'revision': os.environ.get('GITHUB_SHA'), 'image': IMAGE,
               'buildCompleted': False, 'applicationAbiTested': False, 'vmUsed': False,
               'softwareInstalled': False, 'serviceStarted': False, 'sourceMountedDuringInstall': False}
     try:
-        execute(load_lock(ROOT / '.github/hosted-centos-dependencies.json'), output, report)
+        execute(load_lock(ROOT / '.github/hosted-centos-dependencies.json'), output, report, args.build_approved)
     except Exception as error:
+        report['passed'] = False
         report['failure'] = str(error) if isinstance(error, (ValueError, RuntimeError)) else type(error).__name__
         if report.get('dependencies', {}).get('failure'):
             report['dependencyFailure'] = report['dependencies']['failure']
     output.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
-    print(json.dumps({key: value for key, value in report.items() if key not in ('inventory', 'dependencies')}))
+    print(json.dumps({key: value for key, value in report.items() if key not in ('inventory', 'dependencies', 'business')}))
     return 0 if report['passed'] else 1
 
 

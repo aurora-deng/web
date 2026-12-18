@@ -73,6 +73,43 @@ def matches_build(body, revision, fingerprint, migration):
             and version.get('revision') in (revision, revision[:12]))
 
 
+def launch_command(root):
+    root = Path(root).resolve()
+    release = json.loads((root / 'release.json').read_text(encoding='utf-8'))
+    if 'runtime-libs/libraries.json' not in release['files']:
+        return [str(root / 'webserver')]
+    loader = 'runtime-libs/ld-linux-x86-64.so.2'
+    if loader not in release['files']:
+        raise ValueError('Bundled runtime is missing the reviewed loader')
+    return [str(root / loader), '--library-path', str(root / 'runtime-libs'), str(root / 'webserver')]
+
+
+def bundled_linkage(root, release):
+    info = json.loads((root / 'runtime-libs/libraries.json').read_text(encoding='utf-8'))
+    expected = info.get('libraries', {})
+    if (info.get('revision') != release['revision'] or info.get('role') != 'web'
+            or info.get('architecture') != 'linux/amd64' or not expected
+            or any(release['files'].get('runtime-libs/' + name) != checksum for name, checksum in expected.items())):
+        return ['runtime library identity differs from the release']
+    command = launch_command(root)
+    result = subprocess.run([*command[:-1], '--list', command[-1]], capture_output=True, text=True, timeout=15)
+    if result.returncode or 'not found' in result.stdout:
+        return ['bundled runtime has unresolved shared libraries']
+    seen = set()
+    for line in result.stdout.splitlines():
+        line = line.strip()
+        if not line or line.startswith('linux-vdso.'): continue
+        match = re.fullmatch(r'(?:(\S+) => )?(/.+?) \(0x[0-9a-f]+\)', line)
+        if not match: return ['unrecognized bundled loader output']
+        name = Path(match[1] or match[2]).name
+        selected = root / 'runtime-libs' / name
+        if (name not in expected or Path(match[2]).resolve() != selected.resolve()
+                or digest(selected) != expected[name]):
+            return ['a runtime library resolved outside its verified bundle']
+        seen.add(name)
+    return [] if seen == set(expected) else ['bundled loader did not verify every runtime library']
+
+
 def check(root,environment=None,check_linkage=True,*,business_port=None):
     root=Path(root).resolve();env=os.environ if environment is None else environment
     release=json.loads((root/'release.json').read_text());problems=[]
@@ -83,6 +120,11 @@ def check(root,environment=None,check_linkage=True,*,business_port=None):
     if release.get('machine')!=platform.machine():
         problems.append('machine architecture differs from release')
     native_path=root/'native-runtime.json';libraries_checked=False
+    if 'runtime-libs/libraries.json' in release['files'] and not problems and check_linkage:
+        libraries_checked=True
+        try: problems.extend(bundled_linkage(root, release))
+        except (ValueError, KeyError, OSError, subprocess.SubprocessError):
+            problems.append('bundled runtime verification failed')
     if release.get('profile')=='native' and not native_path.is_file():
         problems.append('native runtime inventory is missing')
     if native_path.is_file() and not problems:

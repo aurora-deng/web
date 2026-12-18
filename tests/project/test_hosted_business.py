@@ -77,6 +77,17 @@ class HostedBusiness(unittest.TestCase):
             hosted.archived_http2(self.lock, Path('unused.deb'), run, opener)
         opener.assert_not_called()
 
+    def test_slow_index_read_keeps_a_deadline_and_never_downloads_after_timeout(self):
+        def delayed_index(command, **kwargs):
+            self.assertEqual(command[:2], ['apt-cache', 'show'])
+            self.assertGreaterEqual(kwargs['timeout'], 30)
+            self.assertLessEqual(kwargs['timeout'], 60)
+            raise subprocess.TimeoutExpired(command, kwargs['timeout'])
+        opener = Mock()
+        with self.assertRaises(subprocess.TimeoutExpired):
+            hosted.archived_http2(self.lock, Path('unused.deb'), delayed_index, opener)
+        opener.assert_not_called()
+
     def test_installer_uses_verified_cache_and_keeps_every_version_pin(self):
         def fake_run(command, **kwargs):
             if command[0] == 'dpkg-query':

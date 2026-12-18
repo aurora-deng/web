@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -42,10 +43,24 @@ def fingerprint():
     for p in sorted(paths,key=lambda p:p.relative_to(ROOT).as_posix()):
         h.update(p.relative_to(ROOT).as_posix().encode()+b'\0'+p.read_bytes().replace(b'\r\n',b'\n'))
     return h.hexdigest()
+def public_revision(environment=None):
+    environment = os.environ if environment is None else environment
+    snapshot = environment.get('NEBULA_SOURCE_REVISION', '')
+    if snapshot and not re.fullmatch(r'[0-9a-f]{40}', snapshot):
+        raise ValueError('Snapshot revision must be the full source SHA')
+    try:
+        actual = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT,
+                                         stderr=subprocess.DEVNULL, text=True).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return snapshot[:12] if snapshot else 'source-snapshot'
+    if not re.fullmatch(r'[0-9a-f]{40}', actual) or snapshot and snapshot != actual:
+        raise ValueError('Snapshot revision conflicts with the current source checkout')
+    return actual[:12]
+
+
 def main():
     p=argparse.ArgumentParser();p.add_argument('--header',type=Path,required=True);a=p.parse_args()
-    try:revision=subprocess.check_output(['git','rev-parse','--short=12','HEAD'],cwd=ROOT,stderr=subprocess.DEVNULL,text=True).strip()
-    except (OSError,subprocess.CalledProcessError):revision='source-snapshot'
+    revision=public_revision()
     payload=json.dumps({'sourceFingerprint':fingerprint(),'revision':revision,'requiredMigration':required_migration(),'testResults':'see phase49 evidence and retained phase43-48 history; not a runtime health assertion'},separators=(',',':'))
     text='#pragma once\nnamespace webserver::build { inline constexpr const char* versionJson=R"stamp('+payload+')stamp"; }\n'
     a.header.parent.mkdir(parents=True,exist_ok=True)

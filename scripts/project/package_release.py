@@ -69,6 +69,15 @@ def runtime_path(name):
                 "native-runtime.json", "workers/webserver-onnx-worker", "workers/function3-tts-worker"}:
         return True
     path = PurePosixPath(name)
+    if path.as_posix() != name or path.is_absolute():
+        return False
+    if name == 'runtime-libs/libraries.json':
+        return True
+    if len(path.parts) == 2 and path.parts[0] == 'runtime-libs':
+        return re.fullmatch(r'[A-Za-z0-9._+-]+\.so(?:\.[0-9]+)*', path.name) is not None
+    if name.startswith('runtime-licenses/'):
+        return (name == path.as_posix() and all(re.fullmatch(r'[A-Za-z0-9._+-]+', p)
+                and not p.startswith('.') for p in path.parts))
     return (name == path.as_posix() and not path.is_absolute() and
             all(not part.startswith(".") and "\\" not in part and ":" not in part for part in path.parts) and
             any(path.is_relative_to(folder) and
@@ -215,7 +224,8 @@ def verify_archive(archive, revision):
 
 
 def executable_mode(name):
-    return 0o755 if name == "webserver" or name in FLEET_PROGRAMS or name.startswith("workers/") else 0o644
+    return 0o755 if (name == "webserver" or name in FLEET_PROGRAMS or name.startswith("workers/")
+                    or name == 'runtime-libs/ld-linux-x86-64.so.2') else 0o644
 
 
 def write_archive(archive, payload):
@@ -247,8 +257,45 @@ def extract_payload(archive, destination, revision=None):
     return manifest
 
 
-def package(build, output, revision, archive_format="tar.gz", fleet_build=None):
+def bundle_payload(bundle, revision):
+    from runtime_libs import checksum, LOADER
+    library_root = bundle / 'runtime-libs'
+    info_path = library_root / 'libraries.json'
+    require(not library_root.is_symlink() and info_path.is_file() and not info_path.is_symlink()
+            and info_path.stat().st_size <= 65536, 'Invalid runtime library metadata')
+    info = json.loads(info_path.read_text(encoding='utf-8'))
+    require(info.get('revision') == revision and info.get('role') == 'web'
+            and info.get('architecture') == 'linux/amd64' and LOADER in info.get('libraries', {})
+            and 0 < len(info['libraries']) <= 128, 'Runtime library identity is incomplete')
+    require({p.name for p in library_root.iterdir()} == set(info['libraries']) | {'libraries.json'},
+            'Unexpected runtime library files')
+    payload = {'runtime-libs/libraries.json': info_path.read_bytes()}
+    for name, digest in info['libraries'].items():
+        target = library_root / name
+        require(runtime_path('runtime-libs/' + name) and not target.is_symlink() and target.is_file()
+                and checksum(target) == digest, 'Runtime library changed or escaped its bundle')
+        require(sum(map(len, payload.values())) + target.stat().st_size <= 256*1024**2, 'Runtime bundle is too large')
+        payload['runtime-libs/' + name] = target.read_bytes()
+    licenses = bundle / 'runtime-licenses'
+    require(licenses.is_dir() and not licenses.is_symlink(), 'Runtime library licenses are missing')
+    for path in licenses.rglob('*'):
+        require(not path.is_symlink(), 'Symlinks are forbidden in runtime licenses')
+        if path.is_dir(): continue
+        name = path.relative_to(bundle).as_posix()
+        require(runtime_path(name) and path.is_file() and not path.is_symlink()
+                and path.stat().st_size <= 2*1024**2
+                and sum(map(len, payload.values())) + path.stat().st_size <= 256*1024**2,
+                'Invalid runtime library license file')
+        payload[name] = path.read_bytes()
+    require(any(n.startswith('runtime-licenses/') for n in payload)
+            and sum(map(len, payload.values())) <= 256*1024**2, 'Runtime bundle is missing licenses or too large')
+    return payload
+
+
+def package(build, output, revision, archive_format="tar.gz", fleet_build=None, runtime_bundle=None):
     payload = runtime_payload(build, fleet_build)
+    if runtime_bundle is not None:
+        payload.update(bundle_payload(runtime_bundle, revision))
     report = json.loads(payload["reproduction.json"])
     binary_hash = sha256(payload["webserver"])
     validate_reproduction(report, binary_hash, revision)
@@ -288,7 +335,9 @@ def smoke_archive(archive, manifest, postgres_prefix):
             env = {**clean_environment(), "WEB_PHASE11_REQUIRED": "1", "WEB_FUNCTION3_ENABLE": "1",
                    "WEB_PHASE11_DATABASE": connection, "WEB_PHASE11_TOKEN_KEY_FILE": str(key),
                    "WEB_PHASE11_FILE_ROOT": str(work / "files"), "WEB_FUNCTION3_MEDIA_ROOT": str(work / "media")}
-            with owned_server(source / "webserver", source, env, work / "server.log") as port:
+            from release_preflight import launch_command
+            command = launch_command(source)
+            with owned_server(source / "webserver", source, env, work / "server.log", prefix=command[:-1]) as port:
                 observed = http_smoke(source, port, True)
             require(observed["sourceFingerprint"] == manifest["sourceFingerprint"] and
                     observed["assetVersion"] == manifest["assetVersion"] and
@@ -311,12 +360,13 @@ def main():
     create.add_argument("--output", type=Path, required=True)
     create.add_argument("--format", choices=("tar.gz", "zip"), default="tar.gz")
     create.add_argument("--fleet-build", type=Path, help="Optional verified independent Linux C++ Fleet build")
+    create.add_argument('--runtime-bundle', type=Path, help='Explicitly staged compatible libraries and licenses')
     check = mode.add_parser("verify")
     check.add_argument("archive", type=Path)
     check.add_argument("--postgres-prefix", type=Path, help="Also unpack and smoke-test with a disposable database")
     args = parser.parse_args()
     if args.mode == "package":
-        package(args.build, args.output, args.revision, args.format, args.fleet_build)
+        package(args.build, args.output, args.revision, args.format, args.fleet_build, args.runtime_bundle)
     else:
         manifest = verify_archive(args.archive, args.revision)
         print(f"Verified {len(manifest['files'])} files for revision {manifest['revision']}")

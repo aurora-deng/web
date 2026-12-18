@@ -11,6 +11,14 @@ inventory=importlib.util.module_from_spec(spec);spec.loader.exec_module(inventor
 spec=importlib.util.spec_from_file_location('build_stamp',ROOT/'scripts/project/build_stamp.py')
 stamp=importlib.util.module_from_spec(spec);spec.loader.exec_module(stamp)
 class Inventory(unittest.TestCase):
+    def test_explicit_snapshot_sha_is_checked_and_cannot_override_a_checkout(self):
+        with patch.object(stamp.subprocess, 'check_output', side_effect=FileNotFoundError):
+            self.assertEqual(stamp.public_revision({'NEBULA_SOURCE_REVISION': 'a'*40}), 'a'*12)
+            self.assertEqual(stamp.public_revision({}), 'source-snapshot')
+            with self.assertRaises(ValueError): stamp.public_revision({'NEBULA_SOURCE_REVISION': 'short'})
+        with patch.object(stamp.subprocess, 'check_output', return_value='b'*40):
+            with self.assertRaises(ValueError): stamp.public_revision({'NEBULA_SOURCE_REVISION': 'a'*40})
+            self.assertEqual(stamp.public_revision({}), 'b'*12)
     def test_linux_archive_normalizes_shell_line_endings_and_hashes_archived_bytes(self):
         base = ROOT / 'build-function3/inventory-contract'
         base.mkdir(parents=True, exist_ok=True)

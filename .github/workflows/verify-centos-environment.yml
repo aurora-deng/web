@@ -1,4 +1,4 @@
-name: Verify CentOS dependency environment
+name: Verify CentOS compatible business runtime
 
 on:
   workflow_call:
@@ -9,7 +9,7 @@ permissions:
 jobs:
   centos-environment:
     if: github.event_name == 'workflow_dispatch'
-    name: Approved CentOS 9 dependency transaction
+    name: CentOS 9 compatible business and Redis
     runs-on: ubuntu-24.04
     environment: isolated-ci
     timeout-minutes: 30
@@ -17,8 +17,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Verify fixed image and install only approved container dependencies
-        run: python3 scripts/project/hosted_centos_build.py --provision-approved
+      - name: Build offline business runtime and verify Redis with approved container dependencies
+        run: python3 scripts/project/hosted_centos_build.py --build-approved
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -26,5 +26,8 @@ jobs:
           path: |
             build-function3/centos9-build.json
             build-function3/centos9-dependencies.json
+            build-function3/centos9-abi.json
+            build-function3/centos-delivery/centos-business.json
+            build-function3/centos-delivery/delivery/
           if-no-files-found: error
           retention-days: 7

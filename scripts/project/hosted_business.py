@@ -38,7 +38,7 @@ def archived_http2(lock, destination, run, opener=urllib.request.urlopen):
     """Use the approved Ubuntu binary after live mirrors retire it; trust signed APT metadata."""
     version = lock['packages']['libnghttp2-dev']
     metadata = run(['apt-cache', 'show', 'libnghttp2-dev=' + version], check=True,
-                   capture_output=True, text=True, timeout=15).stdout
+                   capture_output=True, text=True, timeout=60).stdout
     filename = 'pool/main/n/nghttp2/libnghttp2-dev_' + version + '_amd64.deb'
     records = []
     for stanza in metadata.strip().split('\n\n'):

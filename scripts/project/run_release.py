@@ -3,7 +3,7 @@ import json
 import os
 from pathlib import Path
 import sys
-from release_preflight import check
+from release_preflight import check, launch_command
 
 
 def main():
@@ -15,7 +15,8 @@ def main():
     # Runtime capabilities are enabled only by explicit operator configuration.
     # No default model, cloud credential, database or global environment changes.
     os.chdir(root)
-    os.execve(str(root/'webserver'),[str(root/'webserver'),*sys.argv[1:]],dict(os.environ))
+    command=launch_command(root)
+    os.execve(command[0],[*command,*sys.argv[1:]],dict(os.environ))
 
 
 if __name__=='__main__':raise SystemExit(main())

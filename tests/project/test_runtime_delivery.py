@@ -13,8 +13,8 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'scripts/project'))
 sys.path.insert(0,str(ROOT))
 from runtime_inventory import inventory,WORKERS,NATIVE
-from package_release import members, write_archive, runtime_path
-from release_preflight import check
+from package_release import members, write_archive, runtime_path, bundle_payload
+from release_preflight import check, launch_command, bundled_linkage
 from tools.observability.observer.http.access_preflight import metrics_access,private_file,prometheus_baseline
 from tools.observability.lifecycle.retention import mark, prune
 
@@ -30,6 +30,49 @@ class Delivery(unittest.TestCase):
         (self.root/'CMakeCache.txt').write_text('\n'.join('WEBSERVER_ENABLE_'+key+':BOOL=ON' for key in flags))
         for file in ('webserver',*WORKERS.values()):
             path=self.root/file;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(b'fixture-program')
+
+    def test_explicit_runtime_bundle_binds_revision_hashes_and_license_files(self):
+        libs=self.root/'runtime-libs';libs.mkdir()
+        names=('ld-linux-x86-64.so.2','libfixture.so.1')
+        hashes={}
+        for name in names:
+            (libs/name).write_bytes(b'fixture-library')
+            hashes[name]=hashlib.sha256(b'fixture-library').hexdigest()
+        info={'revision':'a'*40,'role':'web','architecture':'linux/amd64','libraries':hashes}
+        (libs/'libraries.json').write_text(json.dumps(info))
+        licenses=self.root/'runtime-licenses';licenses.mkdir();(licenses/'COPYING').write_text('Synthetic license')
+        payload=bundle_payload(self.root,'a'*40)
+        self.assertIn('runtime-licenses/COPYING',payload)
+        for name in ('runtime-libs//libfixture.so.1','runtime-libs/../private.so','runtime-licenses/.env'):
+            self.assertFalse(runtime_path(name))
+        with self.assertRaises(RuntimeError):bundle_payload(self.root,'b'*40)
+        (libs/names[1]).write_bytes(b'changed')
+        with self.assertRaises(RuntimeError):bundle_payload(self.root,'a'*40)
+
+    def test_bundled_launcher_is_process_scoped_and_incomplete_loader_is_rejected(self):
+        self.release()
+        self.assertEqual(launch_command(self.root),[str(self.root/'webserver')])
+        manifest=json.loads((self.root/'release.json').read_text())
+        manifest['files']['runtime-libs/libraries.json']='a'*64
+        (self.root/'release.json').write_text(json.dumps(manifest))
+        with self.assertRaises(ValueError):launch_command(self.root)
+        manifest['files']['runtime-libs/ld-linux-x86-64.so.2']='b'*64
+        (self.root/'release.json').write_text(json.dumps(manifest))
+        command=launch_command(self.root)
+        self.assertEqual(command[1:3],['--library-path',str(self.root/'runtime-libs')])
+        self.assertEqual(command[-1],str(self.root/'webserver'))
+
+    def test_bundle_rejects_resolution_from_a_system_library_directory(self):
+        libs=self.root/'runtime-libs';libs.mkdir()
+        name='libfixture.so.1';checksum=hashlib.sha256(b'fixture').hexdigest()
+        info={'revision':'a'*40,'role':'web','architecture':'linux/amd64','libraries':{name:checksum}}
+        (libs/'libraries.json').write_text(json.dumps(info))
+        manifest={'revision':'a'*40,'files':{'runtime-libs/libraries.json':'b'*64,
+                   'runtime-libs/ld-linux-x86-64.so.2':'c'*64,'runtime-libs/'+name:checksum}}
+        (self.root/'release.json').write_text(json.dumps(manifest))
+        result=type('Reply',(),{'returncode':0,'stdout':name+' => /system/libfixture.so.1 (0x123)'})()
+        with patch('release_preflight.subprocess.run',return_value=result):
+            self.assertEqual(bundled_linkage(self.root,manifest),['a runtime library resolved outside its verified bundle'])
 
     def test_split_agent_contracts_and_documentation_are_packaged(self):
         manifest=json.loads((ROOT/'backend/agent/catalog.json').read_text(encoding='utf-8'))

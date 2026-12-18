@@ -23,7 +23,7 @@ on:
         type: boolean
         default: false
       run_centos:
-        description: 'Verify the fixed CentOS 9 image and approved isolated dependency transaction'
+        description: 'Build compatible CentOS 9 business runtime and verify owned Redis and fresh extraction'
         type: boolean
         default: false
 

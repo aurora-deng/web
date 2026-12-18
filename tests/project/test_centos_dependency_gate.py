@@ -2,10 +2,12 @@
 from copy import deepcopy
 import base64
 import hashlib
+import io
 import json
 from pathlib import Path
 import sys
 import tempfile
+import tarfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -14,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts/project'))
 import centos_provision as provision
 import hosted_centos_build as hosted
+import centos_business as business
 
 
 class CentosDependencyGate(unittest.TestCase):
@@ -89,6 +92,33 @@ class CentosDependencyGate(unittest.TestCase):
         for url in ('http://dl.fedoraproject.org/key', 'https://token@github.com/file',
                     'https://github.com.evil.example/file', 'https://github.com:444/file'):
             with self.subTest(url=url), self.assertRaises(ValueError): provision.approved_url(url)
+
+    def test_snapshot_excludes_credentials_private_notes_and_data(self):
+        for name in ('backend/agent/auth.json','config/service.env.local','client/data.sqlite','config/tls.key',
+                     '.git/config','docs/private.local.md','models/private.onnx'):
+            self.assertFalse(hosted.snapshot_path(name),name)
+        for name in ('CMakeLists.txt','backend/agent/catalog.json','scripts/project/build_stamp.py'):
+            self.assertTrue(hosted.snapshot_path(name),name)
+
+    def test_business_container_is_offline_nonroot_and_does_not_forward_environment(self):
+        args=hosted.business_command('sha256:'+'a'*64,'fixture','owner','b'*40)
+        for flag in ('--network=none','--user=65534:65534','--cap-drop=ALL','--security-opt=no-new-privileges'):
+            self.assertIn(flag,args)
+        self.assertFalse(any(flag in args for flag in ('--privileged','--mount','-v','--network=host')))
+        self.assertEqual(len([s for s in args if s.startswith('--env=')]),2)
+
+    def test_archive_links_traversal_and_oversize_are_refused(self):
+        base=ROOT/'build-function3/centos-archive-tests';base.mkdir(parents=True,exist_ok=True)
+        for index,(name,kind,size) in enumerate((('../outside',tarfile.REGTYPE,1),('link',tarfile.SYMTYPE,0),
+                                                ('safe',tarfile.REGTYPE,11))):
+            with tempfile.TemporaryDirectory(dir=base) as temporary:
+                root=Path(temporary);archive=root/'input.tar'
+                with tarfile.open(archive,'w') as bundle:
+                    item=tarfile.TarInfo(name);item.type=kind;item.size=size
+                    if kind==tarfile.SYMTYPE:item.linkname='../outside'
+                    bundle.addfile(item,io.BytesIO(b'x'*size) if size else None)
+                with self.subTest(index=index),self.assertRaises(ValueError):
+                    business.extract_owned(archive,root/'extracted',maximum=10)
 
 
 if __name__ == '__main__':
