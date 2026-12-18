@@ -24,7 +24,8 @@ class CiGates(unittest.TestCase):
         cls.temporaryRoot.mkdir(parents=True,exist_ok=True)
     def invoke(self,root,reason):
         output=root/'report.json'
-        with patch.object(sys,'argv',['ci_checks.py','full','--build',str(root),'--output',str(output)]):
+        with patch.object(sys,'argv',['ci_checks.py','full','--build',str(root),'--output',str(output)]), \
+                patch.object(ci.subprocess,'check_output',return_value='a' * 40):
             with self.assertRaisesRegex(RuntimeError,reason):ci.main()
         self.assertFalse(json.loads(output.read_text())['passed'])
     def test_missing_configuration(self):
