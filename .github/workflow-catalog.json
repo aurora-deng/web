@@ -71,15 +71,11 @@
       "jobs": [
         "business"
       ],
-      "manualOnly": true,
+      "manualOnly": false,
       "effects": "isolated-test-writes",
       "inputs": {},
       "requires": [
         "source"
-      ],
-      "requestInputs": [
-        "run_business",
-        "run_native"
       ]
     },
     {

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       run_business:
-        description: 'Run Linux business and OTLP tests, then prepare a delivery artifact'
+        description: 'Compatibility flag; Linux business and delivery checks now run automatically'
         type: boolean
         default: false
       run_native:
@@ -44,7 +44,6 @@ jobs:
 
   business:
     needs: source
-    if: github.event_name == 'workflow_dispatch' && (inputs.run_business || inputs.run_native)
     uses: ./.github/workflows/verify-business.yml
 
   native:

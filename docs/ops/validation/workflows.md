@@ -11,22 +11,26 @@ CI 是持续集成：把源码检查、编译、隔离验证等流程自动编�
 | [verify-cpp-systems.yml](../../../.github/workflows/verify-cpp-systems.yml) | C++ 系统测试与 Sanitizer 矩阵 | 由总入口调用 |
 | [verify-browser.yml](../../../.github/workflows/verify-browser.yml) | 真实 Edge 中的双向音视频、双方授权和资源释放 | 源码门禁通过后自动运行；仅使用合成设备与本机信令 |
 | [verify-fleet-grpc.yml](../../../.github/workflows/verify-fleet-grpc.yml) | 预装 SDK 的车队隔离测试 | 仅显式手动运行，保留 isolated-ci 环境 |
-| [verify-business.yml](../../../.github/workflows/verify-business.yml) | 托管 Ubuntu 的 PostgreSQL、业务、OTLP、真实通话信令及运行包验证 | 首次迁移阶段：源码通过后显式手动选择 |
+| [verify-business.yml](../../../.github/workflows/verify-business.yml) | 托管 Ubuntu 的 PostgreSQL、业务、OTLP、真实通话信令及运行包验证 | 源码通过后自动执行 |
 | [verify-native.yml](../../../.github/workflows/verify-native.yml) | 已预装原生依赖与 Worker 验证 | 业务验证通过后，显式手动选择 |
 
 这些流程只验证和生成制品，不自动替换正式服务。拆分保留原有检查命令、矩阵、超时、Action 固定提交和制品名，不把本地契约通过描述为 GitHub 远端运行成功。
 
 ## 2026-12-18 自动验收补齐
 
-总入口新增 `acceptance` 汇总关卡：等待每一条流水线后始终执行。自动关卡必须成功；手动选择的业务、原生或 Fleet 关卡也必须成功，取消、缺失结果和意外跳过都会失败。没有选择的隔离关卡明确记录为未运行，不能解释成完整业务验收通过。JSON 证据和 GitHub 作业摘要同时输出，失败时仍上传证据。
+总入口新增 `acceptance` 汇总关卡：等待每一条流水线后始终执行。自动源码、C++、浏览器和业务关卡必须成功；手动选择的原生或 Fleet 关卡也必须成功，取消、缺失结果和意外跳过都会失败。没有选择的隔离关卡明确记录为未运行，不能解释成完整业务验收通过。JSON 证据和 GitHub 作业摘要同时输出，失败时仍上传证据。旧的 `run_business` 布尔输入保留兼容性；即使为 false，也不再跳过业务验证。
 
 浏览器关卡复用 Runner 中已有的 Edge、Node 和 Python，不安装依赖，不申请真实麦克风和摄像头。它验证真实 WebRTC 双向音频字节与视频帧，信令和设备来自合成夹具。因此它能发现浏览器媒体回归，但不等于验证了两台真实设备之间的 NAT 穿透、TURN 中继或真实后端信令。
 
-当前推进顺序是：自动源码/C++/浏览器与汇总门禁 → 可校验交付件与独立部署审批 → 隔离 Runner 上的真实业务与原生进程验收 → 视频跨设备与中继验收。正式服务替换、Runner 安装、长期运行服务和网络变更仍需单独审阅范围，不能混入普通推送。
+当前推进顺序是：源码/C++/浏览器 → 托管机上的真实业务、通话信令、OTLP 和运行包验证 → VM 最终验收 → 独立的正式部署审批。原生进程与跨设备视频仍是后续专项。正式服务替换、Runner 安装、长期运行服务和网络变更不能混入普通推送。
 
-用户已选择托管 Runner，并批准2026-12-18依赖清单及一次性合成数据库写入。业务关卡现在复用托管机上的 PostgreSQL 16，仅通过 Ubuntu 包管理器安装[固定开发包](../../../.github/hosted-linux-dependencies.json)，模拟安装计划出现删除软件或版本不一致时中止。安装器拒绝本机与自托管环境，构建和验收进程按8 GiB磁盘增长预算监测，作业上限30分钟，证据保留7天。第一轮手动真实验收成功后才转入自动业务触发。原生模型和 Fleet 的托管依赖尚未接通；没有把 VM 注册为 Runner。
+用户已选择托管 Runner，并批准2026-12-18依赖清单及一次性合成数据库写入。业务关卡复用托管机上的 PostgreSQL 16，仅通过 Ubuntu 包管理器安装[固定开发包](../../../.github/hosted-linux-dependencies.json)，模拟安装计划出现删除软件或版本不一致时中止。安装器拒绝本机与自托管环境，构建和验收进程按8 GiB磁盘增长预算监测，作业上限30分钟，证据保留7天。[首次完整手动验收](https://github.com/aurora-deng/web/actions/runs/50252065458)已通过，随后按批准方案转入自动业务触发。原生模型和 Fleet 的托管依赖尚未接通；没有把 VM 注册为 Runner。
 
 HTTP/2 开发包获补充批准后，真实安装发现当前 Ubuntu 镜像已经撤下该固定版本（404）。安装器从 [Ubuntu 官方快照](https://snapshot.ubuntu.com/) 取回同一版本，先核对 Runner 已签名 APT 索引中的文件名、架构、大小和 SHA-256，再交给 APT 解析安装；不升级到未经批准的新版本，不关闭 TLS 或包认证，不修改软件源配置。缺少索引、摘要不符或下载重定向时停止。该下载与安装仍仅发生在一次性托管机。
+
+该轮从空目录构建并迁移至 schema 44，CTest 130项通过；未配置的 Redis 1项明确未运行。真实业务涵盖注册登录、WebSocket、幂等写入、Outbox SSE 与重启恢复；真实信令验证双方许可、非成员拒绝、多标签接听、语音 SDP、撤销及重连。OTLP 接收器故障不影响业务，恢复后重新收到调用链。现场指标响应为86946字节，超过原探测器64 KiB读取上限；现对指标采用256 KiB完整读取，普通响应保留64 KiB上限，超限不再返回部分成功。采样按场景前后精确增量核验，不依赖初始化请求的累计值。
+
+运行包已生成、核验 SHA-256 并解包启动验证。它来自 Ubuntu 24.04 托管机；CentOS VM 的运行兼容性、Windows桌面打包、原生模型/Fleet和真实跨网络通话尚未在本轮验收。
 
 ## 后续新增接口
 
@@ -38,7 +42,7 @@ HTTP/2 开发包获补充批准后，真实安装发现当前 Ubuntu 镜像已�
 5. 会访问预配置隔离 Runner 的流程，在调用方和被调用作业内同时保留手动事件门禁，保留环境审批。未来生产发布工作流必须另行设计和批准，不能混入普通 PR。
 6. 运行 `python scripts/project/check_workflows.py` 与 `python tests/project/test_workflow_catalog.py`，再跑源码 CI。检查覆盖目录注册、调用目标、依赖循环、权限、手动门禁和固定 Action 提交，但不替代 GitHub 的 YAML 与平台运行校验。
 
-可复用工作流语法参照 [GitHub 官方说明](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows)。本次仅访问公开文档，没有向外发送源码。
+可复用工作流语法参照 [GitHub 官方说明](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows)。本轮源码和合成验收制品按用户授权上传原 GitHub 仓库；未上传原VM数据库或本机认证资料。
 
 ## 业务工作流边界
 
