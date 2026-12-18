@@ -19,7 +19,7 @@ def wait_state(path,child):
             raise RuntimeError('Synthetic Companion exited before readiness')
         if path.exists():
             try:state=json.loads(path.read_text(encoding='utf-8'))
-            except (FileNotFoundError,json.JSONDecodeError):
+            except (FileNotFoundError,PermissionError,json.JSONDecodeError):
                 time.sleep(.05);continue
             # A restart reuses the path. Only this child's complete snapshot is ready.
             if state.get('running') and state.get('pid')==child.pid:return state
@@ -153,7 +153,7 @@ def main():
                         current=json.loads((desktopRoot/'desktop-status.json').read_text())
                         if current.get('state')==expected:return current
                         if current.get('state','').endswith(('_failed','_missing')):raise RuntimeError('Desktop initialization unavailable: '+current['state'])
-                    except (FileNotFoundError,json.JSONDecodeError):pass
+                    except (FileNotFoundError,PermissionError,json.JSONDecodeError):pass
                     time.sleep(.05)
                 raise RuntimeError('Desktop state timed out: '+expected)
             display=wait_desktop('ready')

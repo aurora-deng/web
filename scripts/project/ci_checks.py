@@ -47,6 +47,7 @@ def source_checks(report, observer_http):
         ('sharedPrivacyRules', 'scripts/privacy/generate_redaction_rules.py', '--check'),
         ('mcpResultPolicy', 'tests/client/test_mcp_result_policy.py'),
         ('desktopLauncher', 'tests/client/test_desktop_launcher.py'),
+        ('desktopLifecycle', 'tests/client/test_desktop_process_poll.py'),
         ('desktopPackage', 'tests/client/test_desktop_package.py'),
         ('releaseCandidate', 'tests/project/test_release_candidate.py'),
         ('hostedPreflight', 'tests/project/test_hosted_preflight.py'),
