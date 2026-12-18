@@ -11,7 +11,7 @@ import struct
 import sys
 from zipfile import ZipFile
 
-from desktop_identity import privacy_check, sha256, validate_receipt
+from desktop_identity import privacy_check, sha256, validate_receipt, DESKTOP_GATES
 import run_desktop as launcher
 
 MAX_FILES, MAX_BYTES = 20000, 1024**3
@@ -78,9 +78,11 @@ def inspect_archive(archive_path, revision, allow_legacy=False):
             payload[name] = body
         privacy_check(payload)
         if manifest['schema'] == 2:
+            gate_contract = manifest.get('requiredGates')
+            gates_accepted = gate_contract == DESKTOP_GATES or (allow_legacy and gate_contract == DESKTOP_GATES[:3])
             if (manifest.get('targetPlatform') != 'windows-x64'
                     or manifest.get('declaredCapabilities') != ['windows-portable']
-                    or manifest.get('requiredGates') != ['desktop-contracts', 'archive-integrity', 'fresh-extraction']
+                    or not gates_accepted
                     or manifest.get('evidence') != {'build': 'build-receipt.json'}):
                 raise ValueError('Candidate capability or evidence contract is missing.')
             receipt = json.loads(payload['build-receipt.json'], object_pairs_hook=unique_object)
@@ -102,7 +104,9 @@ def verify(archive, revision, destination=None, allow_legacy=False):
     report = {'schema': 1, 'passed': True, 'revision': revision, 'version': manifest['version'],
               'targetPlatform': 'windows-x64', 'archiveSha256': sha256(Path(archive).read_bytes()),
               'manifestSha256': sha256(payload['release-manifest.json']), 'files': len(payload),
-              'candidateEvidence': manifest['schema'] == 2, 'archiveIntegrity': True,
+              'binarySha256': sha256(payload['nebula_companion.exe']),
+              'candidateEvidence': manifest['schema'] == 2 and manifest.get('requiredGates') == DESKTOP_GATES,
+              'archiveIntegrity': True,
               'freshExtraction': False, 'launcherChecked': False, 'desktopStarted': False,
               'physicalMediaTested': False, 'backendTested': False}
     if destination is not None:

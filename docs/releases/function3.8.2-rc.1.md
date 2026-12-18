@@ -12,11 +12,17 @@
 - 新增Windows托管构建入口；Native/Fleet改为GitHub托管环境预检，缺件立即失败并输出清单。入口不安装未批准依赖，也不继续等待不存在的自托管机器。
 - 独立维护发布检查要求Windows、CentOS 9服务包和相关证据来自同一完整SHA。缺少Windows托管构建、Redis、兼容性或VM最终运行证据时，普通CI绿色也不能放行维护预发布。
 
+## 本机开发验证记录
+
+源码`49472398a711839afb626bfb941b9cf0d3bb6f61`已生成本机Windows开发验证包：14组原生合同、510文件独立验包/全新解包、61项桌面检查通过。客户端`3.8.2-rc.1`，前端`1de3743b18d828ed`，插件`3.28.1`，GCC`15.2.0`。包未混入原账号资料，测试进程全部退出。后续验证和文档修复不改变这份包的源码锚点；正式预发布尚需从最终提交重新生成受托管验证的两平台制品。
+
+[本次自动CI](https://github.com/aurora-deng/web/actions/runs/50262256372)的`d5719ac`通过9作业；[托管扩展预检](https://github.com/aurora-deng/web/actions/runs/50262388623)确认缺件并失败。Windows缺Boost/WebView2 SDK；Fleet缺grpc++/protobuf；Native缺完整SDK及部分开发库。未安装新依赖，不将预检失败算通过。
+
 ## 交付与放行
 
 候选需要Windows x64便携ZIP、CentOS 9兼容Linux服务包、各自SHA-256、逐文件清单、依赖条件、同SHA测试证据和回退办法。尚未满足时不提供“已发布”的下载链接。
 
-发布清单使用 `scripts/project/release_candidate.py` 的schema 2：`profile=maintenance-rc`，至少声明 `windows-portable` 和 `linux-business-centos9`。`artifacts`登记两平台文件和摘要；`gates`登记各证据文件与摘要，证据必须包含同一`revision`、`passed=true`，且不得遗漏必需检查或以跳过替代。Windows解包报告还需匹配归档摘要及全新解包、启动器检查结果。
+发布清单使用 `scripts/project/release_candidate.py` 的schema 2：`profile=maintenance-rc`，至少声明 `windows-portable` 和 `linux-business-centos9`。`artifacts`登记两平台文件和摘要；`gates`登记各证据文件与摘要，证据必须包含同一`revision`、`passed=true`，且不得遗漏必需检查或以跳过替代。Windows解包报告还需匹配归档摘要及全新解包、启动器检查结果；另需同一可执行文件的实际桌面窗口生命周期、WebView2导航和测试进程退出证据，不能只检查文件。
 
 CentOS 9镜像已从[官方镜像目录](https://cloud.centos.org/centos/9-stream/x86_64/images/)和Quay公开元数据核对并固定摘要，登记在 `.github/centos9-build-environment.json`；尚未拉取或安装构建依赖。不能用Ubuntu构建的包替代该平台验收。
 

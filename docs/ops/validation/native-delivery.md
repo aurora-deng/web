@@ -27,7 +27,7 @@ python3 scripts/project/reproduce.py native \
 
 `native` 强制真实 PG/Sodium/CURL、gRPC、ONNX、RocketMQ、sherpa 开关开启；任何缺件均失败。使用新的空构建目录，`reproduction.json` 才会记录 `builtFromEmptyDirectory=true`。检查已有构建需明确加 `--verify-existing-build`，报告保持区别。
 
-脚本新建一次性 PostgreSQL，应用当前迁移集合（目前 44 项，以实际清单和摘要为准，不能用最大编号代替项数），运行独立 Tree/AI/Speech 链接测试、协议与业务契约、业务 HTTP/WS/SSE、重启恢复与 OTLP 鉴权/导出故障检查。只有未提供隔离 Redis fixture 时允许跳过 Redis 契约。不会连接原业务库。
+脚本新建一次性 PostgreSQL，应用当前迁移集合（目前 40 个文件，最高 schema 版本为 44，036–039 为保留编号；以实际清单和摘要为准，不能用最大编号代替项数），运行独立 Tree/AI/Speech 链接测试、协议与业务契约、业务 HTTP/WS/SSE、重启恢复与 OTLP 鉴权/导出故障检查。只有未提供隔离 Redis fixture 时允许跳过 Redis 契约。不会连接原业务库。
 
 ## 3. 清单与解包
 

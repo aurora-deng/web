@@ -1,6 +1,7 @@
 """Synthetic Windows process and loopback smoke; no server or third-party calls."""
 import argparse
 import http.client
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -35,7 +36,10 @@ def main():
     expected_version=re.search(r'#define NEBULA_CLIENT_VERSION "([^"]+)"', (ROOT/'client/companion/ClientVersion/ClientVersion.h').read_text(encoding='utf-8'))[1]
     binary=args.binary.resolve();base=ROOT/'build-client/process-smoke';base.mkdir(parents=True,exist_ok=True)
     run=Path(tempfile.mkdtemp(prefix='synthetic-',dir=base));children=[]
-    report={'passed':False,'checks':[],'syntheticOnly':True}
+    report={'passed':False,'checks':[],'syntheticOnly':True,
+            'revision':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),
+            'binarySha256':hashlib.sha256(binary.read_bytes()).hexdigest(),
+            'desktopWindowTested':args.desktop_window}
     def checked(condition,name):
         if not condition:raise RuntimeError(name)
         report['checks'].append(name)

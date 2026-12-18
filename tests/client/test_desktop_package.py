@@ -200,6 +200,17 @@ class CandidatePackage(DesktopPackage):
             verify_desktop.verify(self.archive, 'a' * 40)
         self.assertFalse(verify_desktop.verify(self.archive, 'a' * 40, allow_legacy=True)['candidateEvidence'])
 
+    def test_older_v2_without_lifecycle_gate_is_readable_but_not_publishable(self):
+        self.build()
+        def downgrade(files):
+            manifest = json.loads(files['release-manifest.json'])
+            manifest['requiredGates'] = manifest['requiredGates'][:3]
+            return {**files, 'release-manifest.json': json.dumps(manifest).encode('utf-8')}
+        older = self.rewrite_zip(downgrade)
+        with self.assertRaisesRegex(ValueError, 'evidence contract'):
+            verify_desktop.verify(older, 'a' * 40)
+        self.assertFalse(verify_desktop.verify(older, 'a' * 40, allow_legacy=True)['candidateEvidence'])
+
 
 if __name__ == '__main__':
     unittest.main()

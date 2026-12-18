@@ -21,6 +21,7 @@ FRONTEND_SUFFIXES = {'.html', '.css', '.js', '.json', '.svg', '.webp', '.png', '
 CONTRACTS = frozenset(('storage', 'storage_pointer', 'storage_view', 'redaction', 'private_data',
     'loopback_policy', 'action', 'speech', 'browser_policy', 'recruitment_snapshot',
     'recruitment_catalog', 'browser_profile_path', 'recruitment_approval', 'mcp_governance'))
+DESKTOP_GATES = ['desktop-contracts', 'archive-integrity', 'fresh-extraction', 'desktop-lifecycle']
 
 
 def sha256(data):

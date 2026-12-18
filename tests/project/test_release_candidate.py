@@ -31,7 +31,11 @@ class ReleaseCandidate(unittest.TestCase):
             if name in ('desktop-archive', 'linux-archive'):
                 platform = 'windows-x64' if name == 'desktop-archive' else 'linux-x86_64-centos9'
                 proof.update(archiveSha256=self.candidate['artifacts'][platform]['sha256'],
-                             candidateEvidence=True, archiveIntegrity=True, freshExtraction=True, launcherChecked=True)
+                             candidateEvidence=True, archiveIntegrity=True, freshExtraction=True, launcherChecked=True,
+                             binarySha256='b' * 64)
+            if name == 'desktop-lifecycle':
+                proof.update(binarySha256='b' * 64, desktopWindowTested=True, allOwnedProcessesStopped=True,
+                    checks=['existingRuntimeNavigationReady', 'ownedIndependentWindow', 'desktopWindowStopsCleanly'])
             self.proof(name, proof)
 
     def proof(self, name, proof):
@@ -80,6 +84,14 @@ class ReleaseCandidate(unittest.TestCase):
         path = self.root / self.candidate['gates']['desktop-archive']['file']
         self.proof('desktop-archive', {**json.loads(path.read_text()), 'freshExtraction': False})
         self.assertFalse(self.evaluate()['passed'])
+
+    def test_file_check_or_a_different_executable_cannot_replace_desktop_lifecycle(self):
+        path = self.root / self.candidate['gates']['desktop-lifecycle']['file']
+        original = json.loads(path.read_text())
+        for change in ({'desktopWindowTested': False}, {'binarySha256': 'c' * 64},
+                       {'allOwnedProcessesStopped': False}, {'checks': []}):
+            self.proof('desktop-lifecycle', {**original, **change})
+            self.assertFalse(self.evaluate()['passed'])
 
     def test_declaring_media_adds_real_device_requirements(self):
         self.candidate['declaredCapabilities'].append('single-windows-media')

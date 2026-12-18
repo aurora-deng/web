@@ -11,7 +11,7 @@ from pathlib import Path
 import re
 
 CAPABILITIES = {
-    'windows-portable': {'desktop-contracts', 'desktop-archive', 'windows-hosted-build'},
+    'windows-portable': {'desktop-contracts', 'desktop-archive', 'desktop-lifecycle', 'windows-hosted-build'},
     'linux-business-centos9': {'business', 'redis', 'linux-archive', 'centos9-abi', 'vm-startup'},
     'single-windows-media': {'physical-short-calls', 'physical-long-audio', 'physical-long-video', 'media-resources'},
     'native-workers': {'native-build', 'native-processes', 'native-model-quality'},
@@ -76,6 +76,7 @@ def evaluate(candidate, root):
         gates = {}
         errors.append('Invalid evidence collection.')
     results = []
+    windows_binary = None
     for name in sorted(required):
         passed = False
         try:
@@ -90,6 +91,15 @@ def evaluate(candidate, root):
                     or not all(proof.get(key) is True for key in
                                ('candidateEvidence', 'archiveIntegrity', 'freshExtraction', 'launcherChecked'))):
                 raise ValueError('Windows extraction evidence does not match the candidate archive.')
+            if name == 'desktop-archive':
+                windows_binary = proof.get('binarySha256')
+                if not isinstance(windows_binary, str) or not re.fullmatch(r'[a-f0-9]{64}', windows_binary):
+                    raise ValueError('Windows extraction report lacks the executable digest.')
+            if name == 'desktop-lifecycle' and (proof.get('binarySha256') != windows_binary
+                    or proof.get('desktopWindowTested') is not True or proof.get('allOwnedProcessesStopped') is not True
+                    or not {'existingRuntimeNavigationReady', 'ownedIndependentWindow', 'desktopWindowStopsCleanly'}
+                    <= set(proof.get('checks', []))):
+                raise ValueError('Real desktop lifecycle proof must match the extracted executable and stop all owned processes.')
             if name == 'linux-archive' and proof.get('archiveSha256') != artifact_hashes.get('linux-x86_64-centos9'):
                 raise ValueError('Linux extraction evidence does not match the candidate archive.')
             if name in CAPABILITIES['single-windows-media']:

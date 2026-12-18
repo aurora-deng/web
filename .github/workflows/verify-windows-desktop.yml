@@ -34,6 +34,8 @@ jobs:
           python scripts/client/package_desktop.py --staged build-client/hosted-candidate --binary build-client/hosted-candidate/nebula_companion.exe --revision $env:GITHUB_SHA --build-receipt build-client/hosted-candidate/build-receipt.json --output build-client/delivery/nebula-windows-x64.zip
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/client/verify_desktop.py build-client/delivery/nebula-windows-x64.zip --revision $env:GITHUB_SHA --extract build-client/fresh-extraction --report build-client/delivery/windows-extraction.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/client/desktop_process_test.py --binary build-client/fresh-extraction/nebula_companion.exe --frontend build-client/fresh-extraction/frontend/phase11 --desktop-window --output build-client/delivery/windows-desktop.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

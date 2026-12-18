@@ -6,7 +6,7 @@ import re
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from desktop_identity import (ROOT, EXTENSION_FILES, FRONTEND_SUFFIXES, client_version,
-                              runtime_files, privacy_check, sha256, validate_receipt, source_identity)
+                              runtime_files, privacy_check, sha256, validate_receipt, source_identity, DESKTOP_GATES)
 from run_desktop import RUNTIME_FILES
 
 
@@ -32,7 +32,7 @@ def package(stage, binary, output, revision, receipt=None):
         files['build-receipt.json'] = (json.dumps(receipt, indent=2) + '\n').encode('utf-8')
         manifest['files']['build-receipt.json'] = sha256(files['build-receipt.json'])
         manifest.update(targetPlatform='windows-x64', declaredCapabilities=['windows-portable'],
-                        requiredGates=['desktop-contracts', 'archive-integrity', 'fresh-extraction'],
+                        requiredGates=DESKTOP_GATES,
                         runtimeRequirements={'python': '>=3.11', 'webview2Runtime': 'installed',
                                              'backend': 'configured HTTPS service'},
                         unverifiedCapabilities=['physical-media', 'cross-device-media', 'boss-live-delivery',
