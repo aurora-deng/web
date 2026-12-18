@@ -44,7 +44,36 @@ def extract_owned(archive, destination, maximum=512*1024**2):
 def run(command, log):
     print(json.dumps({'running': Path(str(command[0])).name, 'stageLog': log.name}), flush=True)
     with log.open('wb') as stream:
-        subprocess.run(list(map(str, command)), cwd=SOURCE, check=True, stdout=stream, stderr=stream)
+        try:
+            subprocess.run(list(map(str, command)), cwd=SOURCE, check=True, stdout=stream, stderr=stream)
+        except subprocess.CalledProcessError as error:
+            error.stage_log = log
+            raise
+
+
+def failure_summary(log, build):
+    result = {'binaryBuilt': (build/'webserver').is_file(), 'cmakeConfigured': (build/'CMakeCache.txt').is_file()}
+    xml = build/'ctest.xml'
+    if xml.is_file() and xml.stat().st_size <= 8*1024**2:
+        cases = ET.parse(xml).findall('.//testcase')
+        result['failedTests'] = [c.attrib.get('name', '')[:200] for c in cases
+                                 if any(c.find(k) is not None for k in ('failure','error'))]
+        result['skippedTests'] = [c.attrib.get('name', '')[:200] for c in cases if c.find('skipped') is not None]
+    if log is not None and log.is_file():
+        with log.open('rb') as stream:
+            stream.seek(max(0, log.stat().st_size - 65536)); tail = stream.read().decode('utf-8', errors='replace')
+        errors = [x for x in tail.splitlines() if re.search(
+            r'error:|CMake Error|RuntimeError:|ValueError:|FileNotFoundError:|PermissionError:|TypeError:|ModuleNotFoundError:|AssertionError:', x)]
+        safe = []
+        for line in errors[-16:]:
+            line = re.sub(r'https?://\S+', '<url>', line)
+            line = re.sub(r'\b(host|user|dbname|password)=\S+', r'\1=<fixture>', line)
+            line = re.sub(r'(?i)(authorization|cookie|token|password|secret)\s*[:=]\s*[^;,\n]+', r'\1=<redacted>', line)
+            line = re.sub(r'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+', '<redacted>', line)
+            line = re.sub(r'/(?:[^\s\x27\x22,;()]+/)*([^/\s\x27\x22,;()]+)', r'<path>/\1', line)
+            safe.append(line[:400])
+        result.update(stageLog=log.name, diagnostics=safe)
+    return result
 
 
 @contextmanager
@@ -167,15 +196,9 @@ def build(revision):
             passed=True, phase='built-awaiting-independent-extraction')
     except Exception as error:
         report['failure'] = str(error)[:1500] if isinstance(error, (ValueError, RuntimeError)) else type(error).__name__
-        # Only known build diagnostics are exposed; database and signaling logs
-        # can contain ephemeral credentials and are never copied or uploaded.
         if isinstance(error, subprocess.CalledProcessError):
-            for name in ('curl-config.log', 'curl-build.log', 'business.log'):
-                path = Path('/work') / name
-                if path.exists():
-                    lines = [line for line in path.read_text(errors='replace').splitlines()
-                             if re.search(r'error:|CMake Error|Could NOT find|requires an already installed', line)]
-                    if lines: report['buildDiagnostics'] = [re.sub(r'/work/[^ :]+', '<source>', x)[:400] for x in lines[-12:]]
+            report['exitCode'] = error.returncode
+            report.update(failure_summary(getattr(error,'stage_log',None),SOURCE/'build-centos'))
         raise
     finally:
         (OUTPUT / 'centos-business.json').write_text(json.dumps(report, indent=2)+'\n')

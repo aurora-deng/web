@@ -226,6 +226,9 @@ def main():
         report['failure'] = str(error) if isinstance(error, (ValueError, RuntimeError)) else type(error).__name__
         if report.get('dependencies', {}).get('failure'):
             report['dependencyFailure'] = report['dependencies']['failure']
+        if report.get('business', {}).get('passed') is False:
+            report['businessFailure'] = {key: value for key, value in report['business'].items()
+                if key in ('phase','failure','exitCode','binaryBuilt','cmakeConfigured','stageLog','diagnostics','failedTests','skippedTests')}
     output.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     print(json.dumps({key: value for key, value in report.items() if key not in ('inventory', 'dependencies', 'business')}))
     return 0 if report['passed'] else 1

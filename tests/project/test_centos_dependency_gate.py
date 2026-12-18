@@ -120,6 +120,20 @@ class CentosDependencyGate(unittest.TestCase):
                 with self.subTest(index=index),self.assertRaises(ValueError):
                     business.extract_owned(archive,root/'extracted',maximum=10)
 
+    def test_failure_summary_keeps_test_names_but_redacts_credentials_and_paths(self):
+        base=ROOT/'build-function3/centos-diagnostics';base.mkdir(parents=True,exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=base) as temporary:
+            root=Path(temporary);log=root/'business.log'
+            log.write_text('Could NOT find an optional library\nRuntimeError: host=/private/socket user=private_name dbname=private_db\n'
+                           'ValueError: token=private-token\nFileNotFoundError: /home/private_name/source.cpp\n')
+            (root/'ctest.xml').write_text('<testsuite><testcase name="required_case"><failure>private-token</failure></testcase></testsuite>')
+            result=business.failure_summary(log,root)
+            self.assertEqual(result['failedTests'],['required_case'])
+            encoded=json.dumps(result)
+            for private in ('private_name','private_db','private-token','/home/','optional library'):
+                self.assertNotIn(private,encoded)
+            self.assertIn('source.cpp',encoded)
+
 
 if __name__ == '__main__':
     unittest.main()
