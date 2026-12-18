@@ -32,7 +32,7 @@ def collect(platform=sys.platform):
         version = None
         if present:
             code, output = command([present, '--version'])
-            match = re.search(r'\b\d+\.\d+(?:\.\d+)?\b', output.splitlines()[0] if output else '')
+            match = re.search(r'(?<![\d.])\d+\.\d+(?:\.\d+)?', output.splitlines()[0] if output else '')
             version = match[0] if match and not code else None
         report['tools'][name] = {'present': bool(present), 'version': version}
     if platform.startswith('linux'):

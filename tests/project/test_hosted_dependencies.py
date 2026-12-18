@@ -39,6 +39,10 @@ class HostedDependencies(unittest.TestCase):
         with patch.object(hosted.shutil, 'which', return_value=None), patch.object(hosted, 'command', return_value=(1, '')):
             self.assertFalse(hosted.collect('linux')['linuxBusinessDependenciesReady'])
 
+    def test_v_prefixed_node_version_retains_the_major_number(self):
+        with patch.object(hosted.shutil, 'which', return_value='/fixture/tool'), patch.object(hosted, 'command', return_value=(0, 'v22.23.5\n')):
+            self.assertEqual(hosted.collect('win32')['tools']['node']['version'], '22.23.5')
+
     def test_local_execution_is_refused_before_collecting(self):
         with patch.dict(hosted.os.environ, {'GITHUB_ACTIONS': 'false'}), patch.object(hosted, 'collect') as collect:
             with self.assertRaises(SystemExit): hosted.main()
