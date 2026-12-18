@@ -27,7 +27,7 @@ jobs:
         shell: bash
         run: |
           python3 scripts/project/ci_resource_guard.py python3 scripts/project/reproduce.py business \
-            --with-otlp --curl-root /usr --build-dir "$CI_BUILD" --postgres-prefix "$PG_PREFIX"
+            --with-otlp --curl-root /usr --sodium-prefix /usr --build-dir "$CI_BUILD" --postgres-prefix "$PG_PREFIX"
       - name: Verify real HTTP and WebSocket call consent with synthetic accounts
         shell: bash
         run: |
