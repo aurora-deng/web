@@ -1,0 +1,54 @@
+"""No installation: reject unsafe contexts, removals and changed package versions."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+from unittest.mock import Mock, patch
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'scripts/project'))
+import hosted_business as hosted
+
+
+class HostedBusiness(unittest.TestCase):
+    def setUp(self):
+        self.lock = hosted.load_lock(ROOT / '.github/hosted-linux-dependencies.json')
+
+    def test_only_reviewed_packages_and_toolchain_can_be_selected(self):
+        self.assertEqual(set(self.lock['packages']), hosted.EXPECTED)
+        for change in ({'postgresPrefix':'/unrelated'}, {'packages': {'other':'1.0'}},
+                       {'runner':'self-hosted'}, {'minimumFreeBytes':1}):
+            with self.subTest(change=change), patch.object(Path, 'read_text', return_value=json.dumps({**self.lock, **change})):
+                with self.assertRaises(ValueError): hosted.load_lock(Path('fixture'))
+
+    def test_local_and_self_hosted_installation_are_refused(self):
+        for env in ({}, {'GITHUB_ACTIONS':'true','RUNNER_ENVIRONMENT':'self-hosted'}):
+            run = Mock()
+            with patch.dict(hosted.os.environ, env, clear=True), patch.object(hosted.sys, 'platform', 'linux'):
+                with self.assertRaises(RuntimeError): hosted.provision(self.lock, run)
+            run.assert_not_called()
+
+    def test_package_removal_is_not_accepted(self):
+        with self.assertRaises(ValueError): hosted.transaction('Remv unrelated [1.0]\n')
+        self.assertEqual(hosted.transaction('Inst libsodium-dev (1.0.18-1ubuntu0.24.04.1 Ubuntu [amd64])\n'),
+                         [{'package':'libsodium-dev','version':'1.0.18-1ubuntu0.24.04.1'}])
+
+    def test_changed_candidate_stops_before_privileged_install(self):
+        run = Mock(return_value=subprocess.CompletedProcess([],0,'Inst libsodium-dev (99.0 Ubuntu [amd64])\n',''))
+        with patch.dict(hosted.os.environ, {'GITHUB_ACTIONS':'true','RUNNER_ENVIRONMENT':'github-hosted'}), \
+             patch.object(hosted.sys,'platform','linux'), patch.object(hosted.shutil,'disk_usage',return_value=Mock(free=20*1024**3)):
+            with self.assertRaisesRegex(RuntimeError,'changed'): hosted.provision(self.lock,run)
+        self.assertEqual(run.call_count,1)
+        self.assertEqual(run.call_args.args[0][0:2], ['apt-get','--simulate'])
+
+    def test_insufficient_space_never_runs_apt(self):
+        run=Mock()
+        with patch.dict(hosted.os.environ, {'GITHUB_ACTIONS':'true','RUNNER_ENVIRONMENT':'github-hosted'}), \
+             patch.object(hosted.sys,'platform','linux'), patch.object(hosted.shutil,'disk_usage',return_value=Mock(free=1)):
+            with self.assertRaisesRegex(RuntimeError,'8 GiB'): hosted.provision(self.lock,run)
+        run.assert_not_called()
+
+
+if __name__ == '__main__':
+    unittest.main()

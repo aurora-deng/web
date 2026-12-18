@@ -63,6 +63,8 @@ def source_checks(report, observer_http):
         ('workflowCatalogContracts', 'tests/project/test_workflow_catalog.py'),
         ('ciAcceptance', 'tests/project/test_ci_acceptance.py'),
         ('hostedDependencies', 'tests/project/test_hosted_dependencies.py'),
+        ('hostedBusiness', 'tests/project/test_hosted_business.py'),
+        ('ciResourceBudget', 'tests/project/test_ci_resource_guard.py'),
         ('cppSystemsGates', 'tests/project/test_cpp_systems_gate.py'),
         ('agentCatalog', 'tests/project/test_agent_catalog_layout.py'),
         ('nativeSkillCatalog', 'scripts/project/generate_skill_catalog.py', '--check'),

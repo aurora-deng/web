@@ -11,7 +11,7 @@ CI 是持续集成：把源码检查、编译、隔离验证等流程自动编�
 | [verify-cpp-systems.yml](../../../.github/workflows/verify-cpp-systems.yml) | C++ 系统测试与 Sanitizer 矩阵 | 由总入口调用 |
 | [verify-browser.yml](../../../.github/workflows/verify-browser.yml) | 真实 Edge 中的双向音视频、双方授权和资源释放 | 源码门禁通过后自动运行；仅使用合成设备与本机信令 |
 | [verify-fleet-grpc.yml](../../../.github/workflows/verify-fleet-grpc.yml) | 预装 SDK 的车队隔离测试 | 仅显式手动运行，保留 isolated-ci 环境 |
-| [verify-business.yml](../../../.github/workflows/verify-business.yml) | PostgreSQL、业务、OTLP 及运行包验证 | 源码门禁通过后，显式手动选择 |
+| [verify-business.yml](../../../.github/workflows/verify-business.yml) | 托管 Ubuntu 的 PostgreSQL、业务、OTLP、真实通话信令及运行包验证 | 首次迁移阶段：源码通过后显式手动选择 |
 | [verify-native.yml](../../../.github/workflows/verify-native.yml) | 已预装原生依赖与 Worker 验证 | 业务验证通过后，显式手动选择 |
 
 这些流程只验证和生成制品，不自动替换正式服务。拆分保留原有检查命令、矩阵、超时、Action 固定提交和制品名，不把本地契约通过描述为 GitHub 远端运行成功。
@@ -23,6 +23,8 @@ CI 是持续集成：把源码检查、编译、隔离验证等流程自动编�
 浏览器关卡复用 Runner 中已有的 Edge、Node 和 Python，不安装依赖，不申请真实麦克风和摄像头。它验证真实 WebRTC 双向音频字节与视频帧，信令和设备来自合成夹具。因此它能发现浏览器媒体回归，但不等于验证了两台真实设备之间的 NAT 穿透、TURN 中继或真实后端信令。
 
 当前推进顺序是：自动源码/C++/浏览器与汇总门禁 → 可校验交付件与独立部署审批 → 隔离 Runner 上的真实业务与原生进程验收 → 视频跨设备与中继验收。正式服务替换、Runner 安装、长期运行服务和网络变更仍需单独审阅范围，不能混入普通推送。
+
+用户已选择托管 Runner，并批准2026-12-18依赖清单及一次性合成数据库写入。业务关卡现在复用托管机上的 PostgreSQL 16，仅通过 Ubuntu 包管理器安装[固定开发包](../../../.github/hosted-linux-dependencies.json)，模拟安装计划出现删除软件或版本不一致时中止。安装器拒绝本机与自托管环境，构建和验收进程按8 GiB磁盘增长预算监测，作业上限30分钟，证据保留7天。第一轮手动真实验收成功后才转入自动业务触发。原生模型和 Fleet 的托管依赖尚未接通；没有把 VM 注册为 Runner。
 
 ## 后续新增接口
 
