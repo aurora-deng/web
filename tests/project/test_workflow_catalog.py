@@ -23,7 +23,7 @@ class WorkflowCatalog(unittest.TestCase):
         result = policy.check(self.catalog, self.sources)
         self.assertTrue(result['passed'])
         self.assertGreater(result['reusable'], 1)
-        self.assertEqual(set(result['manualLanes']), {'business', 'native', 'fleet-grpc'})
+        self.assertEqual(set(result['manualLanes']), {'native', 'fleet-grpc'})
 
     def test_new_workflow_registers_without_engine_or_fixed_count_changes(self):
         path = '.github/workflows/verify-extra-contract.yml'

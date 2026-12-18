@@ -17,6 +17,8 @@
 
 自动浏览器关卡使用真实 Edge/WebRTC、合成麦克风和摄像头，检查双向音频字节、视频解码帧、拒绝授权、挂断、断线和通话中撤销许可。它使用本机合成信令，不代表真实后端与跨网络媒体已验收。真实 HTTP/WebSocket 信令另有隔离 PostgreSQL 黑盒测试；双机网络、TURN 中继和桌面设备权限仍需目标环境专项验收。
 
+真实后端信令已在[托管机验收](https://github.com/aurora-deng/web/actions/runs/50252065458)通过：三个合成账号验证非成员拒绝、默认禁止、双方分别允许音频/视频、仅一个标签接听、语音拒绝视频 SDP、撤销许可结束及重连拒接。该测试与浏览器媒体测试各自通过；二者不等于已验证两台真实设备的跨网络通话。
+
 [聊天域实现](../../../backend/application/modules/chat) · [聊天 HTTP 契约](../../contracts/chat-workspace.openapi.json) · [实时契约](../../contracts/realtime-contracts.json) · [聊天数据表](../../database/phase43-47-chat-workspace.md)
 
 [实操学习](learning.md) · [业务目录](../README.md)

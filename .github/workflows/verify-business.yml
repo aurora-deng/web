@@ -9,10 +9,8 @@ permissions:
 
 jobs:
   business:
-    if: github.event_name == 'workflow_dispatch'
     name: Linux business and delivery
     runs-on: ubuntu-24.04
-    environment: isolated-ci
     timeout-minutes: 30
     env:
       CI_BUILD: build/ci-business-${{ github.run_id }}-${{ github.run_attempt }}
