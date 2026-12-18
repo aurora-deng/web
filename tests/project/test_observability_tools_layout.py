@@ -41,6 +41,11 @@ class ObservabilityToolsLayout(unittest.TestCase):
                     # workspace routes are exercised by test_gateway.py.
                     self.assertEqual(expected, 'ffe9613aad8d3ad56c20c70dd989efec4ea62a54b144c924693ce69ff906f98b')
                     expected = '0652861f13f1b848b41e8dc6e09c7f10f79045592924d09a4de94ee5fb88e222'
+                elif name == 'tools/observability/verification/verify.py':
+                    # Preserve the move evidence. Sampling now checks exact
+                    # scenario deltas, covered by test_observability_wire.py.
+                    self.assertEqual(expected, '450e03bafdf0f413d867d8dd522edab8ca60fc99ff3ee0ea2a4d7a6b820ca6d2')
+                    expected = '3bcccf61037a79f9b2bea916c01b178d568acb63d852bfa4db7633fc25535a68'
                 self.assertEqual(migration.semantic_digest((ROOT/name).read_text(encoding='utf-8')),expected)
         self.assertTrue(self.manifest['processIdentityLiteralsPreserved'])
         # Ownership checks and nested CLI calls intentionally keep these names.
