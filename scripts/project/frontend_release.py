@@ -20,6 +20,16 @@ def image_bytes(path):
     return path.read_bytes()
 
 
+def check_reviewed_manifest(manifest, record):
+    digest = hashlib.sha256((json.dumps(manifest, indent=2) + '\n').encode('utf-8')).hexdigest()
+    if (record.get('schema') != 'reviewed-frontend-asset-evolution-v1'
+            or record.get('path') != 'frontend/phase11/asset-manifest.json'
+            or record.get('implementationSha256') != digest
+            or record.get('version') != manifest['version']
+            or record.get('nativeFiles') != manifest['nativeFiles']):
+        raise SystemExit('Frontend evolution evidence is stale; review the new release digest without replacing historical migration evidence')
+
+
 def main():
     p=argparse.ArgumentParser();p.add_argument('--check',action='store_true');a=p.parse_args()
     files=[p for p in FRONT.rglob('*') if p.suffix in ('.html','.js','.css') and 'vendor' not in p.relative_to(FRONT).parts]
@@ -52,5 +62,8 @@ def main():
     output=FRONT/'asset-manifest.json'
     if not a.check:output.write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
     if a.check and (changed or not output.exists() or json.loads(output.read_text())!=manifest):raise SystemExit('Stale frontend release references; run scripts/project/frontend_release.py')
+    evolution = ROOT / 'docs/function3/frontend-n1-desktop-evolution.json'
+    if a.check and evolution.is_file():
+        check_reviewed_manifest(manifest, json.loads(evolution.read_text(encoding='utf-8')))
     print(json.dumps({**manifest,'updatedFiles':len(changed)}))
 if __name__=='__main__':main()

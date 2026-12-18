@@ -1,5 +1,6 @@
 """Synthetic frontend release/cache contracts, no browser or network."""
 import importlib.util
+import hashlib
 import json
 from pathlib import Path
 import struct
@@ -14,6 +15,18 @@ release=importlib.util.module_from_spec(spec);spec.loader.exec_module(release)
 
 
 class ReleaseAssets(unittest.TestCase):
+    def test_release_check_rejects_stale_review_record_before_late_layout_gate(self):
+        manifest = {'version': 'reviewed', 'nativeFiles': 3}
+        digest = hashlib.sha256((json.dumps(manifest, indent=2) + '\n').encode('utf-8')).hexdigest()
+        record = {'schema': 'reviewed-frontend-asset-evolution-v1',
+                  'path': 'frontend/phase11/asset-manifest.json',
+                  'implementationSha256': digest, 'version': 'reviewed', 'nativeFiles': 3}
+        release.check_reviewed_manifest(manifest, record)
+        for change in ({'version': 'older'}, {'nativeFiles': 2}, {'implementationSha256': '0' * 64},
+                       {'path': 'another.json'}, {'schema': 'unknown'}):
+            with self.subTest(change=change), self.assertRaisesRegex(SystemExit, 'evidence is stale'):
+                release.check_reviewed_manifest(manifest, {**record, **change})
+
     def test_svg_and_vendor_inventory_newlines_keep_release_version(self):
         base=ROOT/'build-function3/frontend-release-assets';base.mkdir(parents=True,exist_ok=True)
         with tempfile.TemporaryDirectory(dir=base) as temporary:
