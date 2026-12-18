@@ -89,10 +89,25 @@ def await_trace(batches, trace_id, seconds=12):
 
 def verify_http_sampling(prefix, connection, port, cookie, batches, metric_headers):
     from tools.observability.laboratory.alert_lab import sql, wait_for
+    from tools.observability.observer.metrics.local_metrics import parse_metrics
+
+    def counters():
+        code, sample = probe_http(port, "/metrics", metric_headers)
+        require(code == 200, "Sampling counters are unavailable")
+        metrics = parse_metrics(sample)
+        result = {key: metrics.get((name, ())) for key, name in (
+            ("locallySkipped", "nebula_http_trace_sampling_skipped_total"),
+            ("failureRoots", "nebula_http_trace_failure_roots_total"))}
+        require(all(value is not None and value >= 0 and value == int(value) for value in result.values()),
+                "Missing or invalid HTTP sampling counters")
+        return result
 
     url = "/api/conversations"
     unparented = {"Cookie": cookie}
     upstream_unsampled = {**unparented, "traceparent": "00-" + secrets.token_hex(16) + "-" + secrets.token_hex(8) + "-00"}
+    # Account registration/login also produces HTTP observations. Measure this
+    # scenario's exact deltas rather than assuming a fresh process counter.
+    before = counters()
     known_ids = {span["traceId"] for span in captured_spans(batches)}
     for headers in (unparented, upstream_unsampled):
         require(probe_http(port, url, headers)[0] == 200, "Sampling changed a successful HTTP response")
@@ -111,15 +126,16 @@ def verify_http_sampling(prefix, connection, port, cookie, batches, metric_heade
 
     wait_for(new_spans)
     require(probe_http(port, url, unparented)[0] == 200, "Sampling test did not recover after schema restoration")
-    code, sample = probe_http(port, "/metrics", metric_headers)
-    require(code == 200 and b"nebula_http_trace_sampling_skipped_total 2\n" in sample and
-            b"nebula_http_trace_failure_roots_total 1\n" in sample, "HTTP sampling and failure counters disagree")
+    after = counters()
+    delta = {key: int(after[key] - before[key]) for key in before}
+    require(delta == {"locallySkipped": 2, "failureRoots": 1},
+            f"HTTP sampling and failure counter deltas disagree: {delta}")
     roots = new_spans()
     expected = {"key": "http.response.status_code", "value": {"intValue": "500"}}
     require(len(roots) == 1 and roots[0]["name"] == "GET /api/conversations" and
             roots[0]["status"]["code"] == 2 and "parentSpanId" not in roots[0] and
             expected in roots[0]["attributes"], "Expected one failure root and no children or upstream-rejected spans")
-    return {"locallySkipped": 2, "failureRoots": 1, "upstreamUnsampledHonored": True}
+    return {**delta, "upstreamUnsampledHonored": True}
 
 
 def verify_wire(args):

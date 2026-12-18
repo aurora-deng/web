@@ -65,6 +65,7 @@ def source_checks(report, observer_http):
         ('hostedDependencies', 'tests/project/test_hosted_dependencies.py'),
         ('hostedBusiness', 'tests/project/test_hosted_business.py'),
         ('ciResourceBudget', 'tests/project/test_ci_resource_guard.py'),
+        ('observabilityWire', 'tests/project/test_observability_wire.py'),
         ('cppSystemsGates', 'tests/project/test_cpp_systems_gate.py'),
         ('agentCatalog', 'tests/project/test_agent_catalog_layout.py'),
         ('nativeSkillCatalog', 'scripts/project/generate_skill_catalog.py', '--check'),
