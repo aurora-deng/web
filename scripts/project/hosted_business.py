@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-EXPECTED = {'libsodium-dev', 'libgtest-dev', 'libcurl4-openssl-dev'}
+EXPECTED = {'libsodium-dev', 'libgtest-dev', 'libcurl4-openssl-dev', 'libnghttp2-dev'}
 
 
 def load_lock(path):

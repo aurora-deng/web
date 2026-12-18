@@ -9,7 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGES = ('libpq-dev', 'postgresql-16', 'libsodium-dev', 'libgtest-dev',
-            'libcurl4-openssl-dev', 'libssl-dev')
+            'libcurl4-openssl-dev', 'libssl-dev', 'libnghttp2-dev')
 
 
 def command(args):
