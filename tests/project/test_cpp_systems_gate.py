@@ -18,10 +18,12 @@ class CppSystemsGate(unittest.TestCase):
 
     def invoke(self, directory, names):
         discovered = json.dumps({"tests": [{"name": name} for name in sorted(names)]}).encode()
+        def output(command, **_):
+            return 'a' * 40 if command[0] == 'git' else discovered
         with patch.object(sys, "argv", ["cpp_systems.py", "--build-dir", str(directory)]), \
                 patch.object(gate, "source_digest", return_value="0" * 64), \
                 patch.object(gate.platform, "platform", return_value="isolated-unit-test"), \
-                patch.object(gate.subprocess, "check_output", return_value=discovered), \
+                patch.object(gate.subprocess, "check_output", side_effect=output), \
                 patch.object(gate.subprocess, "run") as run:
             gate.main()
             return run.call_args_list
@@ -41,6 +43,7 @@ class CppSystemsGate(unittest.TestCase):
             self.assertEqual(calls[-1].args[0][0], "ctest")
             evidence = json.loads((Path(directory) / "cpp-systems-evidence.json").read_text())
             self.assertTrue(evidence["passed"])
+            self.assertEqual(evidence['revision'], 'a' * 40)
             self.assertIn("nebula_workflow_journal_capacity", evidence["tests"])
 
     def test_missing_multi_workflow_coverage_is_failure(self):

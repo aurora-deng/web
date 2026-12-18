@@ -6,11 +6,11 @@
 
 基于 C++20 的 Web 服务器、业务工作台与需要审批的智能体实验平台。
 
-[![CI](https://github.com/aurora-deng/web/actions/workflows/ci.yml/badge.svg?branch=function3.8)](https://github.com/aurora-deng/web/actions/workflows/ci.yml?query=branch%3Afunction3.8)
+[![CI](https://github.com/aurora-deng/web/actions/workflows/ci.yml/badge.svg?branch=Function3.8.1)](https://github.com/aurora-deng/web/actions/workflows/ci.yml?query=branch%3AFunction3.8.1)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)
 ![Platform](https://img.shields.io/badge/Web_Runtime-Linux-333333?logo=linux&logoColor=white)
-[![License](https://img.shields.io/badge/License-Apache--2.0-blue)](https://github.com/aurora-deng/web/blob/function3.8/LICENSE)
-![Status](https://img.shields.io/badge/function3.8-UX_preview-d99a28)
+[![License](https://img.shields.io/badge/License-Apache--2.0-blue)](https://github.com/aurora-deng/web/blob/Function3.8.1/LICENSE)
+![Status](https://img.shields.io/badge/Function3.8.2-rc_candidate-d99a28)
 
 [快速开始](#快速开始) · [核心能力](#核心能力) · [架构](#架构一览) · [文档](#文档导航) · [版本与验证](#版本与验证)
 
@@ -22,7 +22,7 @@ NEBULA 把网络编程放进一个可以持续演进的真实工程：底层是 
 
 项目面向 **C++ 后端、Linux 系统与 AI 工程化学习和实践**。它不是“下载即上生产”的通用平台，也不以尚未验证的压测数字或机器人能力作为卖点。
 
-> **当前源码维护在 `function3.8`。** 已在 Linux 隔离环境和 Windows Edge 验证三维神树、祈福牌、许愿树外观、工具箱和页面短地址。旧版本的离线交付包按各自发布记录使用。详见 [Function3.8 预览与验证](docs/releases/function3.8.md)。
+> **当前源码维护在 `Function3.8.1`，正在准备独立的 `Function3.8.2-rc.1` 维护预发布。** 最新自动业务 CI 已通过，但 Windows 托管打包、CentOS 9 兼容交付及真实设备通话尚未全部验收。旧 `Function3.8.1` 标签保持原源码；截至 2026-12-18 核查，其 Release 没有可下载附件。候选通过交付检查后才会提供下载，详见[维护候选状态](docs/releases/function3.8.2-rc.1.md)。
 
 ## 核心能力
 
@@ -53,14 +53,14 @@ flowchart LR
     F -. 事件与回放 .-> O
 ```
 
-**控制页不是公开静态文件夹。** `/phase11/agent-control/` 默认关闭，启用后仍复用原有登录和明确的账号白名单；普通前端快照不包含该目录。写入申请需要人工审批，检查点数据库与事务不暴露为 Agent 工具。详见 [Agent 与技能导读](https://github.com/aurora-deng/web/blob/function3.8/docs/learning/nebula-fleet-agent-and-skills.md) 和 [C++ 系统架构](https://github.com/aurora-deng/web/blob/function3.8/docs/architecture/overview/cpp-systems.md)。
+**控制页不是公开静态文件夹。** `/phase11/agent-control/` 默认关闭，启用后仍复用原有登录和明确的账号白名单；普通前端快照不包含该目录。写入申请需要人工审批，检查点数据库与事务不暴露为 Agent 工具。详见 [Agent 与技能导读](https://github.com/aurora-deng/web/blob/Function3.8.1/docs/learning/nebula-fleet-agent-and-skills.md) 和 [C++ 系统架构](https://github.com/aurora-deng/web/blob/Function3.8.1/docs/architecture/overview/cpp-systems.md)。
 
 ## 快速开始
 
 ### 1. 获取指定版本
 
 ```bash
-git clone --branch function3.8 --single-branch https://github.com/aurora-deng/web.git
+git clone --branch Function3.8.1 --single-branch https://github.com/aurora-deng/web.git
 cd web
 ```
 
@@ -76,7 +76,7 @@ cmake --build build/debug --parallel 2
 ctest --test-dir build/debug --output-on-failure --no-tests=error
 ```
 
-`debug` 预设默认关闭 PostgreSQL、Sodium、外部模型及 gRPC 适配器。完整业务环境、数据目录与启动配置请按 [从干净目录复现](https://github.com/aurora-deng/web/blob/function3.8/docs/ops/validation/reproduce.md) 逐项准备，不能省略认证配置。
+`debug` 预设默认关闭 PostgreSQL、Sodium、外部模型及 gRPC 适配器。完整业务环境、数据目录与启动配置请按 [从干净目录复现](https://github.com/aurora-deng/web/blob/Function3.8.1/docs/ops/validation/reproduce.md) 逐项准备，不能省略认证配置。
 
 ### 3. 独立 Fleet / Agent 验证
 
@@ -87,14 +87,15 @@ python3 -B scripts/project/cpp_systems.py \
   --build-dir build/fleet-release --with-grpc
 ```
 
-该入口构建并运行隔离的契约与进程测试，**不是生产启动命令**。不具备依赖时应先核实环境，不会替你静默安装。可从 [原生交付预检](https://github.com/aurora-deng/web/blob/function3.8/docs/ops/validation/native-delivery.md) 继续了解环境要求。
+该入口构建并运行隔离的契约与进程测试，**不是生产启动命令**。不具备依赖时应先核实环境，不会替你静默安装。可从 [原生交付预检](https://github.com/aurora-deng/web/blob/Function3.8.1/docs/ops/validation/native-delivery.md) 继续了解环境要求。
 
 ## 版本与验证
 
 | 版本 / 入口 | 定位 | 应该怎么看 |
 | --- | --- | --- |
+| [`Function3.8.1`](https://github.com/aurora-deng/web/tree/Function3.8.1) | 当前维护源码，准备独立维护预发布 | [候选能力与放行条件](docs/releases/function3.8.2-rc.1.md) |
 | [`function3.8`](https://github.com/aurora-deng/web/tree/function3.8) | 三维神树、工作区体验与页面入口的源码预览 | [本版功能、迁移与验收](docs/releases/function3.8.md) |
-| [`Function3.7`](https://github.com/aurora-deng/web/tree/Function3.7) | Agent / Skill 与私有控制台的源码验证预览 | [本次改动、已验证项与未通过项](https://github.com/aurora-deng/web/blob/function3.8/docs/releases/function3.7.md) |
+| [`Function3.7`](https://github.com/aurora-deng/web/tree/Function3.7) | Agent / Skill 与私有控制台的源码验证预览 | [本次改动、已验证项与未通过项](https://github.com/aurora-deng/web/blob/Function3.8.1/docs/releases/function3.7.md) |
 | [`Function3.6`](https://github.com/aurora-deng/web/releases/tag/Function3.6) | 已有 Linux ZIP 与离线 Docker 交付 | [对应部署手册](https://github.com/aurora-deng/web/blob/Function3.6/docs/ops/runtime/function3.6-deployment.md)，不要混用版本 |
 | `main` | 项目介绍与导航 | README 更新不表示业务源码已经合并 |
 
@@ -105,18 +106,18 @@ python3 -B scripts/project/cpp_systems.py \
 | 你想做什么 | 从这里开始 |
 | --- | --- |
 | 浏览所有文档 | [文档分类](docs/README.md) · [各模块与待验收项](docs/function3/ux-v26-implementation.md) |
-| 理解业务和实现边界 | [业务导读](https://github.com/aurora-deng/web/blob/function3.8/docs/business/README.md) · [上线台账](https://github.com/aurora-deng/web/blob/function3.8/docs/business/release-matrix.md) |
-| 查看接口与协议 | [接口契约](https://github.com/aurora-deng/web/blob/function3.8/docs/contracts/README.md) |
-| 阅读 C++ / Fleet / Agent | [系统架构](https://github.com/aurora-deng/web/blob/function3.8/docs/architecture/overview/cpp-systems.md) · [Agent 与 Skill](https://github.com/aurora-deng/web/blob/function3.8/docs/learning/nebula-fleet-agent-and-skills.md) |
-| 构建、校验与运行 | [干净环境复现](https://github.com/aurora-deng/web/blob/function3.8/docs/ops/validation/reproduce.md) · [原生包预检](https://github.com/aurora-deng/web/blob/function3.8/docs/ops/validation/native-delivery.md) |
-| 学习监控与故障排查 | [Observer 课程与实操](https://github.com/aurora-deng/web/blob/function3.8/docs/observability/README.md) |
+| 理解业务和实现边界 | [业务导读](https://github.com/aurora-deng/web/blob/Function3.8.1/docs/business/README.md) · [上线台账](https://github.com/aurora-deng/web/blob/Function3.8.1/docs/business/release-matrix.md) |
+| 查看接口与协议 | [接口契约](https://github.com/aurora-deng/web/blob/Function3.8.1/docs/contracts/README.md) |
+| 阅读 C++ / Fleet / Agent | [系统架构](https://github.com/aurora-deng/web/blob/Function3.8.1/docs/architecture/overview/cpp-systems.md) · [Agent 与 Skill](https://github.com/aurora-deng/web/blob/Function3.8.1/docs/learning/nebula-fleet-agent-and-skills.md) |
+| 构建、校验与运行 | [干净环境复现](https://github.com/aurora-deng/web/blob/Function3.8.1/docs/ops/validation/reproduce.md) · [原生包预检](https://github.com/aurora-deng/web/blob/Function3.8.1/docs/ops/validation/native-delivery.md) |
+| 学习监控与故障排查 | [Observer 课程与实操](https://github.com/aurora-deng/web/blob/Function3.8.1/docs/observability/README.md) |
 
 <details>
 <summary>历史版本与演进</summary>
 
-- [版本差异目录](https://github.com/aurora-deng/web/blob/function3.8/docs/releases/README.md)
-- [Function3.6：DAG、Fleet 与离线交付](https://github.com/aurora-deng/web/blob/function3.8/docs/releases/function3.6.md)
-- [Function3.5：记忆、工作流与网关](https://github.com/aurora-deng/web/blob/function3.8/docs/releases/function3.5.md)
+- [版本差异目录](https://github.com/aurora-deng/web/blob/Function3.8.1/docs/releases/README.md)
+- [Function3.6：DAG、Fleet 与离线交付](https://github.com/aurora-deng/web/blob/Function3.8.1/docs/releases/function3.6.md)
+- [Function3.5：记忆、工作流与网关](https://github.com/aurora-deng/web/blob/Function3.8.1/docs/releases/function3.5.md)
 
 阶段记录是历史证据，请结合对应提交和版本说明阅读，不直接等同于当前验收状态。
 
@@ -124,6 +125,6 @@ python3 -B scripts/project/cpp_systems.py \
 
 ## 参与与许可
 
-欢迎围绕可复现问题、契约测试、边界清晰的小改动提出 Issue 或 Pull Request。提交前请阅读 [贡献指南](https://github.com/aurora-deng/web/blob/function3.8/CONTRIBUTING.md)。不要提交密钥、真实用户数据、模型文件或运行数据库。
+欢迎围绕可复现问题、契约测试、边界清晰的小改动提出 Issue 或 Pull Request。提交前请阅读 [贡献指南](https://github.com/aurora-deng/web/blob/Function3.8.1/CONTRIBUTING.md)。不要提交密钥、真实用户数据、模型文件或运行数据库。
 
-本项目采用 [Apache License 2.0](https://github.com/aurora-deng/web/blob/function3.8/LICENSE)。第三方依赖与模型遵循各自许可。
+本项目采用 [Apache License 2.0](https://github.com/aurora-deng/web/blob/Function3.8.1/LICENSE)。第三方依赖与模型遵循各自许可。

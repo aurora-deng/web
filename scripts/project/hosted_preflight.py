@@ -1,0 +1,63 @@
+"""Bounded hosted-runner preflight; missing SDKs fail without installing them."""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def collect(lane, environment=None):
+    env = os.environ if environment is None else environment
+    checks = {}
+    for tool in ('cmake', 'g++'):
+        checks[tool] = bool(shutil.which(tool))
+    if lane == 'windows':
+        checks['windows'] = sys.platform == 'win32'
+        checks['windres'] = bool(shutil.which('windres'))
+        boost, sdk = env.get('WEB_CI_BOOST_ROOT'), env.get('WEB_CI_WEBVIEW2_SDK_ROOT')
+        checks['boost-1.92.0'] = bool(boost and (Path(boost) / 'boost/version.hpp').is_file()
+            and '#define BOOST_VERSION 109200' in (Path(boost) / 'boost/version.hpp').read_text(encoding='utf-8'))
+        checks['webview2-sdk'] = bool(sdk and all((Path(sdk) / name).is_file() for name in
+            ('build/native/include/WebView2.h', 'build/native/x64/WebView2Loader.dll', 'Microsoft.Web.WebView2.nuspec')))
+    else:
+        checks['linux'] = sys.platform.startswith('linux')
+        pkg = shutil.which('pkg-config')
+        packages = ['grpc++', 'protobuf', 'sqlite3']
+        if lane == 'native':
+            packages += ['libpq', 'libsodium', 'libcurl']
+        for package in packages:
+            checks[package] = bool(pkg and subprocess.run([pkg, '--exists', package], timeout=15,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0)
+        if lane == 'native':
+            for name in ('ONNX', 'SHERPA', 'ROCKETMQ'):
+                prefix = env.get('WEB_CI_' + name + '_ROOT')
+                checks[name.lower() + '-sdk-root'] = bool(prefix and (Path(prefix) / 'include').is_dir()
+                    and any((Path(prefix) / folder).is_dir() for folder in ('lib', 'lib64')))
+            cache = env.get('NATIVE_CACHE')
+            checks['native-cmake-cache'] = bool(cache and Path(cache).is_file())
+    return {'schema': 1, 'lane': lane, 'passed': all(checks.values()), 'checks': checks,
+            'missing': sorted(name for name, present in checks.items() if not present),
+            'installsDependencies': False, 'servicesStarted': False,
+            'revision': env.get('GITHUB_SHA'), 'selfHostedRunnerRequired': False}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--lane', choices=('windows', 'native', 'fleet'), required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    args = parser.parse_args()
+    if os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted':
+        parser.error('This entry requires an ephemeral GitHub-hosted runner.')
+    report = collect(args.lane)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
+    print(json.dumps(report))
+    return 0 if report['passed'] else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

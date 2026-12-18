@@ -18,6 +18,10 @@ on:
         description: 'Run C++ gRPC fleet processes against their isolated SQLite ledgers'
         type: boolean
         default: false
+      run_windows:
+        description: 'Build portable desktop using explicitly configured existing SDKs; no installs'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -51,9 +55,14 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.run_native
     uses: ./.github/workflows/verify-native.yml
 
+  windows-desktop:
+    needs: source
+    if: github.event_name == 'workflow_dispatch' && inputs.run_windows
+    uses: ./.github/workflows/verify-windows-desktop.yml
+
   acceptance:
     if: always()
-    needs: [source, cpp-systems, browser, fleet-grpc, business, native]
+    needs: [source, cpp-systems, browser, fleet-grpc, business, native, windows-desktop]
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:

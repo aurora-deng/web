@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "image": "quay.io/centos/centos@sha256:b33c02027732769fe042ef2c4b9ae7ba3f60bd9c04cc4bc0bae4ab99b25c9da9",
+  "platform": "linux/amd64",
+  "observedAt": "2026-12-18",
+  "source": "https://quay.io/api/v1/repository/centos/centos/tag/?specificTag=stream9&onlyActiveTags=true",
+  "officialDirectory": "https://cloud.centos.org/centos/9-stream/x86_64/images/",
+  "referenceOciArchiveBytes": 62976000,
+  "referenceOciArchiveSha256": "0d8a0d8d3c560daf86bbd215d94d9d568e754a717f0e6657d2d969ebb650d1a3",
+  "state": "metadata-verified-execution-not-approved",
+  "downloadsPerformed": false,
+  "packageInstallApproved": false,
+  "targetGlibc": "2.34",
+  "vmAcceptanceRequired": true
+}

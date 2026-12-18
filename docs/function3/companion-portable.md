@@ -1,4 +1,4 @@
-# NEBULA Companion 3.8.1 · Windows 便携版
+# NEBULA Companion 3.8.2-rc.1 · Windows 便携候选
 
 将压缩包解压到自己的专用目录。需要 Windows 10/11 x64、已安装的 WebView2 Runtime 和 Python 3.11 或更高版本。软件不会自动下载依赖；完整账号功能还需要可连接的 NEBULA HTTPS 后端。本包未进行 Windows 代码签名。
 
@@ -16,4 +16,13 @@ python .\run_desktop.py --binary '<解压目录>/nebula_companion.exe' --fronten
 
 求职页内嵌招聘浏览器包含自己的招聘助手 3.28.1。推荐、已投、收藏、公司和简历分区显示；普通浏览与插件操作分别启用。原一键搜索、筛选、沟通投递、附件和回复轮询流程保留；低分和硬条件不合格岗位会从候选区清理。真实投递须核对岗位、收件对象、内容和附件；当前版本尚未完成真实首联、附件及回复链的完整验收。
 
-压缩包中的 `release-manifest.json` 列出版本、对应源码提交和每个运行文件的 SHA-256。完整更新与已知限制见 GitHub 上的 Function3.8.1 发布说明。
+压缩包中的 `release-manifest.json` 列出版本、对应源码提交和每个运行文件的 SHA-256。新版候选还包含不带本机路径的 `build-receipt.json` 和独立 SHA-256 文件；发布前必须由独立验包程序从新目录解包，并通过启动器只检查模式。旧 schema 1 包可显式读取，但不能通过新版发布检查。完整状态与未通过项见 [Function3.8.2-rc.1 候选说明](../releases/function3.8.2-rc.1.md)。
+
+候选打包和验包命令（开发者使用，已有依赖）：
+
+```powershell
+python scripts/client/package_desktop.py --staged <构建目录> --binary <构建目录>/nebula_companion.exe --revision <40位源码SHA> --build-receipt <构建目录>/build-receipt.json --output <新文件名>.zip
+python scripts/client/verify_desktop.py <新文件名>.zip --revision <同一源码SHA> --extract <全新目录> --report <验包报告>.json
+```
+
+此检查不会启动桌面、连接后端或访问摄像头。它也不证明 WebView2 Runtime 已安装、全部 MCP 工具可用或真实视频已验收。

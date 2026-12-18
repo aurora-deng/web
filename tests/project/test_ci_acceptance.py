@@ -14,7 +14,7 @@ class Acceptance(unittest.TestCase):
     def setUp(self):
         self.catalog = json.loads((ROOT / '.github/workflow-catalog.json').read_text(encoding='utf-8'))
         self.results = {name: {'result': 'success'} for name in ('source', 'cpp-systems', 'browser', 'business')}
-        self.results.update({name: {'result': 'skipped'} for name in ('native', 'fleet-grpc')})
+        self.results.update({name: {'result': 'skipped'} for name in ('native', 'fleet-grpc', 'windows-desktop')})
 
     def check(self, event='push', inputs=None):
         return evaluate(self.catalog, self.results, event, inputs or {})
@@ -22,7 +22,7 @@ class Acceptance(unittest.TestCase):
     def test_push_covers_automatic_suites_and_records_optional_skips(self):
         result = self.check()
         self.assertTrue(result['passed'])
-        self.assertEqual(set(result['notRun']), {'native', 'fleet-grpc'})
+        self.assertEqual(set(result['notRun']), {'native', 'fleet-grpc', 'windows-desktop'})
         self.assertFalse(result['productionDeployed'])
 
     def test_each_automatic_failure_cancel_or_skip_is_rejected(self):

@@ -46,6 +46,7 @@ def main():
     build = args.build_dir.resolve()
     build.mkdir(parents=True, exist_ok=True)
     evidence = {
+        "revision": subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),
         "config": args.config,
         "sanitizer": args.sanitizer,
         "grpc": args.with_grpc,

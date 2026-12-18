@@ -23,7 +23,7 @@ class WorkflowCatalog(unittest.TestCase):
         result = policy.check(self.catalog, self.sources)
         self.assertTrue(result['passed'])
         self.assertGreater(result['reusable'], 1)
-        self.assertEqual(set(result['manualLanes']), {'native', 'fleet-grpc'})
+        self.assertEqual(set(result['manualLanes']), {'native', 'fleet-grpc', 'windows-desktop'})
 
     def test_new_workflow_registers_without_engine_or_fixed_count_changes(self):
         path = '.github/workflows/verify-extra-contract.yml'
@@ -35,8 +35,8 @@ class WorkflowCatalog(unittest.TestCase):
         next(row for row in self.catalog['workflows'] if row['id'] == 'ci')['jobs'].append('extra-contract')
         self.sources[self.caller] += '\n  extra-contract:\n    uses: ./' + path + '\n'
         self.sources[self.caller] = self.sources[self.caller].replace(
-            'needs: [source, cpp-systems, browser, fleet-grpc, business, native]',
-            'needs: [source, cpp-systems, browser, fleet-grpc, business, native, extra-contract]')
+            'needs: [source, cpp-systems, browser, fleet-grpc, business, native, windows-desktop]',
+            'needs: [source, cpp-systems, browser, fleet-grpc, business, native, windows-desktop, extra-contract]')
         result = policy.check(self.catalog, self.sources)
         self.assertEqual(result['workflows'], len(self.catalog['workflows']))
 
@@ -104,8 +104,8 @@ class WorkflowCatalog(unittest.TestCase):
     def test_summary_cannot_hide_a_lane_or_skip_after_failure(self):
         original = dict(self.sources)
         self.sources[self.caller] = self.sources[self.caller].replace(
-            'needs: [source, cpp-systems, browser, fleet-grpc, business, native]',
-            'needs: [source, cpp-systems, fleet-grpc, business, native]')
+            'needs: [source, cpp-systems, browser, fleet-grpc, business, native, windows-desktop]',
+            'needs: [source, cpp-systems, fleet-grpc, business, native, windows-desktop]')
         self.reject('depend on every lane')
         self.sources = original
         self.sources[self.caller] = self.sources[self.caller].replace('    if: always()\n', '', 1)

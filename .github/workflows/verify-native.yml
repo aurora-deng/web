@@ -11,18 +11,23 @@ jobs:
   native:
     if: github.event_name == 'workflow_dispatch'
     name: Native Workers and runtime prerequisites
-    runs-on: [self-hosted, linux, webserver-isolated-ci]
+    runs-on: ubuntu-24.04
     environment: isolated-ci
     timeout-minutes: 45
     env:
       PG_PREFIX: ${{ vars.WEB_CI_POSTGRES_PREFIX }}
       NATIVE_CACHE: ${{ vars.WEB_CI_NATIVE_CACHE }}
+      WEB_CI_ONNX_ROOT: ${{ vars.WEB_CI_ONNX_ROOT }}
+      WEB_CI_SHERPA_ROOT: ${{ vars.WEB_CI_SHERPA_ROOT }}
+      WEB_CI_ROCKETMQ_ROOT: ${{ vars.WEB_CI_ROCKETMQ_ROOT }}
       CI_BUILD: build/ci-native-${{ github.run_id }}-${{ github.run_attempt }}
       CI_DELIVERY: build/ci-native-delivery-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Fail promptly on missing native dependencies without installing
+        run: python3 scripts/project/hosted_preflight.py --lane native --output build-function3/native-preflight.json
       - name: Native build and real isolated regression
         shell: bash
         run: |
@@ -38,6 +43,7 @@ jobs:
         with:
           name: native-evidence-${{ github.run_attempt }}
           path: |
+            build-function3/native-preflight.json
             ${{ env.CI_BUILD }}/reproduction.json
             ${{ env.CI_BUILD }}/ctest.xml
             ${{ env.CI_DELIVERY }}/

@@ -48,6 +48,8 @@ def source_checks(report, observer_http):
         ('mcpResultPolicy', 'tests/client/test_mcp_result_policy.py'),
         ('desktopLauncher', 'tests/client/test_desktop_launcher.py'),
         ('desktopPackage', 'tests/client/test_desktop_package.py'),
+        ('releaseCandidate', 'tests/project/test_release_candidate.py'),
+        ('hostedPreflight', 'tests/project/test_hosted_preflight.py'),
         ('toolUiContract', 'tests/project/test_tool_ui_contract.py'),
         ('boundaries', 'scripts/project/check_boundaries.py'),
         ('function3Boundaries', 'tests/function3/architecture/check_boundaries.py'),
@@ -155,6 +157,7 @@ def main():
     p.add_argument('--observer-http',action='store_true',help='Also require Observer HTTP contracts on Windows')
     a=p.parse_args()
     report={'profile':a.profile,'passed':False,'installsDependencies':False};a.output.parent.mkdir(parents=True,exist_ok=True)
+    report['revision']=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
     try:
         if a.profile=='source':
             source_checks(report, a.observer_http)

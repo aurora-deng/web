@@ -43,6 +43,7 @@ def main():
         catalog = json.loads((ROOT / '.github/workflow-catalog.json').read_text(encoding='utf-8'))
         report = evaluate(catalog, json.loads(os.environ['CI_JOB_RESULTS']),
                           os.environ['GITHUB_EVENT_NAME'], json.loads(os.environ['CI_REQUESTED_INPUTS']))
+        report['revision'] = os.environ.get('GITHUB_SHA')
     finally:
         output.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     summary = os.environ.get('GITHUB_STEP_SUMMARY')

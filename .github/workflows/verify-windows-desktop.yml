@@ -1,0 +1,46 @@
+name: Verify Windows desktop
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-desktop:
+    if: github.event_name == 'workflow_dispatch'
+    name: Windows x64 portable candidate
+    runs-on: windows-2025
+    environment: isolated-ci
+    timeout-minutes: 30
+    env:
+      WEB_CI_BOOST_ROOT: ${{ vars.WEB_CI_BOOST_ROOT }}
+      WEB_CI_WEBVIEW2_SDK_ROOT: ${{ vars.WEB_CI_WEBVIEW2_SDK_ROOT }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Preflight only existing toolchains; never install unapproved SDKs
+        shell: pwsh
+        run: |
+          $env:PATH = 'C:\msys64\mingw64\bin;' + $env:PATH
+          'C:\msys64\mingw64\bin' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          python scripts/project/hosted_preflight.py --lane windows --output build-client/hosted-preflight.json
+      - name: Build, run native contracts, package and verify fresh extraction
+        shell: pwsh
+        run: |
+          python scripts/client/build_windows.py --boost-root $env:WEB_CI_BOOST_ROOT --webview-sdk $env:WEB_CI_WEBVIEW2_SDK_ROOT --output-dir build-client/hosted-candidate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/client/package_desktop.py --staged build-client/hosted-candidate --binary build-client/hosted-candidate/nebula_companion.exe --revision $env:GITHUB_SHA --build-receipt build-client/hosted-candidate/build-receipt.json --output build-client/delivery/nebula-windows-x64.zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/client/verify_desktop.py build-client/delivery/nebula-windows-x64.zip --revision $env:GITHUB_SHA --extract build-client/fresh-extraction --report build-client/delivery/windows-extraction.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: windows-desktop-${{ github.run_attempt }}
+          path: |
+            build-client/hosted-preflight.json
+            build-client/hosted-candidate/build-receipt.json
+            build-client/delivery/
+          if-no-files-found: error
+          retention-days: 7

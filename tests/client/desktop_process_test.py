@@ -32,6 +32,7 @@ def main():
     parser.add_argument('--frontend',type=Path,default=ROOT/'frontend/phase11',help='Use the exact frozen candidate frontend when provided')
     parser.add_argument('--desktop-window',action='store_true',help='Use the existing Runtime with a disposable WebView profile')
     parser.add_argument('--output',type=Path,required=True);args=parser.parse_args()
+    expected_version=re.search(r'#define NEBULA_CLIENT_VERSION "([^"]+)"', (ROOT/'client/companion/ClientVersion/ClientVersion.h').read_text(encoding='utf-8'))[1]
     binary=args.binary.resolve();base=ROOT/'build-client/process-smoke';base.mkdir(parents=True,exist_ok=True)
     run=Path(tempfile.mkdtemp(prefix='synthetic-',dir=base));children=[]
     report={'passed':False,'checks':[],'syntheticOnly':True}
@@ -48,7 +49,7 @@ def main():
         children.append((child,output,stop));return child
     try:
         result=subprocess.run([binary,'--version'],capture_output=True,check=True)
-        checked(result.stdout.strip()==b'3.8.1','versionBeforeStorage')
+        checked(result.stdout.strip()==expected_version.encode('ascii'),'versionBeforeStorage')
         result=subprocess.run([binary,'--help'],capture_output=True,check=True)
         checked(b'18091..18100' in result.stdout,'helpBeforeStorage')
         duplicate=run/'duplicate'
@@ -73,7 +74,7 @@ def main():
         connection=http.client.HTTPConnection('localhost',state['port'],timeout=3)
         connection.request('GET','/api/local/session/info',headers={'Host':origin[7:]})
         response=connection.getresponse();info=json.loads(response.read());connection.close()
-        checked(response.status==200 and info['clientVersion']=='3.8.1' and info['protocolVersion']==1,'realHttpVersionHandshake')
+        checked(response.status==200 and info['clientVersion']==expected_version and info['protocolVersion']==1,'realHttpVersionHandshake')
         for asset in ('index.html','WorkflowCanvas.js','SchemaForm/SchemaForm.js'):
             connection=http.client.HTTPConnection('localhost',state['port'],timeout=3)
             connection.request('GET','/phase11/agent-control/'+asset,headers={'Host':origin[7:]})

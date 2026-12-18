@@ -13,6 +13,7 @@
         "fleet-grpc",
         "business",
         "native",
+        "windows-desktop",
         "acceptance"
       ],
       "manualOnly": false,
@@ -20,7 +21,8 @@
       "inputs": {
         "run_business": "boolean",
         "run_native": "boolean",
-        "run_fleet": "boolean"
+        "run_fleet": "boolean",
+        "run_windows": "boolean"
       },
       "requires": [],
       "summaryJob": "acceptance"
@@ -107,6 +109,23 @@
       "inputs": {},
       "requires": [
         "source"
+      ]
+    },
+    {
+      "id": "windows-desktop",
+      "path": ".github/workflows/verify-windows-desktop.yml",
+      "kind": "reusable",
+      "jobs": [
+        "windows-desktop"
+      ],
+      "manualOnly": true,
+      "effects": "local-tests",
+      "inputs": {},
+      "requires": [
+        "source"
+      ],
+      "requestInputs": [
+        "run_windows"
       ]
     }
   ]

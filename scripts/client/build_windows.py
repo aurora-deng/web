@@ -15,6 +15,8 @@ import sys
 import time
 import re
 import tempfile
+import xml.etree.ElementTree as ET
+from desktop_identity import source_identity, freeze_frontend, create_receipt
 
 root=Path(__file__).resolve().parents[2]
 parser=argparse.ArgumentParser()
@@ -23,6 +25,7 @@ parser.add_argument('--configuration',choices=['release','debug'],default='relea
 parser.add_argument('--build-only',action='store_true',help='Compile and package Companion without running local contracts')
 parser.add_argument('--webview-sdk',type=Path,help='Approved SDK with headers and x64 Loader; no runtime installation')
 parser.add_argument('--executable-name',default='nebula_companion.exe',help='Stage a new candidate beside a running previous executable')
+parser.add_argument('--output-dir',type=Path,help='Dedicated candidate directory inside build-client; old stages are preserved')
 args=parser.parse_args()
 if not re.fullmatch(r'[A-Za-z0-9_-]+\.exe',args.executable_name):raise SystemExit('Executable name must be a plain ASCII .exe filename')
 if os.name!='nt':raise SystemExit('Windows only')
@@ -30,7 +33,12 @@ compiler=shutil.which('g++')
 if not compiler:raise SystemExit('Use the existing C++ compiler; no installation attempted')
 boost=args.boost_root.resolve()
 if not (boost/'boost/beast.hpp').exists():raise SystemExit('Approved Boost headers missing')
-output=root/'build-client'/args.configuration
+if '#define BOOST_VERSION 109200' not in (boost/'boost/version.hpp').read_text(encoding='utf-8'):
+    raise SystemExit('This candidate requires the reviewed Boost 1.92.0 headers')
+before=source_identity()
+output=args.output_dir.resolve() if args.output_dir else root/'build-client'/args.configuration
+if not output.is_relative_to((root/'build-client').resolve()):
+    raise SystemExit('Build output must remain inside this checkout build-client directory')
 if args.build_only:
     output=output/'companion-only'
 output.mkdir(parents=True,exist_ok=True)
@@ -57,6 +65,9 @@ if args.webview_sdk:
     sdk=args.webview_sdk.resolve()
     if not (sdk/'build/native/include/WebView2.h').is_file() or not (sdk/'build/native/x64/WebView2Loader.dll').is_file():
         raise SystemExit('Approved WebView2 SDK files missing')
+    metadata=ET.parse(sdk/'Microsoft.Web.WebView2.nuspec')
+    webview_version=next((e.text for e in metadata.iter() if e.tag.rsplit('}',1)[-1]=='version'),None)
+    if webview_version!='1.0.4370.26':raise SystemExit('This candidate requires the reviewed WebView2 SDK 1.0.4370.26')
     flags+=['-DNEBULA_HAS_WEBVIEW2=1','-I'+include_path(sdk/'build/native/include')]
     if args.configuration=='release':
         for spelling in sorted({str(sdk),sdk.as_posix()}):
@@ -161,4 +172,9 @@ if not args.build_only:
     print(result.stdout.strip(),flush=True)
     report['passed']=True
     (output/'validation.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
+    if args.webview_sdk:
+        freeze_frontend(output)
+        compiler_version=subprocess.check_output([compiler,'-dumpfullversion'],text=True).strip()
+        receipt=create_receipt(output,output/args.executable_name,before,report,compiler_version,webview_version)
+        (output/'build-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n',encoding='utf-8')
 print('Built native Windows companion; no service started',flush=True)

@@ -11,7 +11,7 @@ jobs:
   fleet-grpc:
     if: github.event_name == 'workflow_dispatch'
     name: Provisioned Linux fleet and Observer
-    runs-on: [self-hosted, linux, webserver-isolated-ci]
+    runs-on: ubuntu-24.04
     environment: isolated-ci
     timeout-minutes: 20
     env:
@@ -21,6 +21,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Fail promptly on missing gRPC dependencies without installing
+        run: python3 scripts/project/hosted_preflight.py --lane fleet --output build-function3/fleet-preflight.json
       - name: Verify gRPC processes, receipt loss and Observer views
         shell: bash
         run: |
@@ -32,6 +34,7 @@ jobs:
         with:
           name: fleet-grpc-${{ github.run_attempt }}
           path: |
+            build-function3/fleet-preflight.json
             ${{ env.FLEET_BUILD }}/cpp-systems-evidence.json
             ${{ env.FLEET_BUILD }}/ctest.xml
             ${{ env.FLEET_BUILD }}/Testing/Temporary/LastTest.log

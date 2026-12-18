@@ -13,6 +13,7 @@ def main():
     output.parent.mkdir(parents=True, exist_ok=True)
     report = {'passed': False, 'syntheticMedia': True, 'signaling': 'local-fixture',
               'installsDependencies': False, 'checks': []}
+    report['revision'] = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     try:
         for name, script in [('chat-calls', 'tests/function3/frontend/chat_calls_browser.cjs')]:
             entry = {'name': name, 'passed': False}

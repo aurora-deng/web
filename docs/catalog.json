@@ -1090,6 +1090,12 @@
       "kind": "document"
     },
     {
+      "path": "docs/function3/function382-execution.md",
+      "title": "Function3.8.1接续实施账本 · 维护候选与单机视频优先",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
       "path": "docs/function3/interest-plugin-sdk.md",
       "title": "兴趣插件开发接口（第一版）",
       "category": "function3",
@@ -1572,6 +1578,12 @@
     {
       "path": "docs/releases/function3.8.1.md",
       "title": "Function3.8.1 · 内嵌招聘浏览器与本机工具",
+      "category": "releases",
+      "kind": "document"
+    },
+    {
+      "path": "docs/releases/function3.8.2-rc.1.md",
+      "title": "Function3.8.2-rc.1 · 维护候选（尚未发布）",
       "category": "releases",
       "kind": "document"
     },

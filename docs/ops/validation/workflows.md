@@ -51,3 +51,10 @@ HTTP/2 开发包获补充批准后，真实安装发现当前 Ubuntu 镜像已�
 需要同时运行不同业务图时，注入同一个有界 `WorkflowRuntime`，共享运行名额；不要为每次请求创建新线程池。现有单个 DagExecutor 的一次一图保护继续保留。`nebula_workflow_runtime_contract` 是原生 CI 必需测试，覆盖容量、隔离与取消后的排空。专项根因与验收边界见 [DAG、多工作流与噪声处理报告](../../function3/dag-workflow-noise-report.md)。
 
 [复现与交付](reproduce.md) · [C++ 系统验证](cpp-systems.md)
+
+
+## 维护候选托管扩展（2026-12-18）
+
+`run_windows`选择Windows x64完整桌面构建、14组原生合同、schema 2包和全新目录验包。Boost/WebView2只使用明确配置的已有SDK；缺件立即失败，不下载安装。Native/Fleet现改用GitHub托管Ubuntu，先输出依赖预检；没有批准和准备完整SDK之前保持阻塞，不再等待不存在的自托管Runner。
+
+普通推送继续运行源码、C++、浏览器和完整业务关卡；三个可选关卡不选择时明确跳过，不等于能力通过。维护发布还须通过`release_candidate.py`，独立要求Windows托管构建、Redis、CentOS 9兼容性和VM最终运行等同SHA证据。普通CI绿色不能替代交付检查。CentOS镜像当前仅固定公开元数据，未执行拉取或安装。
