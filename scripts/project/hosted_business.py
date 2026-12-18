@@ -8,7 +8,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -71,20 +70,21 @@ def provision(lock, run=subprocess.run):
     initial_free = shutil.disk_usage(ROOT).free
     if initial_free < lock['minimumFreeBytes']:
         raise RuntimeError('At least 8 GiB free space is required')
-    cache_root = ROOT / 'build-function3'
-    cache_root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='approved-apt-', dir=cache_root) as cache:
-        binary = Path(cache) / ('libnghttp2-dev_' + lock['packages']['libnghttp2-dev'] + '_amd64.deb')
-        archive = archived_http2(lock, binary, run)
-        pins = [str(binary) if name == 'libnghttp2-dev' else name + '=' + version
-                for name, version in sorted(lock['packages'].items())]
-        options = ['install', '--no-install-recommends', '--no-remove', *pins]
-        plan = run(['apt-get', '--simulate', *options], check=True, capture_output=True, text=True, timeout=60)
-        changes = transaction(plan.stdout)
-        for row in changes:
-            if row['package'] in lock['packages'] and row['version'] != lock['packages'][row['package']]:
-                raise RuntimeError('APT changed a reviewed package version')
-        run(['sudo', '-n', 'apt-get', '--yes', *options], check=True, timeout=180)
+    # A local .deb argument does not override an equal-version mirror candidate.
+    # APT validates and uses its archive cache before requesting that candidate.
+    # This job-owned cache is discarded with the ephemeral runner, not uploaded.
+    cache = ROOT / 'build-function3/approved-apt'
+    cache.mkdir(parents=True, exist_ok=True)
+    binary = cache / ('libnghttp2-dev_' + lock['packages']['libnghttp2-dev'] + '_amd64.deb')
+    archive = archived_http2(lock, binary, run)
+    pins = [name + '=' + version for name, version in sorted(lock['packages'].items())]
+    options = ['-o', 'Dir::Cache::archives=' + str(cache), 'install', '--no-install-recommends', '--no-remove', *pins]
+    plan = run(['apt-get', '--simulate', *options], check=True, capture_output=True, text=True, timeout=60)
+    changes = transaction(plan.stdout)
+    for row in changes:
+        if row['package'] in lock['packages'] and row['version'] != lock['packages'][row['package']]:
+            raise RuntimeError('APT changed a reviewed package version')
+    run(['sudo', '-n', 'apt-get', '--yes', *options], check=True, timeout=180)
     for name, version in lock['packages'].items():
         found = run(['dpkg-query', '-W', '-f', '${Version}', name], check=True, capture_output=True, text=True, timeout=10)
         if found.stdout.strip() != version:

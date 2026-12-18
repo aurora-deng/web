@@ -77,6 +77,28 @@ class HostedBusiness(unittest.TestCase):
             hosted.archived_http2(self.lock, Path('unused.deb'), run, opener)
         opener.assert_not_called()
 
+    def test_installer_uses_verified_cache_and_keeps_every_version_pin(self):
+        def fake_run(command, **kwargs):
+            if command[0] == 'dpkg-query':
+                return subprocess.CompletedProcess(command, 0, self.lock['packages'][command[-1]], '')
+            return subprocess.CompletedProcess(command, 0, '', '')
+        run = Mock(side_effect=fake_run)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            environment = {'GITHUB_ACTIONS':'true', 'RUNNER_ENVIRONMENT':'github-hosted',
+                           'GITHUB_ENV':str(root/'job-env')}
+            with patch.object(hosted, 'ROOT', root), patch.object(hosted, 'archived_http2', return_value={}), \
+                 patch.dict(hosted.os.environ, environment), patch.object(hosted.sys, 'platform', 'linux'), \
+                 patch.object(hosted.shutil, 'disk_usage', return_value=Mock(free=20*1024**3)), \
+                 patch.object(Path, 'is_file', return_value=True), patch.object(hosted.os, 'access', return_value=True):
+                hosted.provision(self.lock, run)
+            calls = [call.args[0] for call in run.call_args_list if 'apt-get' in call.args[0]]
+            self.assertEqual(len(calls), 2)
+            for command in calls:
+                self.assertIn('Dir::Cache::archives=' + str(root/'build-function3/approved-apt'), command)
+                self.assertTrue(all(name+'='+version in command for name,version in self.lock['packages'].items()))
+                self.assertIn('--no-remove', command)
+
     def test_insufficient_space_never_runs_apt(self):
         run=Mock()
         with patch.dict(hosted.os.environ, {'GITHUB_ACTIONS':'true','RUNNER_ENVIRONMENT':'github-hosted'}), \
