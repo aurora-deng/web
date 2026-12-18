@@ -317,7 +317,7 @@ def expect_connection_closed(payload: bytes) -> None:
         sock.close()
 
 
-def run_checks() -> None:
+def run_checks(expected_home: bytes) -> None:
     """
     所有回归测试用例入口
     用例设计原则：由基础功能 → 复杂协议特性 → 安全测试 → 架构核心验证
@@ -333,7 +333,8 @@ def run_checks() -> None:
             b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"
         )
         require(status == 200, f"根路由状态码异常: {status}")
-        require(body == b"<h1>hello</h1>", f"根路由响应内容错误:{body}")
+        require(body == expected_home,
+                f"根路由内容与冻结首页不一致：实际{len(body)}字节，预期{len(expected_home)}字节")
         require(headers.get("connection") == "keep-alive", "服务未返回keep-alive首部，长连接未开启")
 
         # 在同一个TCP长连接发起第二条请求
@@ -601,6 +602,11 @@ def main() -> int:
     server_bin = args.server.resolve()
     if not server_bin.is_file():
         parser.error(f"待测服务可执行文件不存在：{server_bin}")
+    # ApplicationRuntime serves the frozen study page when frontend assets are
+    # staged beside the binary. Transport-only builds keep the legacy fixture.
+    home = server_bin.parent / "frontend/phase11/study/index.html"
+    expected_home = home.read_bytes() if home.is_file() else b"<h1>hello</h1>"
+    require(bool(expected_home), "冻结首页不能为空")
 
     # 前置清理旧进程
     reclaim_port_for_server(server_bin)
@@ -626,7 +632,7 @@ def main() -> int:
         )
         try:
             wait_until_ready(proc)
-            run_checks()
+            run_checks(expected_home)
             print("✅ all black-box HTTP checks passed")
             return 0
         except Exception:
