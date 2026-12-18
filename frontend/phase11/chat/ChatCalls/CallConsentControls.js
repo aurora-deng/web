@@ -1,6 +1,6 @@
-import { chatApi } from '../ChatApi/ChatApi.js?v=ec4918c6311cc950';
+import { chatApi } from '../ChatApi/ChatApi.js?v=1de3743b18d828ed';
 
-export function mountCallConsent({ $, actions, state }, redraw) {
+export function mountCallConsent({ $, actions, state }, redraw, onSaved = () => {}) {
   const dialog = $('#chat-call-consent-dialog');
   const form = $('#chat-call-consent-form');
   const notice = $('#chat-call-consent-status');
@@ -53,6 +53,7 @@ export function mountCallConsent({ $, actions, state }, redraw) {
         .every(flag => typeof flag === 'boolean')) throw new Error('暂时无法读取通话权限。');
       snapshot = value;
       notice.textContent = changes ? '通话设置已保存。' : '';
+      if (changes) onSaved({conversationId:id, own:value.own});
     } catch (error) {
       if (controller.signal.aborted) return;
       snapshot = undefined;

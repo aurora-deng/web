@@ -29,8 +29,8 @@
     const openFromCareer=event=>{if(typeof event.detail?.url==='string')go(event.detail.url);};addEventListener('nebula:browser-navigate',openFromCareer);
     root.append(heading,note,shortcuts,addressForm,toolbar,status,plugin,viewport,results);
     let workbench=null,lastSnapshot=null,environmentList=null;
-    import('./BrowserEnvironments.js?v=ec4918c6311cc950').then(()=>{if(!disposed)environmentList=globalThis.NebulaBrowserEnvironments.mount(root,post,queueBounds);}).catch(()=>{status.textContent='浏览器环境列表加载失败，可继续使用当前环境。';});
-    import('./RecruitmentWorkbench.js?v=ec4918c6311cc950').then(()=>{if(disposed)return;workbench=globalThis.NebulaRecruitmentWorkbench.mount(root,post);if(lastSnapshot)workbench.receive(lastSnapshot);queueBounds();}).catch(()=>{plugin.textContent='招聘工作台加载失败，请重新打开页面';});
+    import('./BrowserEnvironments.js?v=1de3743b18d828ed').then(()=>{if(!disposed)environmentList=globalThis.NebulaBrowserEnvironments.mount(root,post,queueBounds);}).catch(()=>{status.textContent='浏览器环境列表加载失败，可继续使用当前环境。';});
+    import('./RecruitmentWorkbench.js?v=1de3743b18d828ed').then(()=>{if(disposed)return;workbench=globalThis.NebulaRecruitmentWorkbench.mount(root,post);if(lastSnapshot)workbench.receive(lastSnapshot);queueBounds();}).catch(()=>{plugin.textContent='招聘工作台加载失败，请重新打开页面';});
     const poll=setInterval(()=>{if(tracking&&phase==='ready'&&!document.hidden&&!busy()&&!document.querySelector('dialog:modal'))post('plugin_snapshot');},2000);
     const position=document.createComment('embedded browser position');root.before(position);
     const layout=document.createElement('button');layout.type='button';layout.dataset.browserLayout='';layout.disabled=true;toolbar.append(layout);

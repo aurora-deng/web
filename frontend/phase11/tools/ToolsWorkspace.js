@@ -1,8 +1,8 @@
-import {mountMatlabResult} from './MatlabResult/MatlabResult.js?v=ec4918c6311cc950';
-import {mountNavigation} from '../shared/AppNavigation/AppNavigation.js?v=ec4918c6311cc950';
-import {mountLocalReader} from './LocalReader.js?v=ec4918c6311cc950';
-import {loadToolCatalog,toolHref} from '../shared/ToolCatalog/ToolCatalog.js?v=ec4918c6311cc950';
-import {mountToolDetail} from '../shared/ToolCatalog/ToolDetail.js?v=ec4918c6311cc950';
+import {mountMatlabResult} from './MatlabResult/MatlabResult.js?v=1de3743b18d828ed';
+import {mountNavigation} from '../shared/AppNavigation/AppNavigation.js?v=1de3743b18d828ed';
+import {mountLocalReader} from './LocalReader.js?v=1de3743b18d828ed';
+import {loadToolCatalog,toolHref} from '../shared/ToolCatalog/ToolCatalog.js?v=1de3743b18d828ed';
+import {mountToolDetail} from '../shared/ToolCatalog/ToolDetail.js?v=1de3743b18d828ed';
 
 mountNavigation('tools');
 mountMatlabResult();
@@ -83,7 +83,7 @@ function render() {
       const host=card.querySelector('[data-mcp-detail]');
       const reload=card.querySelector('[data-mcp-reload]');
       const life=new AbortController();nativeDetail={id:service,life};
-      import('../settings/McpWorkspace/McpWorkspace.js?v=ec4918c6311cc950').then(({mountMcpWorkspace})=>{
+      import('../settings/McpWorkspace/McpWorkspace.js?v=1de3743b18d828ed').then(({mountMcpWorkspace})=>{
         if(!life.signal.aborted)return mountMcpWorkspace(host,reload,{signal:life.signal,serverId:service});
       }).catch(error=>{if(!life.signal.aborted)host.textContent=error.message;});
     }

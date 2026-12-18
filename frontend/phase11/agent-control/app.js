@@ -258,7 +258,7 @@ if (access && globalThis.NebulaWorkflowCanvas && $("workflow-canvas-root")) {
       if (output) output.textContent = JSON.stringify(definition, null, 2);
     },
   });
-  import('../shared/AgentRuntime/VisualWorkflowPanel.js?v=ec4918c6311cc950').then(({mountVisualWorkflowPanel})=>{
+  import('../shared/AgentRuntime/VisualWorkflowPanel.js?v=1de3743b18d828ed').then(({mountVisualWorkflowPanel})=>{
     if(!access||String(access.id)!==owner)return;
     mountVisualWorkflowPanel($("workflow-canvas-root").parentElement,{owner,definition:()=>canvas.getDefinition(),setDefinition:value=>canvas.setDefinition(value),onState:event=>canvas.setNodeState(event.nodeId,event.state),skills:()=>catalog,
       invokeSkill:async(spec,parameters,signal)=>{const verified=await api('access',undefined,signal);if(String(verified.id)!==owner)throw Error('账号已变化');return api('invoke',{skillId:spec.name,version:spec.version,parameters},signal);}});

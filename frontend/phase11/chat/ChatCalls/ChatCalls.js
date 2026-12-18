@@ -1,5 +1,5 @@
-import {mountRelaySettings} from './RelaySettings.js?v=ec4918c6311cc950';
-import { mountCallConsent } from './CallConsentControls.js?v=ec4918c6311cc950';
+import {mountRelaySettings} from './RelaySettings.js?v=1de3743b18d828ed';
+import { mountCallConsent } from './CallConsentControls.js?v=1de3743b18d828ed';
 
 const failureLabels = {
   busy: '通话双方至少有一方正忙。',
@@ -51,7 +51,11 @@ export function mountChatCalls(context) {
   const cameras = $('#chat-call-camera-device'), cameraLabel = $('#chat-call-camera-device-label');
   let call;
   const relay=mountRelaySettings($,()=>state.me?.id);
-  const permissions = mountCallConsent(context, refresh);
+  const permissions = mountCallConsent(context, refresh, ({conversationId, own}) => {
+    if (call && String(call.conversationId) === String(conversationId) && !own[call.kind]) {
+      end('已关闭本次通话权限，通话已结束。');
+    }
+  });
 
   function refresh() {
     const conversation = state.conversation;

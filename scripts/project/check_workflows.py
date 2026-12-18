@@ -138,6 +138,19 @@ def check(catalog, sources):
             if not re.fullmatch(r'[A-Za-z0-9_./-]+@[0-9a-f]{40}(?:\s+#.*)?', action):
                 raise ValueError('External action must have a full commit pin')
     acyclic(calls)
+    entry = by_id.get('ci', {})
+    summary = entry.get('summaryJob')
+    if summary:
+        definitions = jobs(sources[entry['path']])
+        if summary not in definitions or set(needs(definitions[summary])) != set(definitions) - {summary}:
+            raise ValueError('Acceptance summary must depend on every lane')
+        if not re.search(r'^    if: always\(\)$', definitions[summary], re.M):
+            raise ValueError('Acceptance summary must run after failures')
+        for row in rows:
+            if row['manualOnly']:
+                requested = row.get('requestInputs')
+                if not isinstance(requested, list) or not requested or any(key not in entry['inputs'] for key in requested):
+                    raise ValueError('Manual lane must declare its request inputs')
     if not any(row['kind'] == 'entrypoint' for row in rows):
         raise ValueError('Missing workflow entrypoint')
     return {'passed': True, 'workflows': len(rows), 'reusable': sum(row['kind'] == 'reusable' for row in rows),

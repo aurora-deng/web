@@ -9,9 +9,11 @@
       "jobs": [
         "source",
         "cpp-systems",
+        "browser",
         "fleet-grpc",
         "business",
-        "native"
+        "native",
+        "acceptance"
       ],
       "manualOnly": false,
       "effects": "orchestration",
@@ -20,7 +22,8 @@
         "run_native": "boolean",
         "run_fleet": "boolean"
       },
-      "requires": []
+      "requires": [],
+      "summaryJob": "acceptance"
     },
     {
       "id": "source",
@@ -56,7 +59,10 @@
       "manualOnly": true,
       "effects": "isolated-test-writes",
       "inputs": {},
-      "requires": []
+      "requires": [],
+      "requestInputs": [
+        "run_fleet"
+      ]
     },
     {
       "id": "business",
@@ -70,6 +76,10 @@
       "inputs": {},
       "requires": [
         "source"
+      ],
+      "requestInputs": [
+        "run_business",
+        "run_native"
       ]
     },
     {
@@ -84,6 +94,23 @@
       "inputs": {},
       "requires": [
         "business"
+      ],
+      "requestInputs": [
+        "run_native"
+      ]
+    },
+    {
+      "id": "browser",
+      "path": ".github/workflows/verify-browser.yml",
+      "kind": "reusable",
+      "jobs": [
+        "browser"
+      ],
+      "manualOnly": false,
+      "effects": "synthetic-browser-media",
+      "inputs": {},
+      "requires": [
+        "source"
       ]
     }
   ]

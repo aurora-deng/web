@@ -6,7 +6,9 @@ const {launch, until} = require('../../project/edge_loopback.cjs');
 
 async function main() {
   const project = path.resolve(__dirname, '../../..');
-  const output = await fs.mkdtemp(path.join(project, 'build-model-output-check', 'chat-calls-browser-'));
+  const outputRoot = path.join(project, 'build-model-output-check');
+  await fs.mkdir(outputRoot, {recursive:true});
+  const output = await fs.mkdtemp(path.join(outputRoot, 'chat-calls-browser-'));
   const site = path.join(project, 'frontend/phase11');
   const page = await fs.readFile(path.join(project, 'frontend/phase11/index.html'), 'utf8');
   const panel = page.match(/<section id="chat-call-panel"[\s\S]*?<\/section>/)[0];
@@ -170,9 +172,13 @@ async function main() {
     }, 'bidirectional camera frames');
     await click(0, 'camera');
     assert.equal(await read('fixture.node(0, "local").hidden && fixture.tracks.some(t => t.kind === "video" && t.readyState === "ended")'), true);
-    await click(0, 'hangup');
-    await until(() => read('fixture.node(0, "panel").hidden && fixture.node(1, "panel").hidden'), 'hangup reaches both sides');
+    await click(0, 'settings');
+    await until(() => read('!fixture.node(0, "consent-form").elements.video.disabled'), 'active call consent editable');
+    await read('fixture.save(0, true, false)');
+    await until(() => read('fixture.node(0, "panel").hidden && fixture.node(1, "panel").hidden'),
+      'permission revocation immediately closes both peers', 1500);
     assert.equal(await read('fixture.tracks.every(track => track.readyState === "ended")'), true);
+    await read('fixture.node(0, "consent-dialog").close()');
 
     await click(0, 'start');
     await until(() => read('!fixture.node(1, "accept").hidden'), 'voice-only incoming call');
@@ -180,6 +186,12 @@ async function main() {
     await until(async () => (await read('fixture.stats()')).every(peer => peer.state === 'connected' && peer.audio),
       'voice-only media');
     assert.equal(await read('fixture.node(0, "camera").hidden && fixture.node(1, "camera").hidden'), true);
+    await click(0, 'settings');
+    await until(() => read('!fixture.node(0, "consent-form").elements.video.disabled'), 'voice call consent editable');
+    await read('fixture.save(0, true, true)');
+    await until(() => read('fixture.consents[0].video'), 'unrelated permission change saved');
+    assert.equal(await read('!fixture.node(0, "panel").hidden && !fixture.node(1, "panel").hidden'), true);
+    await read('fixture.node(0, "consent-dialog").close()');
     await click(0, 'hangup');
     await until(() => read('fixture.node(1, "panel").hidden'), 'voice-only hangup');
     await click(0, 'start');
@@ -197,7 +209,7 @@ async function main() {
     const report = path.join(output, 'result.json');
     await fs.writeFile(report, JSON.stringify({passed:true, signaling:'local fixture', media,
       checked:['default denied','distinct consent saved','voice-only camera hidden','accept','default camera off','mute','bidirectional audio and video','camera release','hangup',
-        'microphone denial','disconnect']}, null, 2));
+        'microphone denial','disconnect','immediate video permission revocation','unrelated permission preserves voice']}, null, 2));
     console.log(report);
   } finally {
     await browser?.close();

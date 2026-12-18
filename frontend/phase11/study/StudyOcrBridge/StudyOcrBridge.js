@@ -1,4 +1,4 @@
-import {LocalAssistantApi} from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=ec4918c6311cc950';
+import {LocalAssistantApi} from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=1de3743b18d828ed';
 
 export function mountStudyOcrBridge(frame,owner) {
   const life=new AbortController();

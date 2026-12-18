@@ -34,6 +34,9 @@ class WorkflowCatalog(unittest.TestCase):
         self.catalog['workflows'].append(row)
         next(row for row in self.catalog['workflows'] if row['id'] == 'ci')['jobs'].append('extra-contract')
         self.sources[self.caller] += '\n  extra-contract:\n    uses: ./' + path + '\n'
+        self.sources[self.caller] = self.sources[self.caller].replace(
+            'needs: [source, cpp-systems, browser, fleet-grpc, business, native]',
+            'needs: [source, cpp-systems, browser, fleet-grpc, business, native, extra-contract]')
         result = policy.check(self.catalog, self.sources)
         self.assertEqual(result['workflows'], len(self.catalog['workflows']))
 
@@ -97,6 +100,20 @@ class WorkflowCatalog(unittest.TestCase):
         path = '.github/workflows/verify-source.yml'
         self.sources[path] += '      - run: ${{ inputs.command }}\n'
         self.reject('command interface')
+
+    def test_summary_cannot_hide_a_lane_or_skip_after_failure(self):
+        original = dict(self.sources)
+        self.sources[self.caller] = self.sources[self.caller].replace(
+            'needs: [source, cpp-systems, browser, fleet-grpc, business, native]',
+            'needs: [source, cpp-systems, fleet-grpc, business, native]')
+        self.reject('depend on every lane')
+        self.sources = original
+        self.sources[self.caller] = self.sources[self.caller].replace('    if: always()\n', '', 1)
+        self.reject('run after failures')
+
+    def test_manual_lane_must_name_dispatch_input(self):
+        next(row for row in self.catalog['workflows'] if row['id'] == 'native')['requestInputs'] = ['arbitrary']
+        self.reject('request inputs')
 
 
 if __name__ == '__main__':

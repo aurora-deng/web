@@ -9,16 +9,26 @@ CI 是持续集成：把源码检查、编译、隔离验证等流程自动编�
 | [ci.yml](../../../.github/workflows/ci.yml) | 总入口、依赖顺序、手动选择 | 保持原 push、PR 和手动入口 |
 | [verify-source.yml](../../../.github/workflows/verify-source.yml) | 双平台源码、前端和 Observer 契约 | 由总入口调用 |
 | [verify-cpp-systems.yml](../../../.github/workflows/verify-cpp-systems.yml) | C++ 系统测试与 Sanitizer 矩阵 | 由总入口调用 |
+| [verify-browser.yml](../../../.github/workflows/verify-browser.yml) | 真实 Edge 中的双向音视频、双方授权和资源释放 | 源码门禁通过后自动运行；仅使用合成设备与本机信令 |
 | [verify-fleet-grpc.yml](../../../.github/workflows/verify-fleet-grpc.yml) | 预装 SDK 的车队隔离测试 | 仅显式手动运行，保留 isolated-ci 环境 |
 | [verify-business.yml](../../../.github/workflows/verify-business.yml) | PostgreSQL、业务、OTLP 及运行包验证 | 源码门禁通过后，显式手动选择 |
 | [verify-native.yml](../../../.github/workflows/verify-native.yml) | 已预装原生依赖与 Worker 验证 | 业务验证通过后，显式手动选择 |
 
 这些流程只验证和生成制品，不自动替换正式服务。拆分保留原有检查命令、矩阵、超时、Action 固定提交和制品名，不把本地契约通过描述为 GitHub 远端运行成功。
 
+## 2026-12-18 自动验收补齐
+
+总入口新增 `acceptance` 汇总关卡：等待每一条流水线后始终执行。自动关卡必须成功；手动选择的业务、原生或 Fleet 关卡也必须成功，取消、缺失结果和意外跳过都会失败。没有选择的隔离关卡明确记录为未运行，不能解释成完整业务验收通过。JSON 证据和 GitHub 作业摘要同时输出，失败时仍上传证据。
+
+浏览器关卡复用 Runner 中已有的 Edge、Node 和 Python，不安装依赖，不申请真实麦克风和摄像头。它验证真实 WebRTC 双向音频字节与视频帧，信令和设备来自合成夹具。因此它能发现浏览器媒体回归，但不等于验证了两台真实设备之间的 NAT 穿透、TURN 中继或真实后端信令。
+
+当前推进顺序是：自动源码/C++/浏览器与汇总门禁 → 可校验交付件与独立部署审批 → 隔离 Runner 上的真实业务与原生进程验收 → 视频跨设备与中继验收。正式服务替换、Runner 安装、长期运行服务和网络变更仍需单独审阅范围，不能混入普通推送。
+
 ## 后续新增接口
 
 1. 在 `.github/workflows/` 增加独立、单一职责的 YAML 文件，以 `on.workflow_call` 声明可复用入口，不复制整个总入口。
 2. 在 [workflow-catalog.json](../../../.github/workflow-catalog.json) 登记 `id`、`path`、`kind`、`jobs`、`manualOnly`、`effects`、`inputs` 和 `requires`。注册表允许增加条目，不写死工作流总数。
+   手动关卡通过 `requestInputs` 声明哪些输入会选中它；新增自动关卡同时加入汇总作业的 `needs`。检查器会拒绝漏掉关卡的汇总配置。
 3. 在总入口新增一个 `jobs.<id>.uses: ./.github/workflows/<file>.yml`，用 `needs` 声明依赖。需要输入时在调用方与被调用方声明一致的 boolean、number 或 string 类型。
 4. 不暴露任意 shell 命令、任意 Runner 或任意部署地址作为输入。权限默认 `contents: read`；不使用 `secrets: inherit` 隐式传递所有凭据。
 5. 会访问预配置隔离 Runner 的流程，在调用方和被调用作业内同时保留手动事件门禁，保留环境审批。未来生产发布工作流必须另行设计和批准，不能混入普通 PR。

@@ -34,6 +34,10 @@ jobs:
   cpp-systems:
     uses: ./.github/workflows/verify-cpp-systems.yml
 
+  browser:
+    needs: source
+    uses: ./.github/workflows/verify-browser.yml
+
   fleet-grpc:
     if: github.event_name == 'workflow_dispatch' && inputs.run_fleet
     uses: ./.github/workflows/verify-fleet-grpc.yml
@@ -47,3 +51,25 @@ jobs:
     needs: business
     if: github.event_name == 'workflow_dispatch' && inputs.run_native
     uses: ./.github/workflows/verify-native.yml
+
+  acceptance:
+    if: always()
+    needs: [source, cpp-systems, browser, fleet-grpc, business, native]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Require every selected lane and explain skipped lanes
+        env:
+          CI_JOB_RESULTS: ${{ toJSON(needs) }}
+          CI_REQUESTED_INPUTS: ${{ github.event_name == 'workflow_dispatch' && toJSON(inputs) || '{}' }}
+        run: python scripts/project/ci_acceptance.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: acceptance-${{ github.run_attempt }}
+          path: build-function3/ci-acceptance.json
+          if-no-files-found: error
+          retention-days: 7

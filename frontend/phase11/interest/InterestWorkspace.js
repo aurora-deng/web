@@ -1,6 +1,6 @@
-import {createInterestRegistry,interestScope,interestTemplates,validateInterestManifest,checkedData} from './InterestRegistry.js?v=ec4918c6311cc950';
-import {createInterestRuntime} from './InterestRuntime.js?v=ec4918c6311cc950';
-const style=document.createElement('link');style.rel='stylesheet';style.href='/phase11/interest/InterestWorkspace.css?v=ec4918c6311cc950';document.head.append(style);
+import {createInterestRegistry,interestScope,interestTemplates,validateInterestManifest,checkedData} from './InterestRegistry.js?v=1de3743b18d828ed';
+import {createInterestRuntime} from './InterestRuntime.js?v=1de3743b18d828ed';
+const style=document.createElement('link');style.rel='stylesheet';style.href='/phase11/interest/InterestWorkspace.css?v=1de3743b18d828ed';document.head.append(style);
 
 const element=(tag,text,className)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node;};
 const control=(label,action)=>{const node=element('button',label);node.type='button';node.onclick=()=>Promise.resolve().then(action).catch(error=>{node.closest('dialog')?.querySelector('[role=status]')?.replaceChildren(document.createTextNode(error.message));});return node;};
