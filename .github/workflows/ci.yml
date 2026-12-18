@@ -19,7 +19,11 @@ on:
         type: boolean
         default: false
       run_windows:
-        description: 'Build portable desktop using explicitly configured existing SDKs; no installs'
+        description: 'Acquire approved SDK archives and verify portable desktop on an ephemeral runner'
+        type: boolean
+        default: false
+      run_centos:
+        description: 'Inspect the approved CentOS 9 image without RPM installs or application execution'
         type: boolean
         default: false
 
@@ -60,9 +64,13 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.run_windows
     uses: ./.github/workflows/verify-windows-desktop.yml
 
+  centos-environment:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_centos
+    uses: ./.github/workflows/verify-centos-environment.yml
+
   acceptance:
     if: always()
-    needs: [source, cpp-systems, browser, fleet-grpc, business, native, windows-desktop]
+    needs: [source, cpp-systems, browser, fleet-grpc, business, native, windows-desktop, centos-environment]
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:

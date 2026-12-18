@@ -14,6 +14,7 @@
         "business",
         "native",
         "windows-desktop",
+        "centos-environment",
         "acceptance"
       ],
       "manualOnly": false,
@@ -22,7 +23,8 @@
         "run_business": "boolean",
         "run_native": "boolean",
         "run_fleet": "boolean",
-        "run_windows": "boolean"
+        "run_windows": "boolean",
+        "run_centos": "boolean"
       },
       "requires": [],
       "summaryJob": "acceptance"
@@ -126,6 +128,21 @@
       ],
       "requestInputs": [
         "run_windows"
+      ]
+    },
+    {
+      "id": "centos-environment",
+      "path": ".github/workflows/verify-centos-environment.yml",
+      "kind": "reusable",
+      "jobs": [
+        "centos-environment"
+      ],
+      "manualOnly": true,
+      "effects": "read-only-container-inventory",
+      "inputs": {},
+      "requires": [],
+      "requestInputs": [
+        "run_centos"
       ]
     }
   ]

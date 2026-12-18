@@ -39,3 +39,10 @@
 保留两次失败：深构建路径使旧资料测试fixture超过Windows路径上限，已改用更短的任务临时目录而保留长路径拒绝断言；Windows写入运行快照时短暂拒读，轮询增加原有截止时间内的重试，并新增4个回归测试，不隐藏持续拒读或进程退出。
 
 `d5719ac`自动CI见[本次运行](https://github.com/aurora-deng/web/actions/runs/50262256372)，9作业通过。手动托管预检见[缺件运行](https://github.com/aurora-deng/web/actions/runs/50262388623)，可选关卡因真实缺件失败，最终汇总按失败拒绝放行；没有把它们改为成功跳过。原生模型/Fleet和Windows托管构建仍未完成。
+
+
+## 托管执行接续
+
+用户在依赖清单后明确要求“运行，继续”，已批准清单中的Windows两项SDK及CentOS固定镜像预检。下一次手动CI选择Windows与CentOS入口；不附带Native/Fleet新SDK、RPM安装、真实设备媒体或VM临时运行权限。
+
+`3cbe5ed`的[最终自动CI](https://github.com/aurora-deng/web/actions/runs/50265574783)现已全部通过。此前账本中的“正在运行”保留为当时状态。本轮依赖下载、托管Windows构建和CentOS报告须以新运行结果为准，不沿用本机包或旧Runner结果宣称通过。

@@ -20,7 +20,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Preflight only existing toolchains; never install unapproved SDKs
+      - name: Acquire the approved fixed SDK archives in this ephemeral runner only
+        run: python scripts/project/hosted_windows.py --acquire-approved
+      - name: Preflight compiler and verified SDK files without runtime installation
         shell: pwsh
         run: |
           $env:PATH = 'C:\msys64\mingw64\bin;' + $env:PATH
@@ -41,6 +43,7 @@ jobs:
         with:
           name: windows-desktop-${{ github.run_attempt }}
           path: |
+            build-client/hosted-dependencies.json
             build-client/hosted-preflight.json
             build-client/hosted-candidate/build-receipt.json
             build-client/delivery/
