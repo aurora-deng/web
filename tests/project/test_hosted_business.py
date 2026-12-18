@@ -1,8 +1,11 @@
 """No installation: reject unsafe contexts, removals and changed package versions."""
 import json
+import hashlib
+import io
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
@@ -36,11 +39,43 @@ class HostedBusiness(unittest.TestCase):
 
     def test_changed_candidate_stops_before_privileged_install(self):
         run = Mock(return_value=subprocess.CompletedProcess([],0,'Inst libsodium-dev (99.0 Ubuntu [amd64])\n',''))
-        with patch.dict(hosted.os.environ, {'GITHUB_ACTIONS':'true','RUNNER_ENVIRONMENT':'github-hosted'}), \
+        with patch.object(hosted, 'archived_http2', return_value={}), \
+             patch.dict(hosted.os.environ, {'GITHUB_ACTIONS':'true','RUNNER_ENVIRONMENT':'github-hosted'}), \
              patch.object(hosted.sys,'platform','linux'), patch.object(hosted.shutil,'disk_usage',return_value=Mock(free=20*1024**3)):
             with self.assertRaisesRegex(RuntimeError,'changed'): hosted.provision(self.lock,run)
         self.assertEqual(run.call_count,1)
         self.assertEqual(run.call_args.args[0][0:2], ['apt-get','--simulate'])
+
+    def test_archive_must_match_signed_metadata_before_it_is_written(self):
+        data = b'fixture archive'
+        version = self.lock['packages']['libnghttp2-dev']
+        filename = 'pool/main/n/nghttp2/libnghttp2-dev_' + version + '_amd64.deb'
+        metadata = ('Package: libnghttp2-dev\nVersion: ' + version + '\nArchitecture: amd64\n'
+                    'Filename: ' + filename + '\nSize: ' + str(len(data)) + '\nSHA256: '
+                    + hashlib.sha256(data).hexdigest() + '\n')
+        run = Mock(return_value=subprocess.CompletedProcess([], 0, metadata, ''))
+        for body, url, passes in ((data, hosted.HTTP2_SNAPSHOT + filename, True),
+                                  (b'changed', hosted.HTTP2_SNAPSHOT + filename, False),
+                                  (data, 'https://unrelated.invalid/archive', False)):
+            response = io.BytesIO(body)
+            response.geturl = lambda: url
+            with tempfile.TemporaryDirectory() as directory:
+                target = Path(directory) / 'fixture.deb'
+                if passes:
+                    result = hosted.archived_http2(self.lock, target, run, Mock(return_value=response))
+                    self.assertEqual(result['bytes'], len(data))
+                    self.assertEqual(target.read_bytes(), data)
+                else:
+                    with self.assertRaises(RuntimeError):
+                        hosted.archived_http2(self.lock, target, run, Mock(return_value=response))
+                    self.assertFalse(target.exists())
+
+    def test_missing_signed_archive_metadata_never_downloads(self):
+        run = Mock(return_value=subprocess.CompletedProcess([], 0, '', ''))
+        opener = Mock()
+        with self.assertRaises(RuntimeError):
+            hosted.archived_http2(self.lock, Path('unused.deb'), run, opener)
+        opener.assert_not_called()
 
     def test_insufficient_space_never_runs_apt(self):
         run=Mock()
