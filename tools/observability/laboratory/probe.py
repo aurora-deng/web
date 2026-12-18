@@ -16,7 +16,12 @@ def probe_http(port, path, headers=None):
     try:
         client.request("GET", path, headers=headers or {})
         response = client.getresponse()
-        return response.status, response.read(64 * 1024)
+        # Function-level metrics can exceed the normal JSON response budget.
+        # Read one extra byte so an oversized body fails instead of looking
+        # like a complete response with silently missing trailing counters.
+        limit = 256 * 1024 if path == "/metrics" else 64 * 1024
+        body = response.read(limit + 1)
+        return (0, b"") if len(body) > limit else (response.status, body)
     except (OSError, http.client.HTTPException):
         return 0, b""
     finally:

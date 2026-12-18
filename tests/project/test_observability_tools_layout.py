@@ -45,7 +45,12 @@ class ObservabilityToolsLayout(unittest.TestCase):
                     # Preserve the move evidence. Sampling now checks exact
                     # scenario deltas, covered by test_observability_wire.py.
                     self.assertEqual(expected, '450e03bafdf0f413d867d8dd522edab8ca60fc99ff3ee0ea2a4d7a6b820ca6d2')
-                    expected = '3bcccf61037a79f9b2bea916c01b178d568acb63d852bfa4db7633fc25535a68'
+                    expected = '1906fb09d07c4676197a374fa2940e226304332a5704783742c14e50362ba9f2'
+                elif name == 'tools/observability/laboratory/probe.py':
+                    # Preserve the move digest; bounded metrics reads are
+                    # exercised with a real loopback server by the wire tests.
+                    self.assertEqual(expected, 'bddcf3335b3d10251326d8d6191023cef0e94f181cb8b514fbab1fd39e186542')
+                    expected = 'c678c80e5030f6db61d023e8116f900bdd914b5d707eda473f232f6b0eb4ee82'
                 self.assertEqual(migration.semantic_digest((ROOT/name).read_text(encoding='utf-8')),expected)
         self.assertTrue(self.manifest['processIdentityLiteralsPreserved'])
         # Ownership checks and nested CLI calls intentionally keep these names.
