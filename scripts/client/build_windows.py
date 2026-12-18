@@ -123,7 +123,9 @@ if not args.build_only:
         test=output/f'{name}_contract.exe'
         subprocess.run([compiler,*flags,f'tests/client/{name}_contract.cpp',*objects,'-municode','-o',
                         os.path.relpath(test,root),*libraries],cwd=root,check=True)
-        fixture=Path(tempfile.mkdtemp(prefix=name+'-',dir=output))
+        # A long stage name must not push the synthetic legacy-profile fixture
+        # beyond Windows MAX_PATH before the migration code is exercised.
+        fixture=Path(tempfile.mkdtemp(prefix='contract-',dir=root/'build-client'))
         start=time.monotonic()
         result=subprocess.run([str(test),str(fixture)],cwd=output,check=True,capture_output=True,text=True,encoding='utf-8')
         report['tests'].append({'name':name,'passed':True,'seconds':time.monotonic()-start,'output':result.stdout.strip()})
