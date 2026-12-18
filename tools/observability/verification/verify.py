@@ -90,6 +90,7 @@ def await_trace(batches, trace_id, seconds=12):
 def verify_http_sampling(prefix, connection, port, cookie, batches, metric_headers):
     from tools.observability.laboratory.alert_lab import sql, wait_for
     from tools.observability.observer.metrics.local_metrics import parse_metrics
+    metric_sizes = []
 
     def counters():
         code, sample = probe_http(port, "/metrics", metric_headers)
@@ -99,7 +100,8 @@ def verify_http_sampling(prefix, connection, port, cookie, batches, metric_heade
             ("locallySkipped", "nebula_http_trace_sampling_skipped_total"),
             ("failureRoots", "nebula_http_trace_failure_roots_total"))}
         require(all(value is not None and value >= 0 and value == int(value) for value in result.values()),
-                "Missing or invalid HTTP sampling counters")
+                f"Missing or invalid HTTP sampling counters (responseBytes={len(sample)})")
+        metric_sizes.append(len(sample))
         return result
 
     url = "/api/conversations"
@@ -135,7 +137,7 @@ def verify_http_sampling(prefix, connection, port, cookie, batches, metric_heade
     require(len(roots) == 1 and roots[0]["name"] == "GET /api/conversations" and
             roots[0]["status"]["code"] == 2 and "parentSpanId" not in roots[0] and
             expected in roots[0]["attributes"], "Expected one failure root and no children or upstream-rejected spans")
-    return {**delta, "upstreamUnsampledHonored": True}
+    return {**delta, "upstreamUnsampledHonored": True, "metricBytes": metric_sizes[-1]}
 
 
 def verify_wire(args):
