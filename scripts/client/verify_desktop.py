@@ -45,6 +45,16 @@ def pe_x64(body):
             and struct.unpack_from('<H', body, offset + 4)[0] == 0x8664)
 
 
+def reviewed_launcher_matches(packaged, reviewed):
+    # Git checkouts on Windows may use CRLF. Python normalizes physical source
+    # newlines too; archive and receipt digests still check the ORIGINAL bytes.
+    # Do not strip whitespace, BOMs, comments, statements or decode errors.
+    try:
+        return packaged.decode('utf-8').replace('\r\n', '\n') == reviewed.decode('utf-8').replace('\r\n', '\n')
+    except UnicodeDecodeError:
+        return False
+
+
 def inspect_archive(archive_path, revision, allow_legacy=False):
     if not re.fullmatch(r'[0-9a-f]{40}', revision):
         raise ValueError('Expected full source revision is required.')
@@ -125,7 +135,7 @@ def verify(archive, revision, destination=None, allow_legacy=False):
         report['freshExtraction'] = True
         # The launcher --check verifies runtime paths only. It never runs the exe.
         trusted_launcher = Path(launcher.__file__).read_bytes()
-        if payload['run_desktop.py'] != trusted_launcher:
+        if not reviewed_launcher_matches(payload['run_desktop.py'], trusted_launcher):
             raise ValueError('Packaged launcher differs from the reviewed local verifier version.')
         args = launcher.options(['--check',
             '--binary', str(destination / 'nebula_companion.exe'),

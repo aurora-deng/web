@@ -74,6 +74,13 @@ class DesktopPackage(unittest.TestCase):
             self.build()
         self.assertEqual(self.archive.read_bytes(), b'preserve-existing')
 
+    def test_only_equivalent_python_source_newlines_are_accepted(self):
+        source = b'import json\nprint("synthetic")\n'
+        self.assertTrue(verify_desktop.reviewed_launcher_matches(source.replace(b'\n', b'\r\n'), source))
+        self.assertFalse(verify_desktop.reviewed_launcher_matches(source + b'print("unreviewed")\n', source))
+        self.assertFalse(verify_desktop.reviewed_launcher_matches(b'\xef\xbb\xbf' + source, source))
+        self.assertFalse(verify_desktop.reviewed_launcher_matches(b'\xff' + source, source))
+
 
 class CandidatePackage(DesktopPackage):
     def setUp(self):

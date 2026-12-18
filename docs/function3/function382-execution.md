@@ -7,14 +7,14 @@
 | 项目 | 已执行 | 待执行或阻塞 |
 |---|---|---|
 | 版本历史 | 本地与远端各5个等价提交，源码树一致；已非破坏性合并双方历史 | `d5719ac` 已通过9作业自动CI；随后补测试轮询重试及文档，按新提交重新验收 |
-| Windows身份和打包 | 绑定构建记录、14组合同和运行资源摘要；独立验包、保护旧目录；已有Boost 1.92.0/WebView2 SDK 1.0.4370.26可复用 | 本机开发验证包 `49472398a711839afb626bfb941b9cf0d3bb6f61` 已通过14组合同、510文件验包和61项桌面检查；托管机SDK未准备，正式发布仍阻塞 |
+| Windows身份和打包 | `e6a4131` 已完成托管SDK校验、14组原生合同、510文件便携打包、新目录解包和61项真实桌面生命周期检查；下载到Windows后再次核验摘要并运行隔离预览 | 原账号和真实业务后端尚未在该隔离预览中接入；不是完整业务验收或正式发布 |
 | 发布检查 | 两平台交付、同SHA、证据摘要和必需关卡检查；单机真实媒体指标检查 | 两个平台全部证据齐备后才放行；旧Release附件为空，已更正旧Release无附件的下载说明，不修改旧标签 |
-| 托管执行 | Windows手动入口、Native/Fleet托管预检，缺件快失败，无自动依赖安装 | 实测Windows缺Boost/WebView2 SDK，Fleet缺grpc++/protobuf；Native缺模型/语音/MQ SDK等，均失败并保留缺件报告；新依赖另行批准 |
-| CentOS 9 | VM先前只读核对可连接、x86_64/glibc 2.34；官方镜像公开元数据已固定 | 镜像拉取/依赖安装待批准，兼容构建与VM临时运行未进行 |
+| 托管执行 | `e6a4131` 自动CI和含Windows/CentOS的手动CI均成功；手动运行11作业通过，Native/Fleet两项按未选择跳过；Windows仅下载已批准的固定SDK并校验摘要 | Fleet缺grpc++/protobuf，Native缺模型/语音/MQ SDK等；未安装或验证这些依赖，不将未选择视为通过 |
+| CentOS 9 | 已在一次性托管机拉取固定摘要镜像并清点：x86_64/glibc 2.34；无宿主目录挂载、容器断网、未安装软件 | 清点报告 `buildReady:false`：缺编译器、CMake、测试/网络/数据库/Redis依赖；RPM安装、兼容构建和VM临时运行未进行 |
 | Redis | 已有真实协议测试和显式fixture端口入口保留 | 尚未启动独立临时实例，不把130项CTest通过当作Redis通过 |
 | 真实设备视频 | 原双方许可、撤销释放、Edge合成媒体及真实后端信令证据保留；发布检查明确40次/20分钟/2秒/5秒/10轮阈值 | 两个隔离账号和真实后端准备、现场允许真实麦克风摄像头；没有录制音视频 |
 
-本轮只使用已有本地编译器与依赖。没有覆盖原运行目录、导入演示数据、读写真实账号库、操作真实招聘发送或启用Ollama。Windows构建及源检查的机器内报告放在`build-client`、`build-function3`，不提交私人日志。
+本机没有安装软件；一次性Windows托管机仅下载已批准的两项SDK。没有覆盖原运行目录、导入演示数据、读写真实账号库、操作真实招聘发送或启用Ollama。Windows构建及源检查的机器内报告放在`build-client`、`build-function3`，不提交私人日志。
 
 ## 继续顺序与独立验收
 
@@ -46,3 +46,15 @@
 用户在依赖清单后明确要求“运行，继续”，已批准清单中的Windows两项SDK及CentOS固定镜像预检。下一次手动CI选择Windows与CentOS入口；不附带Native/Fleet新SDK、RPM安装、真实设备媒体或VM临时运行权限。
 
 `3cbe5ed`的[最终自动CI](https://github.com/aurora-deng/web/actions/runs/50265574783)现已全部通过。此前账本中的“正在运行”保留为当时状态。本轮依赖下载、托管Windows构建和CentOS报告须以新运行结果为准，不沿用本机包或旧Runner结果宣称通过。
+
+## 已下载并启动的托管Windows候选
+
+源码 `e6a4131eb4c350865787e48a0d71bee8e547169f` 的[自动运行](https://github.com/aurora-deng/web/actions/runs/50304734973)和[Windows/CentOS手动运行](https://github.com/aurora-deng/web/actions/runs/50304772524)均已完成。后者有11个成功作业、两个未选择的可选作业；不是所有扩展能力通过。
+
+Windows便携包：客户端 `3.8.2-rc.1`，前端 `1de3743b18d828ed`，插件 `3.28.1`，510文件。包的SHA-256为 `5c44af5c2b8f192afa6f32ccd5cdd21cc42408154611283f56bea475132eaed5`；可执行文件SHA-256为 `f3b8f3e56ea75e152448a9d3ae1a9863671c87472fd07222f0717a1115a57b39`。GitHub制品 `windows-desktop-1` 以本次运行中保存的包为准，仍为CI临时制品，尚未创建Release附件。
+
+本机独立验证先发现受信任启动脚本的CRLF/LF差异。原始包摘要和逐文件摘要均正确，失败目录保留；验包器仅对受信任Python源码比较统一CRLF，仍拒绝新增语句、BOM或非法UTF-8。使用新目录复验通过，没有执行包内脚本。此验包修复不改变 `e6a4131` 包的源码身份。
+
+该候选已替换本轮自行启动的旧隔离预览，旧预览正常退出，预览数据沿用；新进程状态为 `ready`，窗口可见。隔离预览没有连接业务后端，没有动原账号及浏览器资料，也没有调用真实麦克风、摄像头或招聘发送。
+
+CentOS镜像预检仅证明镜像身份和基础系统信息。报告为 `inspectionCompleted:true`、`buildReady:false`、`applicationAbiTested:false`、`softwareInstalled:false`、`vmUsed:false`。该次Ubuntu业务制品不能替代CentOS兼容包；正式维护预发布仍由CentOS构建、Redis协议及VM启动等未完成关卡阻塞。下一阶段的固定依赖、合成数据范围、预算和回收方式见[待批准兼容构建方案](function382-centos-build-plan.md)。
