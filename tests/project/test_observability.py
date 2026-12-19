@@ -343,7 +343,24 @@ class ObserverContract(unittest.TestCase):
             request.request("GET" if data is None else "POST", route, None if data is None else json.dumps(data),
                             dict(headers or {}))
             response = request.getresponse()
-            return response.status, json.loads(response.read())
+            data = json.loads(response.read())
+            if response.status == 503:
+                # Synthetic fixture only: retain bounded error locations without
+                # request bodies, tokens, target URLs or telemetry contents.
+                deadline = time.monotonic() + .5
+                diagnostics = []
+                while time.monotonic() < deadline:
+                    try:
+                        rows = self.server.logs.search(0, time.time_ns()+10**9, {"level":"ERROR"})["items"]
+                    except sqlite3.OperationalError:
+                        break  # Keep the original HTTP failure if storage cannot be read.
+                    diagnostics = [{k:row[k] for k in ("errorType","sourceFile","sourceLine","status") if k in row}
+                                   for row in rows if row.get("code")=="observer.store_unavailable"][:4]
+                    if diagnostics:
+                        break
+                    time.sleep(.01)
+                data = {**data,"storageDiagnostics":diagnostics}
+            return response.status, data
         finally:
             request.close()
 
@@ -557,7 +574,7 @@ class ObserverContract(unittest.TestCase):
         self.assertEqual(self.workspace("source/test",{**src,"url":"http://169.254.169.254/health"})[0],400)
         self.assertEqual(self.workspace("source/test",src)[1]["code"],200)
         status, saved = self.workspace("source/save",src)
-        self.assertEqual(status,200)
+        self.assertEqual(status,200,saved)
         panel = {"source":saved["id"],"title":"Health","queries":[{"expr":"probe_success","alias":"up"}],"view":"stat"}
         status, board = self.workspace("board/save",{"title":"Board","panels":[panel]})
         self.assertEqual(status,200)

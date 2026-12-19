@@ -70,3 +70,7 @@ CentOS镜像预检仅证明镜像身份和基础系统信息。报告为 `inspec
 `9164bfc` 的自动CI与Windows打包已通过；CentOS完整运行未通过。`53e7ad1`补充诊断后确认：编译成功、没有跳过项，三个失败用例（`reliable_inbox_unit`、`phase15_business_benchmark_tools`、`websocket_blackbox`）缺少快照未包含的示例客户端与基准工具。快照只补入`examples`和`benchmarks`中的Python源码，继续排除环境文件、私有记录、结果数据及模型；增加必需导入检查和隔离快照中实际运行原Python用例的回归。完整关卡仍须复跑，不把编译成功视为交付通过。
 
 `9887ae1`修复漏包后，CentOS运行已进入兼容库打包阶段，前置业务、Redis和合成信令阶段返回成功；打包因`libstdc++.so.6`所属二进制RPM没有独立许可证文件而失败。许可证收集改为核对完全相同的`SOURCERPM`，从同版本配套包读取RPM标记的真实许可文件，保留来源包与版本并包含GCC运行库例外。不同来源版本不混用，许可证仍缺失就失败，不下载未批准依赖或跳过许可检查；完整新包尚待复测。
+
+`2423a50` 的[兼容构建运行](https://github.com/aurora-deng/web/actions/runs/50440620777)已完成CentOS业务与Redis关卡、运行库打包以及全新容器解包启动；ABI报告为`glibc:2.34`、`freshContainer:true`、`bundledLibrariesVerified:true`、`allOwnedProcessesStopped:true`，迁移集合为44。服务包SHA-256为`b2835e3c76d34c2abf25965a5b5efb0d9126707dfc21beeb07fd8d3664ed3f83`，二进制SHA-256为`e43afe08cf98e57e547d285287ca0ad70da9fe2fb822a936461e0a8d83bdafad`。该包尚未进行VM最终验收，不能视为完整候选放行。
+
+同提交两次Windows源码检查分别在保存HTTP和Pyroscope数据源时返回配置存储503；Ubuntu源码检查成功，本机完整51项Observer检查两次通过。当前只确认SQLite写入路径失败，具体锁等待或底层错误尚待定位；先补合成测试失败时的有限错误位置，不记录请求正文、令牌、目标地址或遥测正文，不更改业务超时或跳过用例。Windows打包因前置源码检查失败未启动，尚没有与上述服务包同源的Windows候选。
