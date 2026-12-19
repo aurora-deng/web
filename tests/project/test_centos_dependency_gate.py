@@ -97,8 +97,36 @@ class CentosDependencyGate(unittest.TestCase):
         for name in ('backend/agent/auth.json','config/service.env.local','client/data.sqlite','config/tls.key',
                      '.git/config','docs/private.local.md','models/private.onnx'):
             self.assertFalse(hosted.snapshot_path(name),name)
-        for name in ('CMakeLists.txt','backend/agent/catalog.json','scripts/project/build_stamp.py'):
+        for name in ('CMakeLists.txt','backend/agent/catalog.json','scripts/project/build_stamp.py',
+                     'examples/reliable_websocket_consumer.py','benchmarks/phase15_business_benchmark.py'):
             self.assertTrue(hosted.snapshot_path(name),name)
+        for name in ('examples/accounts.local.json','benchmarks/results.csv','benchmarks/private.db','examples/photo.png'):
+            self.assertFalse(hosted.snapshot_path(name),name)
+
+    def test_snapshot_requires_actual_acceptance_imports_before_archive_or_build(self):
+        sources = ['CMakeLists.txt', 'examples/reliable_websocket_consumer.py',
+                   'benchmarks/phase15_business_benchmark.py', 'benchmarks/phase15_aggregate.py', 'config/service.env.local']
+        selected = hosted.snapshot_selection(sources)
+        self.assertIn('examples/reliable_websocket_consumer.py', selected)
+        self.assertIn('benchmarks/phase15_business_benchmark.py', selected)
+        self.assertNotIn('config/service.env.local', selected)
+        for missing in hosted.REQUIRED_TEST_SOURCES:
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, 'acceptance sources'):
+                hosted.snapshot_selection([name for name in sources if name != missing])
+
+    def test_isolated_snapshot_runs_the_real_python_acceptance_dependencies(self):
+        names = [*sorted(hosted.REQUIRED_TEST_SOURCES), 'tests/python/reliable_websocket_consumer_test.py',
+                 'tests/phase11/integration/business_benchmark_tools.py']
+        selected = hosted.snapshot_selection(names)
+        base = ROOT/'build-function3/centos-snapshot-regression';base.mkdir(parents=True,exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=base) as temporary:
+            root = Path(temporary)
+            for name in selected:
+                target = root/name;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes((ROOT/name).read_bytes())
+            for name in names[-2:]:
+                result = hosted.subprocess.run([sys.executable,'-I',str(root/name)],cwd=root,
+                    capture_output=True,text=True,timeout=30)
+                self.assertEqual(result.returncode,0,result.stdout+result.stderr)
 
     def test_business_container_is_offline_nonroot_and_does_not_forward_environment(self):
         args=hosted.business_command('sha256:'+'a'*64,'fixture','owner','b'*40)

@@ -18,6 +18,8 @@ import uuid
 from hosted_centos import IMAGE, inspect
 
 ROOT = Path(__file__).resolve().parents[2]
+REQUIRED_TEST_SOURCES = {'examples/reliable_websocket_consumer.py', 'benchmarks/phase15_business_benchmark.py',
+                         'benchmarks/phase15_aggregate.py'}
 
 
 def load_lock(path):
@@ -60,7 +62,18 @@ def snapshot_path(name):
             and path.suffix.lower() not in ('.key', '.pem', '.p12', '.pfx', '.db', '.sqlite', '.onnx')
             and path.name not in ('auth.json', 'credentials.json', 'secrets.json')
             and (path.parts[0] in roots or name.startswith('docs/contracts/')
+                 or path.parts[0] in ('examples', 'benchmarks') and path.suffix == '.py'
                  or name in ('main.cpp', 'CMakeLists.txt', 'LICENSE')))
+
+
+def snapshot_selection(names):
+    selected = [name for name in names if name and snapshot_path(name)]
+    missing = REQUIRED_TEST_SOURCES - set(selected)
+    if missing:
+        raise ValueError('Required acceptance sources are missing: ' + ', '.join(sorted(missing)))
+    if len(selected) > 20000 or sum(len(name.encode('utf-8')) for name in selected) > 1024**2:
+        raise ValueError('Source snapshot file list exceeded its bound')
+    return selected
 
 
 def source_snapshot(destination, revision):
@@ -68,9 +81,7 @@ def source_snapshot(destination, revision):
     if actual != revision:
         raise ValueError('Hosted source SHA changed before snapshot')
     names = subprocess.check_output(['git', 'ls-tree', '-r', '--name-only', '-z', 'HEAD'], cwd=ROOT).decode().split('\0')
-    selected = [n for n in names if n and snapshot_path(n)]
-    if not selected or len(selected) > 20000 or sum(map(len, selected)) > 1024**2:
-        raise ValueError('Source snapshot file list exceeded its bound')
+    selected = snapshot_selection(names)
     with destination.open('xb') as output:
         subprocess.run(['git', '--literal-pathspecs', 'archive', '--format=tar', 'HEAD', '--', *selected],
                        cwd=ROOT, stdout=output, check=True, timeout=60)
