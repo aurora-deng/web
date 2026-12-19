@@ -104,27 +104,61 @@ def redis_fixture(directory):
                 except subprocess.TimeoutExpired: child.kill(); child.wait(timeout=5)
 
 
+def license_owners(package, source_rpm, installed):
+    if not re.fullmatch(r'[A-Za-z0-9+_.-]+\.src\.rpm', source_rpm) or installed.get(package) != source_rpm:
+        raise ValueError('Runtime library source RPM identity is missing or inconsistent')
+    return [package] + sorted(name for name, origin in installed.items() if name != package and origin == source_rpm)
+
+
+def license_paths(metadata):
+    paths = []
+    for line in metadata.splitlines():
+        name, flags = line.split('\t')
+        path = PurePosixPath(name)
+        legal_doc = path.name.upper().startswith(('COPYING','LICENSE','LICENCE','COPYRIGHT'))
+        if (path.is_relative_to('/usr/share') and path.as_posix() == name and '..' not in path.parts
+                and (int(flags) & 128 or int(flags) & 2 and legal_doc)):
+            paths.append(name)
+    return paths
+
+
 def licenses_for(bundle, info, sources, curl_source):
     directory = bundle / 'runtime-licenses'; directory.mkdir()
+    installed = dict(line.split('\t') for line in subprocess.check_output(
+        ['rpm','-qa','--qf','%{NAME}\t%{SOURCERPM}\n'],text=True).splitlines())
+    cache = {}
     records = []
     for soname, source in sources.items():
         if source.is_relative_to(CURL):
             package, version, license_name = 'curl', '8.24.0', 'curl license'
-            files = [curl_source / 'COPYING']
+            source_rpm, owners = 'curl-8.24.0.tar.xz', ['curl']
+            files = [('curl', curl_source / 'COPYING')]
         else:
-            query = subprocess.check_output(['rpm', '-qf', '--qf', '%{NAME}\t%{VERSION}-%{RELEASE}\t%{LICENSE}', str(source)], text=True)
-            package, version, license_name = query.split('\t')
-            files = [Path(p) for p in subprocess.check_output(['rpm', '-ql', package], text=True).splitlines()
-                     if p.startswith('/usr/share/licenses/') and Path(p).is_file()]
+            query = subprocess.check_output(['rpm', '-qf', '--qf', '%{NAME}\t%{VERSION}-%{RELEASE}\t%{LICENSE}\t%{SOURCERPM}', str(source)], text=True)
+            package, version, license_name, source_rpm = query.split('\t')
+            owners = license_owners(package, source_rpm, installed)
+            files = []
+            for owner in owners:
+                if owner not in cache:
+                    metadata = subprocess.check_output(['rpm','-q','--qf','[%{FILENAMES}\t%{FILEFLAGS}\n]',owner],text=True)
+                    cache[owner] = [Path(p) for p in license_paths(metadata)
+                                    if Path(p).is_file() and Path(p).resolve().is_relative_to('/usr/share')]
+                files.extend((owner, path) for path in cache[owner])
         if not files: raise RuntimeError('Runtime library license text is missing: ' + soname)
+        if package in ('libstdc++','libgcc') and not any(p.name == 'COPYING.RUNTIME' for _,p in files):
+            raise RuntimeError('GCC runtime exception text is missing: ' + soname)
         selected = directory / package; selected.mkdir(exist_ok=True)
-        copied = []
-        for index, file in enumerate(files):
-            target = selected / (str(index) + '-' + re.sub(r'[^A-Za-z0-9._+-]', '_', file.name))
+        copied, seen = [], set()
+        for index, (owner, file) in enumerate(files):
             if file.stat().st_size > 2*1024**2: raise RuntimeError('License text exceeded its bound')
-            if not target.exists(): target.write_bytes(file.read_bytes())
+            content = file.read_bytes(); digest = hashlib.sha256(content).hexdigest()
+            if digest in seen: continue
+            seen.add(digest)
+            target = selected / (str(index) + '-' + re.sub(r'[^A-Za-z0-9._+-]', '_', owner+'-'+file.name))
+            if not target.exists(): target.write_bytes(content)
             copied.append(target.relative_to(bundle).as_posix())
-        records.append({'soname': soname, 'package': package, 'version': version, 'license': license_name, 'files': copied})
+        records.append({'soname': soname, 'package': package, 'version': version, 'sourceRpm': source_rpm,
+                        'license': license_name, 'licenseOwners': owners, 'files': copied})
     (directory / 'inventory.json').write_text(json.dumps({'revision': info['revision'], 'libraries': records}, indent=2)+'\n')
 
 
@@ -161,11 +195,14 @@ def build(revision):
         cache.write_text('set(Python3_EXECUTABLE /usr/bin/python3.11 CACHE FILEPATH "approved interpreter")\n')
         build_dir = SOURCE / 'build-centos'; report['phase'] = 'business-and-owned-redis'
         with redis_fixture(Path('/work/redis-owned')) as port:
+            report['temporaryServicesStarted'] = True
             run([sys.executable, 'scripts/project/reproduce.py', 'business', '--with-otlp',
                 '--curl-root', CURL, '--sodium-prefix', '/usr', '--postgres-prefix', '/usr',
                 '--build-dir', build_dir, '--initial-cache', cache, '--test-redis-port', port, '--jobs', '2'],
                 Path('/work/business.log'))
         reproduction = json.loads((build_dir / 'reproduction.json').read_text())
+        report.update(ctest=reproduction['ctest'],binarySha256=reproduction['binarySha256'],
+                      migration=reproduction['migration'],businessCompleted=True)
         cases = ET.parse(build_dir / 'ctest.xml').findall('.//testcase')
         redis = [case for case in cases if case.attrib.get('name') == 'function3_redis_contract']
         if (len(redis) != 1 or any(redis[0].find(k) is not None for k in ('skipped', 'failure', 'error'))

@@ -162,6 +162,19 @@ class CentosDependencyGate(unittest.TestCase):
                 self.assertNotIn(private,encoded)
             self.assertIn('source.cpp',encoded)
 
+    def test_runtime_license_companions_must_have_the_identical_source_rpm(self):
+        origin='gcc-11.5.0-17.el9.src.rpm'
+        installed={'libstdc++':origin,'gcc':origin,'gcc-c++':origin,'other-gcc':'gcc-12.0.0-1.el9.src.rpm'}
+        self.assertEqual(business.license_owners('libstdc++',origin,installed),['libstdc++','gcc','gcc-c++'])
+        with self.assertRaises(ValueError):business.license_owners('libstdc++','gcc-12.0.0-1.el9.src.rpm',installed)
+        with self.assertRaises(ValueError):business.license_owners('libstdc++','(none)',{'libstdc++':'(none)'})
+
+    def test_rpm_license_flags_include_runtime_exception_and_exclude_configuration(self):
+        metadata=('/usr/share/licenses/gcc/COPYING3\t128\n/usr/share/doc/gcc/COPYING.RUNTIME\t2\n'
+                  '/etc/private.key\t128\n/usr/share/doc/gcc/README\t2\n/usr/share/licenses/gcc/settings\t1\n')
+        self.assertEqual(business.license_paths(metadata),['/usr/share/licenses/gcc/COPYING3',
+                                                          '/usr/share/doc/gcc/COPYING.RUNTIME'])
+
 
 if __name__ == '__main__':
     unittest.main()

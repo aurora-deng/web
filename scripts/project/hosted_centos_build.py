@@ -137,7 +137,10 @@ def business_stages(dependency_container, owner, output, report, baseline):
         finally:
             subprocess.run(['docker', 'cp', build_name + ':/out/.', str(delivery)], capture_output=True, timeout=60)
         proof_path = delivery / 'centos-business.json'
-        if proof_path.exists(): report['business'] = json.loads(proof_path.read_text())
+        if proof_path.exists():
+            report['business'] = json.loads(proof_path.read_text())
+            report['serviceStarted'] = report['business'].get('temporaryServicesStarted') is True
+            report['temporaryServicesOnly'] = True
         if code or report.get('business', {}).get('passed') is not True:
             raise RuntimeError('CentOS offline business build failed; see structured business evidence')
         report.update(buildCompleted=True, serviceStarted=True, temporaryServicesOnly=True)
@@ -239,7 +242,7 @@ def main():
             report['dependencyFailure'] = report['dependencies']['failure']
         if report.get('business', {}).get('passed') is False:
             report['businessFailure'] = {key: value for key, value in report['business'].items()
-                if key in ('phase','failure','exitCode','binaryBuilt','cmakeConfigured','stageLog','diagnostics','failedTests','skippedTests')}
+                if key in ('phase','failure','exitCode','binaryBuilt','cmakeConfigured','stageLog','diagnostics','failedTests','skippedTests','ctest','redis','businessCompleted')}
     output.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     print(json.dumps({key: value for key, value in report.items() if key not in ('inventory', 'dependencies', 'business')}))
     return 0 if report['passed'] else 1
