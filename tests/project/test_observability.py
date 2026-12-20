@@ -437,7 +437,11 @@ class ObserverContract(unittest.TestCase):
         self.assertNotIn("private password",json.dumps(data))
 
     def test_logs_pagination_budget_and_week_boundary(self):
-        logs=LogStore(self.store,capacity=4)
+        # This test owns an explicit nanosecond clock. The live HTTP fixture
+        # prunes its own store in a worker using the real clock, so boundary
+        # rows must not share that independently advancing storage lifecycle.
+        store=Store(Path(self.temp.name)/"log-boundary.sqlite")
+        logs=LogStore(store,capacity=4)
         now=time.time_ns()
         def row(i,stamp):
             return {"schemaVersion":1,"recordId":str(i),"timeUnixNano":str(stamp),"level":"INFO",
@@ -449,13 +453,13 @@ class ObserverContract(unittest.TestCase):
             self.assertEqual([r["recordId"] for r in first["items"]+second["items"]],["0","1","2","3"])
             self.assertIsNone(second["next"])
             with self.assertRaises(Invalid):logs.search(now-100,now,{"cursor":"0:1"})
-        with self.store.connect() as db:
+        with store.connect() as db:
             for i in (-1,0,1):
-                r=row(10+i,now-self.store.retention+i)
+                r=row(10+i,now-store.retention+i)
                 db.execute("INSERT INTO diagnostic_logs(source,record_id,stamp,level,component,code,body) VALUES(?,?,?,?,?,?,?)",
                            ("boundary",r["recordId"],int(r["timeUnixNano"]),"INFO","business",r["code"],json.dumps(r)))
-        self.store.prune(now)
-        with self.store.connect() as db:
+        store.prune(now)
+        with store.connect() as db:
             self.assertEqual(db.execute("SELECT count(*) FROM diagnostic_logs WHERE source='boundary'").fetchone()[0],2)
 
     def test_log_tail_partial_rotation_and_nonstructured_text(self):
