@@ -1,14 +1,23 @@
 {
   "schemaVersion": 1,
   "runner": "ubuntu-24.04",
-  "approvedOn": "2026-12-18",
+  "approvedOn": "2026-12-20",
   "postgresPrefix": "/usr/lib/postgresql/16",
   "minimumFreeBytes": 8589934592,
   "packages": {
     "libsodium-dev": "1.0.18-1ubuntu0.24.04.1",
     "libgtest-dev": "1.14.0-1",
-    "libcurl4-openssl-dev": "8.5.0-2ubuntu10.16",
+    "libcurl4-openssl-dev": "8.5.0-2ubuntu10.17",
     "libnghttp2-dev": "1.59.0-1ubuntu0.4"
+  },
+  "curlSecurity": {
+    "version": "8.5.0-2ubuntu10.17",
+    "archives": {
+      "libcurl4-openssl-dev": {"bytes": 446500, "sha256": "c110f41a0746f74b9f2c8c4b36824c2ad9b59d52e84b740d42022a65c64f5fc8"},
+      "libcurl4t64": {"bytes": 344790, "sha256": "02325919a8fcfda5f0cd5de7516409530adad2ef7e11cf1b7cf78afd33121c2c"},
+      "curl": {"bytes": 226490, "sha256": "b981dd27b940902363c8d29a508971b0158e910c80600fed8b4067bad7c52faa"},
+      "libcurl3t64-gnutls": {"bytes": 336652, "sha256": "778570a03489013d989636fd92c8658cffef8e2e5b477b7afdad7576e935c454"}
+    }
   },
   "scope": "ephemeral GitHub runner only; no local or VM installation; required runtime dependencies allowed"
 }

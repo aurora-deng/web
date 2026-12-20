@@ -2,6 +2,8 @@
 import json
 import hashlib
 import io
+import copy
+from contextlib import redirect_stdout
 from pathlib import Path
 import subprocess
 import sys
@@ -40,6 +42,7 @@ class HostedBusiness(unittest.TestCase):
     def test_changed_candidate_stops_before_privileged_install(self):
         run = Mock(return_value=subprocess.CompletedProcess([],0,'Inst libsodium-dev (99.0 Ubuntu [amd64])\n',''))
         with patch.object(hosted, 'archived_http2', return_value={}), \
+             patch.object(hosted, 'archived_curl', return_value=[]), \
              patch.dict(hosted.os.environ, {'GITHUB_ACTIONS':'true','RUNNER_ENVIRONMENT':'github-hosted'}), \
              patch.object(hosted.sys,'platform','linux'), patch.object(hosted.shutil,'disk_usage',return_value=Mock(free=20*1024**3)):
             with self.assertRaisesRegex(RuntimeError,'changed'): hosted.provision(self.lock,run)
@@ -89,9 +92,14 @@ class HostedBusiness(unittest.TestCase):
         opener.assert_not_called()
 
     def test_installer_uses_verified_cache_and_keeps_every_version_pin(self):
+        version=self.lock['curlSecurity']['version']
+        archives=[{'package':name,'version':version,
+                   'source':hosted.CURL_SOURCE+'pool/main/c/curl/'+name+'_'+version+'_amd64.deb'}
+                  for name in ('libcurl4-openssl-dev','libcurl4t64','curl')]
+        reviewed={**self.lock['packages'],**{row['package']:version for row in archives}}
         def fake_run(command, **kwargs):
             if command[0] == 'dpkg-query':
-                return subprocess.CompletedProcess(command, 0, self.lock['packages'][command[-1]], '')
+                return subprocess.CompletedProcess(command, 0, reviewed[command[-1]], '')
             return subprocess.CompletedProcess(command, 0, '', '')
         run = Mock(side_effect=fake_run)
         with tempfile.TemporaryDirectory() as directory:
@@ -99,6 +107,7 @@ class HostedBusiness(unittest.TestCase):
             environment = {'GITHUB_ACTIONS':'true', 'RUNNER_ENVIRONMENT':'github-hosted',
                            'GITHUB_ENV':str(root/'job-env')}
             with patch.object(hosted, 'ROOT', root), patch.object(hosted, 'archived_http2', return_value={}), \
+                 patch.object(hosted, 'archived_curl', return_value=archives), \
                  patch.dict(hosted.os.environ, environment), patch.object(hosted.sys, 'platform', 'linux'), \
                  patch.object(hosted.shutil, 'disk_usage', return_value=Mock(free=20*1024**3)), \
                  patch.object(Path, 'is_file', return_value=True), patch.object(hosted.os, 'access', return_value=True):
@@ -108,7 +117,18 @@ class HostedBusiness(unittest.TestCase):
             for command in calls:
                 self.assertIn('Dir::Cache::archives=' + str(root/'build-function3/approved-apt'), command)
                 self.assertTrue(all(name+'='+version in command for name,version in self.lock['packages'].items()))
+                self.assertIn('libcurl4t64='+version,command)
+                self.assertIn('curl='+version,command)
+                self.assertEqual(command.count('--with-source'),3)
                 self.assertIn('--no-remove', command)
+
+    def test_qualified_curl_dependency_drift_is_rejected_before_install(self):
+        run=Mock(return_value=subprocess.CompletedProcess([],0,'Inst libcurl4t64:amd64 (99.0 Ubuntu [amd64])\n',''))
+        with patch.object(hosted,'archived_http2',return_value={}),patch.object(hosted,'archived_curl',return_value=[]), \
+             patch.dict(hosted.os.environ,{'GITHUB_ACTIONS':'true','RUNNER_ENVIRONMENT':'github-hosted'}), \
+             patch.object(hosted.sys,'platform','linux'),patch.object(hosted.shutil,'disk_usage',return_value=Mock(free=20*1024**3)):
+            with self.assertRaisesRegex(RuntimeError,'changed'):hosted.provision(self.lock,run)
+        self.assertEqual(run.call_count,1)
 
     def test_insufficient_space_never_runs_apt(self):
         run=Mock()
@@ -116,6 +136,109 @@ class HostedBusiness(unittest.TestCase):
              patch.object(hosted.sys,'platform','linux'), patch.object(hosted.shutil,'disk_usage',return_value=Mock(free=1)):
             with self.assertRaisesRegex(RuntimeError,'8 GiB'): hosted.provision(self.lock,run)
         run.assert_not_called()
+
+    def curl_fixture(self, installed=False, bad_metadata=False):
+        lock=copy.deepcopy(self.lock)
+        body=b'synthetic approved binary'
+        for row in lock['curlSecurity']['archives'].values():
+            row.update(bytes=len(body),sha256=hashlib.sha256(body).hexdigest())
+        def fake_run(command, **kwargs):
+            if command[0]=='dpkg-query':
+                self.assertEqual(command[-1],'curl')
+                return subprocess.CompletedProcess(command,0 if installed else 1,'installed' if installed else '','')
+            if command[0]=='apt-cache':
+                package,version=command[-1].split('=',1)
+                digest='0'*64 if bad_metadata else hashlib.sha256(body).hexdigest()
+                text=(f'Package: {package}\nVersion: {version}\nArchitecture: amd64\n'
+                      f'Filename: pool/main/c/curl/{package}_{version}_amd64.deb\n'
+                      f'SHA256: {digest}\nSize: {len(body)}\n')
+                return subprocess.CompletedProcess(command,0,text,'')
+            self.assertEqual(command[0],'apt-get')
+            self.assertIn('--error-on=any',command)
+            self.assertNotIn('sudo',command)
+            self.assertIn('Acquire::AllowInsecureRepositories=false',command)
+            return subprocess.CompletedProcess(command,0,'','')
+        def open_binary(url, **kwargs):
+            response=io.BytesIO(body);response.geturl=lambda:url
+            return response
+        return lock,Mock(side_effect=fake_run),Mock(side_effect=open_binary)
+
+    def test_curl_uses_signed_owned_lists_and_only_the_required_package_set(self):
+        for installed in (False,True):
+            lock,run,opener=self.curl_fixture(installed=installed)
+            with tempfile.TemporaryDirectory() as directory,patch.object(Path,'is_file',return_value=True):
+                cache=Path(directory)
+                result=hosted.archived_curl(lock,cache,run,opener)
+                expected={'libcurl4-openssl-dev','libcurl4t64'}|({'curl'} if installed else set())
+                self.assertEqual({r['package'] for r in result},expected)
+                self.assertEqual(len(list(cache.glob('*.deb'))),len(expected))
+                self.assertTrue(all('Dir::State::lists='+str(cache/'curl-security/lists') in c.args[0]
+                                    for c in run.call_args_list if c.args[0][0] in ('apt-get','apt-cache')))
+                self.assertIn('signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg',
+                              (cache/'curl-security/official.list').read_text())
+                self.assertNotIn('trusted=yes',(cache/'curl-security/official.list').read_text())
+
+    def test_failed_apt_signature_update_cannot_download_or_install(self):
+        lock,_,opener=self.curl_fixture()
+        run=Mock(side_effect=subprocess.CalledProcessError(100,['apt-get','update'],stderr='synthetic-private-output'))
+        with tempfile.TemporaryDirectory() as directory,patch.object(Path,'is_file',return_value=True):
+            with self.assertRaises(subprocess.CalledProcessError):
+                hosted.archived_curl(lock,Path(directory),run,opener)
+        self.assertEqual(run.call_count,1);opener.assert_not_called()
+
+    def test_curl_signed_metadata_must_equal_the_reviewed_digest(self):
+        lock,run,opener=self.curl_fixture(bad_metadata=True)
+        with tempfile.TemporaryDirectory() as directory,patch.object(Path,'is_file',return_value=True):
+            with self.assertRaisesRegex(RuntimeError,'signed APT metadata'):
+                hosted.archived_curl(lock,Path(directory),run,opener)
+            self.assertEqual(list(Path(directory).glob('*.deb')),[])
+        opener.assert_not_called()
+
+    def test_curl_redirect_or_corrupt_archive_never_becomes_an_install_source(self):
+        for redirect in (False,True):
+            lock,run,_=self.curl_fixture()
+            def open_binary(url, **kwargs):
+                response=io.BytesIO(b'synthetic approved binary' if redirect else b'corrupt')
+                response.geturl=lambda:'https://unrelated.invalid/archive' if redirect else url
+                return response
+            with tempfile.TemporaryDirectory() as directory,patch.object(Path,'is_file',return_value=True):
+                with self.assertRaises(RuntimeError):
+                    hosted.archived_curl(lock,Path(directory),run,open_binary)
+                self.assertEqual(list(Path(directory).glob('*.deb')),[])
+
+    def test_unsafe_security_lock_is_refused_before_any_apt_operation(self):
+        for change in ({'version':'unexpected'},{'archives':{}},
+                       {'archives':{**self.lock['curlSecurity']['archives'],'curl':{'bytes':True,'sha256':'0'*64}}}):
+            lock={**self.lock,'curlSecurity':{**self.lock['curlSecurity'],**change}}
+            with patch.object(Path,'read_text',return_value=json.dumps(lock)):
+                with self.assertRaises(ValueError):hosted.load_lock(Path('fixture'))
+
+    def test_failure_evidence_keeps_stage_and_numeric_status_without_raw_secrets(self):
+        errors=[subprocess.CalledProcessError(100,['synthetic-private-command'],output='synthetic-private-output'),
+                subprocess.TimeoutExpired(['synthetic-private-command'],180,stderr='synthetic-private-output'),
+                hosted.urllib.error.HTTPError('https://synthetic-private.invalid',404,'synthetic-private-output',{},None),
+                RuntimeError('synthetic-private-output')]
+        for error in errors:
+            def fail(lock, checkpoint):
+                checkpoint('apt-install');raise error
+            with tempfile.TemporaryDirectory() as directory,patch.object(hosted,'ROOT',Path(directory)), \
+                 patch.object(hosted,'load_lock',return_value=self.lock),patch.object(hosted,'provision',side_effect=fail), \
+                 redirect_stdout(io.StringIO()) as output:
+                status=hosted.main(['--install-approved'])
+                report=json.loads((Path(directory)/'build-function3/hosted-business-preflight.json').read_text())
+                self.assertEqual(status,1);self.assertFalse(report['passed'])
+                self.assertEqual(report['stage'],'apt-install');self.assertTrue(report['installationAttempted'])
+                self.assertNotIn('synthetic-private',output.getvalue())
+                self.assertEqual(json.loads(output.getvalue()),report)
+
+    def test_invalid_lock_is_recorded_before_provisioning(self):
+        with tempfile.TemporaryDirectory() as directory,patch.object(hosted,'ROOT',Path(directory)), \
+             patch.object(hosted,'load_lock',side_effect=ValueError('synthetic-private-lock')), \
+             patch.object(hosted,'provision') as install,redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(hosted.main(['--install-approved']),1)
+            report=json.loads(output.getvalue())
+            self.assertFalse(report['installationAttempted']);self.assertEqual(report['stage'],'approved-lock')
+            install.assert_not_called();self.assertNotIn('synthetic-private-lock',output.getvalue())
 
 
 if __name__ == '__main__':
