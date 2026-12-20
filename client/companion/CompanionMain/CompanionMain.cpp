@@ -31,13 +31,15 @@ int wmain(int argc,wchar_t**argv){SetConsoleOutputCP(CP_UTF8);try{
     if(args.version()){std::cout<<clientVersion<<'\n';return 0;}
     if(args.help()){std::cout<<"NEBULA Companion "<<clientVersion<<"\n--data-dir <absolute directory> --frontend <directory>\n"
         "--port <1024..65535> fixes the port; omitted: 18091..18100\n--ui console|tray|desktop (default console)\n"
+        "--desktop-scope user|profile (desktop only; default user, explicit isolated private profiles)\n"
         "--python <existing absolute Python.exe> enables the packaged MCP runtime\n--mcp-config <approved absolute registry.json> adds optional registered services\n"
         "Use the packaged run_desktop.py to validate the runtime and forward Python.\n"
         "--server <host> --tls-port <port> --certificate-sha256 <fingerprint>\nNo model downloads, registration or automatic startup.\n";return 0;}
     auto ascii=[&](const wchar_t*key,std::string fallback={}){return args.ascii(key,std::move(fallback));};
     const bool desktop=args.contains(L"--ui")&&args.at(L"--ui")==L"desktop";
+    const bool isolated=desktop&&args.contains(L"--desktop-scope")&&args.at(L"--desktop-scope")==L"profile";
     std::unique_ptr<SingleInstance> instance;
-    if(desktop){instance=std::make_unique<SingleInstance>();if(instance->existing())return 0;}
+    if(desktop&&!isolated){instance=std::make_unique<SingleInstance>();if(instance->existing())return 0;}
     if(!args.contains(L"--data-dir")||!args.contains(L"--frontend"))throw std::runtime_error("请指定 --data-dir 私人资料绝对目录 与 --frontend 前端目录；不会自动选择系统安装位置");
     auto port=[&](const wchar_t*key,unsigned short fallback){return args.port(key,fallback);};
     const auto localPort=port(L"--port",18091);
@@ -52,6 +54,7 @@ int wmain(int argc,wchar_t**argv){SetConsoleOutputCP(CP_UTF8);try{
         std::ifstream input(marker,std::ios::binary);if(std::string(std::istreambuf_iterator<char>(input),{})!=format)throw std::runtime_error("私人目录标记不匹配，未修改目录权限");
     }
     createPrivateDirectory(root);if(!std::filesystem::exists(marker)){std::ofstream out(marker,std::ios::binary);out<<format;if(!out)throw std::runtime_error("无法建立私人目录标记");}
+    if(isolated){instance=std::make_unique<SingleInstance>(root);if(instance->existing())return 0;}
     ClientRuntime runtime(root);
     UpstreamTransport upstream(trust);CredentialVault vault(root/L"credentials",upstream.origin());
     try{const auto cookie=vault.load();if(!cookie.empty()){upstream.restoreCookie(cookie);ProxyRequest me{client_http::verb::get,"/api/me",11};upstream.request(std::move(me));}}catch(...){upstream.clearCookie();std::cout<<"原会话未恢复，请在网页重新登录。\n";}

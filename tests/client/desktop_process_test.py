@@ -63,6 +63,13 @@ def main():
             bad=run/('invalid-'+value)
             result=subprocess.run(command(bad,run/'unused',('--port',value)),capture_output=True)
             checked(result.returncode!=0 and not bad.exists(),'invalidPortRejected:'+value)
+        for index,extra in enumerate((('--desktop-scope','profile'),
+                                      ('--ui','console','--desktop-scope','profile'),
+                                      ('--ui','desktop','--desktop-scope','unknown'))):
+            bad=run/('invalid-scope-'+str(index))
+            result=subprocess.run(command(bad,run/'unused',extra),capture_output=True,timeout=10,
+                                  creationflags=subprocess.CREATE_NO_WINDOW)
+            checked(result.returncode!=0 and not bad.exists(),'invalidDesktopScopeRejected:'+str(index))
         # Reserve both loopback families on the default port without touching existing listeners.
         sockets=[]
         for family,address in ((socket.AF_INET,'127.0.0.1'),(socket.AF_INET6,'::1')):
@@ -188,6 +195,44 @@ def main():
                 while not native.IsWindowVisible(window) and time.monotonic()<deadline:time.sleep(.02)
                 checked(second.returncode==0 and not unused.exists() and native.IsWindowVisible(window),'repeatLaunchActivatesExistingWindow')
                 checked(json.loads((desktopRoot/'runtime.json').read_text())['pid']==desktopState['pid'],'noSecondBusinessInstance')
+            isolated=[]
+            def wait_profile(directory,process):
+                deadline=time.monotonic()+25
+                while time.monotonic()<deadline:
+                    if process.poll() is not None:raise RuntimeError('Isolated desktop exited before readiness')
+                    try:
+                        current=json.loads((directory/'desktop-status.json').read_text(encoding='utf-8'))
+                        if current.get('state')=='ready':return current
+                        if current.get('state','').endswith(('_failed','_missing')):
+                            raise RuntimeError('Isolated desktop initialization failed')
+                    except (FileNotFoundError,PermissionError,json.JSONDecodeError):pass
+                    time.sleep(.05)
+                raise RuntimeError('Isolated desktop readiness deadline')
+            for index in range(2):
+                private=run/('isolated-'+str(index));privateStop=run/('isolated-stop-'+str(index))
+                owned=start(private,privateStop,('--ui','desktop','--desktop-scope','profile'))
+                value=wait_state(private/'runtime.json',owned);wait_profile(private,owned)
+                isolated.append((private,owned,privateStop,value))
+                checked(not re.search('companion=',(run/f'process-{len(children)-1}.txt').read_text(encoding='utf-8')),
+                        'isolatedDesktopBootstrapNotPrinted:'+str(index))
+            checked(len({desktopState['pid'],*(v['pid'] for _,_,_,v in isolated)})==3,
+                    'explicitProfilesCoexistWithOrdinaryDesktop')
+            checked(len({desktopState['port'],*(v['port'] for _,_,_,v in isolated)})==3,
+                    'explicitProfilesHaveIndependentLoopbackPorts')
+            for private,owned,privateStop,value in isolated:
+                # Windows case aliases must activate the same profile, not try
+                # opening a second runtime on the already locked data directory.
+                alias=Path(str(private).upper())
+                repeat=subprocess.run(command(alias,run/'isolated-unused-stop',
+                    ('--ui','desktop','--desktop-scope','profile')),capture_output=True,timeout=10,
+                    creationflags=subprocess.CREATE_NO_WINDOW)
+                checked(repeat.returncode==0 and owned.poll() is None and
+                        json.loads((private/'runtime.json').read_text(encoding='utf-8'))['pid']==value['pid'],
+                        'sameProfileCaseAliasActivatesExisting:'+private.name)
+                privateStop.touch();owned.wait(timeout=8)
+                checked(owned.returncode==0,'isolatedDesktopStopsCleanly:'+private.name)
+            checked(desktop.poll() is None and json.loads((desktopRoot/'runtime.json').read_text())['pid']==desktopState['pid'],
+                    'ordinaryDesktopUnaffectedByIsolatedProfiles')
             desktopStop.touch();desktop.wait(timeout=8)
             checked(desktop.returncode==0,'desktopWindowStopsCleanly')
         for sock in sockets:sock.close()
