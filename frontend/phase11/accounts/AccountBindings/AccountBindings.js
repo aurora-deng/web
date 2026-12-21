@@ -1,6 +1,6 @@
-import { accountsApi } from "../AccountsApi/AccountsApi.js?v=1de3743b18d828ed";
-import { createChatScope } from '../../chat/ChatScope/ChatScope.js?v=1de3743b18d828ed';
-import { accountEntry, invalidateAccountSession, readAccountSession } from '../../shared/AccountSession/AccountSession.js?v=1de3743b18d828ed';
+import { accountsApi } from "../AccountsApi/AccountsApi.js?v=4af1763e8245ea0e";
+import { createChatScope } from '../../chat/ChatScope/ChatScope.js?v=4af1763e8245ea0e';
+import { accountEntry, invalidateAccountSession, readAccountSession } from '../../shared/AccountSession/AccountSession.js?v=4af1763e8245ea0e';
 export const dependencies={"resources":["$","elements","state","runtime"],"commands":["setStatus","toast","setButtonBusy","api","uploadFile","formatBytes","updateProfileView","showChat","showLoggedOut"],"types":[],"events":true};
 /** Account UI subscriptions. All listeners belong to the page lifecycle. */
 export function bindAccount(context) {

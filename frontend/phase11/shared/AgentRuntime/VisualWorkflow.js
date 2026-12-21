@@ -1,5 +1,5 @@
-import {defineDag} from './DagExecutor.js?v=1de3743b18d828ed';
-import {createAgentCoordination} from './AgentCoordination.js?v=1de3743b18d828ed';
+import {defineDag} from './DagExecutor.js?v=4af1763e8245ea0e';
+import {createAgentCoordination} from './AgentCoordination.js?v=4af1763e8245ea0e';
 
 const id=/^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/;
 const browserActions=Object.freeze({'browser.open':'browser_info','browser.login_status':'login_status','boss.collect_jobs':'collect_jobs','boss.parse_jd':'read_job','boss.verify_receipt':'plugin_catalog'});

@@ -1,6 +1,6 @@
-import {LocalAssistantApi} from '../LocalAssistantApi/LocalAssistantApi.js?v=1de3743b18d828ed';
-import {declaredLocalTools,declaredMcpTools} from './DeclaredTools.js?v=1de3743b18d828ed';
-import {declaredServerTools} from './RegisteredServerTools.js?v=1de3743b18d828ed';
+import {LocalAssistantApi} from '../LocalAssistantApi/LocalAssistantApi.js?v=4af1763e8245ea0e';
+import {declaredLocalTools,declaredMcpTools} from './DeclaredTools.js?v=4af1763e8245ea0e';
+import {declaredServerTools} from './RegisteredServerTools.js?v=4af1763e8245ea0e';
 
 const groups=new Set(['study','career','data','system']);
 const name=/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/;

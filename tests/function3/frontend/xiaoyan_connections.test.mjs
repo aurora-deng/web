@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
 import { WebAssistantHistory } from '../../../frontend/phase11/shared/WebAssistantPanel/WebAssistantHistory.js';
 import { modelConnection, requestOwnModel, restoreModelMode, validateConnection } from '../../../frontend/phase11/shared/ModelConnection/ModelConnection.js';
-import { assistantInference } from '../../../frontend/phase11/shared/PersonalAgent/AssistantInference.js';
+import { assistantInference, pollAssistantTask } from '../../../frontend/phase11/shared/PersonalAgent/AssistantInference.js';
 import { storyText } from '../../../frontend/phase11/tree/StoryPreview/StoryPreview.js';
 
 test('study history is isolated and answer provenance never retains connection secrets',()=>{
@@ -132,6 +133,184 @@ test('server generation drains finished pages and retries a transient poll from 
   }, [], { model:'1', signal, maxTokens:2048 });
   assert.deepEqual(cursors, [64, 64]);
   assert.equal(answer, `${'x'.repeat(64)}tail`);
+});
+
+test('generation has a total deadline even when start ignores cancellation; late creation is cancelled again', async () => {
+  let release, started, stopId;
+  const ready = new Promise(resolve => { started = resolve; });
+  const stops = [], updates = [];
+  const controller = new AbortController();
+  const pending = assistantInference({
+    start: data => { stopId = data.requestId; started(); return new Promise(resolve => { release = resolve; }); },
+    poll: () => assert.fail('cancelled start cannot poll'),
+    stop: (id, signal) => { stops.push(id); assert(!signal.aborted); },
+  }, [], { model:'1', signal:controller.signal, maxTokens:64, timeoutMs:40, onText:text=>updates.push(text) });
+  await ready;
+  await assert.rejects(pending, { name:'TimeoutError', code:'inference_timeout' });
+  assert.deepEqual(stops, [stopId]);
+  release({ state:'completed', next:1, pieces:['late result'] });
+  await wait(0);
+  assert.deepEqual(stops, [stopId, stopId]);
+  assert.deepEqual(updates, []);
+});
+
+test('an aborted generation cannot append a late poll, even if the adapter ignores its signal', async () => {
+  const controller = new AbortController();
+  let release, started;
+  const ready = new Promise(resolve => { started = resolve; });
+  const updates = [], stops = [];
+  const pending = assistantInference({
+    start: async () => ({ state:'running', next:64, pieces:Array(64).fill('a') }),
+    poll: () => { started(); return new Promise(resolve => { release = resolve; }); },
+    stop: id => stops.push(id),
+  }, [], { model:'1', signal:controller.signal, maxTokens:128, onText:text=>updates.push(text) });
+  await ready;
+  controller.abort();
+  await assert.rejects(pending, { name:'AbortError' });
+  release({ state:'completed', next:65, pieces:['late'] });
+  await wait(0);
+  assert.deepEqual(updates, ['a'.repeat(64)]);
+  assert.equal(stops.length, 1);
+});
+
+test('queued generations cannot renew their idle budget with empty replies', async () => {
+  let polls = 0, stops = 0;
+  await assert.rejects(assistantInference({
+    start: async () => ({ state:'queued', next:0, pieces:[] }),
+    poll: async () => { polls++; return { state:'queued', next:0, pieces:[] }; },
+    stop: () => { stops++; },
+  }, [], { model:'1', maxTokens:64, idleTimeoutMs:20, timeoutMs:1000 }), { code:'inference_timeout' });
+  assert.equal(polls, 0);
+  assert.equal(stops, 1);
+});
+
+test('generation rejects malformed snapshots and repeated or skipped cursors without replaying text', async () => {
+  for (const invalid of [null, {}, {state:'unknown',next:0,pieces:[]},
+    {state:'completed',next:1,pieces:[{}]}, {state:'completed',next:2,pieces:['bad']},
+    {state:'completed',next:'1',pieces:['bad']}]) {
+    let stops = 0;
+    await assert.rejects(assistantInference({
+      start: async () => invalid,
+      poll: () => assert.fail('invalid first page cannot poll'),
+      stop: () => { stops++; },
+    }, [], { model:'1', maxTokens:64 }), { code:'generation_protocol' });
+    assert.equal(stops, 1);
+  }
+  const updates = [];
+  await assert.rejects(assistantInference({
+    start: async () => ({state:'completed',next:64,pieces:Array(64).fill('a')}),
+    poll: async () => ({state:'completed',next:64,pieces:['a']}),
+    stop: () => {},
+  }, [], {model:'1',maxTokens:128,onText:text=>updates.push(text)}), {code:'generation_protocol'});
+  assert.deepEqual(updates, ['a'.repeat(64)]);
+});
+
+test('UTF-8 output and page budgets stop unbounded draining before publishing the excessive page', async () => {
+  let stops = 0;
+  const updates = [];
+  await assert.rejects(assistantInference({
+    start: async () => ({state:'completed',next:1,pieces:['你好']}),
+    poll: () => assert.fail('oversize output cannot poll'), stop: () => { stops++; },
+  }, [], {model:'1',maxTokens:64,maxOutputBytes:5,onText:text=>updates.push(text)}), {code:'generation_output_limit'});
+  assert.deepEqual(updates, []);
+  assert.equal(stops, 1);
+  await assert.rejects(assistantInference({
+    start: async () => ({state:'completed',next:64,pieces:Array(64).fill('a')}),
+    poll: async () => ({state:'completed',next:128,pieces:Array(64).fill('b')}), stop: () => {},
+  }, [], {model:'1',maxTokens:128,maxPages:1}), {code:'generation_protocol'});
+});
+
+test('pre-aborted generation dispatches nothing and cleanup errors cannot hide start failure', async () => {
+  const controller = new AbortController(); controller.abort();
+  await assert.rejects(assistantInference({
+    start: () => assert.fail('pre-aborted start'), poll: () => assert.fail('pre-aborted poll'),
+    stop: () => assert.fail('nothing was dispatched'),
+  }, [], {model:'1',maxTokens:64,signal:controller.signal}), {name:'AbortError'});
+  const original = new Error('start transport failure');
+  await assert.rejects(assistantInference({
+    start: async () => { throw original; }, poll: () => assert.fail('start is never retried'),
+    stop: () => { throw new Error('cleanup failure'); },
+  }, [], {model:'1',maxTokens:64}), error => error === original);
+});
+
+test('a synchronous adapter cannot outrun the deadline and publish a completed answer', async () => {
+  const updates = [];
+  let stops = 0;
+  await assert.rejects(assistantInference({
+    start: () => {
+      const until = performance.now() + 25;
+      while (performance.now() < until) { /* Synthetic event-loop stall. */ }
+      return {state:'completed',next:1,pieces:['late']};
+    },
+    poll: () => assert.fail('deadline elapsed'), stop: () => { stops++; },
+  }, [], {model:'1',maxTokens:64,timeoutMs:10,onText:text=>updates.push(text)}), {code:'inference_timeout'});
+  assert.deepEqual(updates, []);
+  assert.equal(stops, 1);
+});
+
+test('private task snapshots are fenced after an account or conversation switch', async () => {
+  let release, current = true, started;
+  const ready = new Promise(resolve => { started = resolve; });
+  const updates = [];
+  let cancels = 0;
+  const pending = pollAssistantTask(() => { started(); return new Promise(resolve => { release = resolve; }); }, {
+    isCurrent:()=>current, onUpdate:result=>updates.push(result), cancel:()=>{cancels++;},
+  });
+  await ready;
+  current = false;
+  release({state:'completed',body:'old account result'});
+  await assert.rejects(pending, {name:'AbortError'});
+  assert.deepEqual(updates, []);
+  assert.equal(cancels, 1);
+});
+
+test('private restored tasks have deadlines and a cancel request when a fetch ignores abort', async () => {
+  let cancels = 0;
+  await assert.rejects(pollAssistantTask(() => new Promise(()=>{}), {
+    timeoutMs:25, requestTimeoutMs:100, cancel:()=>{cancels++;},
+  }), {code:'inference_timeout'});
+  assert.equal(cancels, 1);
+});
+
+test('repeated private snapshots cannot renew the idle budget', async context => {
+  let polls = 0, cancels = 0, clock = 0;
+  context.mock.method(performance, 'now', () => clock);
+  await assert.rejects(pollAssistantTask(async()=>{
+    polls++;
+    if (polls > 1) clock += 4;
+    return {state:'streaming',body:'same prefix'};
+  }, {idleTimeoutMs:5,intervalMs:1,timeoutMs:1000,cancel:()=>{cancels++;}}), {code:'inference_timeout'});
+  assert.equal(polls, 3);
+  assert.equal(cancels, 1);
+});
+
+test('private terminal failures remain failures and changed prefixes cannot overwrite the displayed answer', async () => {
+  const failure = {state:'failed',body:'prefix',error:'native failure'};
+  assert.equal(await pollAssistantTask(async()=>failure, {cancel:()=>assert.fail('already terminal')}), failure);
+  let calls = 0;
+  const updates = [];
+  await assert.rejects(pollAssistantTask(async()=>++calls===1
+    ? {state:'streaming',body:'prefix'} : {state:'completed',body:'different'}, {
+    intervalMs:1,onUpdate:result=>updates.push(result.body),
+  }), {code:'generation_protocol'});
+  assert.deepEqual(updates, ['prefix']);
+});
+
+test('private oversized and malformed snapshots are rejected before publishing them', async () => {
+  for (const result of [null,{state:'running',body:''},{state:'completed',body:3},
+    {state:'completed',body:'题'.repeat(22000)}]) {
+    await assert.rejects(pollAssistantTask(async()=>result, {
+      onUpdate:()=>assert.fail('invalid native snapshot'),
+    }), {code:'generation_protocol'});
+  }
+});
+
+test('private synchronous polling cannot outrun a request deadline', async () => {
+  await assert.rejects(pollAssistantTask(()=>{
+    const until = performance.now() + 25;
+    while (performance.now() < until) { /* Synthetic event-loop stall. */ }
+    return {state:'completed',body:'late'};
+  }, {timeoutMs:1000,requestTimeoutMs:10,onUpdate:()=>assert.fail('late result')}), {code:'inference_timeout'});
 });
 
 test('Stories preserve their authentic title and mark built-in samples without fake likes or counts', () => {

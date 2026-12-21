@@ -1,5 +1,5 @@
-import {wishesApi} from '../../wishes/WishesApi/WishesApi.js?v=1de3743b18d828ed';
-import {activitiesApi} from '../../activities/ActivitiesApi/ActivitiesApi.js?v=1de3743b18d828ed';
+import {wishesApi} from '../../wishes/WishesApi/WishesApi.js?v=4af1763e8245ea0e';
+import {activitiesApi} from '../../activities/ActivitiesApi/ActivitiesApi.js?v=4af1763e8245ea0e';
 const node=(tag,text,className)=>{const value=document.createElement(tag);if(text!==undefined)value.textContent=text;if(className)value.className=className;return value;};
 export class ProfileReference {
   constructor(api,{reload,onError}){

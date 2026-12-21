@@ -71,7 +71,7 @@ async function run() {
           remote.push({ mode, account, classifier, compressor, body });
           inference.set(body.requestId, compressor ? '{"summary":"历史验证：继续采集 ACK。","memory":[1]}' :
             classifier ? '{}' : '网页测试回答');
-          return accept({}, 202);
+          return accept({ id: body.requestId, state: 'queued', pieces: [], next: 0 }, 202);
         }
         if (pathname.startsWith(prefix + '/')) {
           const id = pathname.slice(prefix.length + 1);
@@ -116,7 +116,7 @@ async function run() {
         composer.querySelector('textarea').value=${value};composer.requestSubmit();
       })()`);
       await until(web
-        ? `document.querySelector('${page} [role=status]').textContent.includes('已保存')&&document.querySelector('${page} [data-stop]').disabled`
+        ? `document.querySelector('${page} [role=status]').textContent.includes('已保存')&&document.querySelector('${page} [data-web-send]').dataset.running==='false'`
         : `document.querySelector('${page} [role=status]').textContent.includes('回答已保存在本机')`, 'assistant response completed');
     }
 
@@ -125,7 +125,7 @@ async function run() {
     assert.equal(await evaluate('document.querySelector(".personal-agent-settings [name=enabled]").checked'), false);
     await enable();
     await evaluate(`(() => {
-      const form=document.querySelector('.personal-agent-settings form');form.querySelector('input').value='PostgreSQL 事务等待是我正在排查的课题';form.requestSubmit();
+      const form=document.querySelector('.personal-agent-settings form');form.querySelector('[aria-label="资料或习惯要点"]').value='PostgreSQL 事务等待是我正在排查的课题';form.requestSubmit();
     })()`);
     await until('document.querySelector(".personal-agent-settings ul:last-of-type").textContent.includes("PostgreSQL")', 'note stored');
     await close();
@@ -175,7 +175,13 @@ async function run() {
     const before = remote.length;
     await query('PostgreSQL 事务等待怎么检查');
     assert.equal(remote.length, before + 1);
-    assert.equal(remote.at(-1).body.role0, 'user');
+    const isolated = remote.at(-1).body;
+    assert.equal(isolated.messageCount, '2');
+    assert.equal(isolated.role0, 'system');
+    assert.match(isolated.content0, /当前操作范围/);
+    assert.doesNotMatch(isolated.content0, /课题|JavaScript|历史验证|ACK/);
+    assert.equal(isolated.role1, 'user');
+    assert.equal(isolated.content1, 'PostgreSQL 事务等待怎么检查');
 
     account = '7';
     companion = true;

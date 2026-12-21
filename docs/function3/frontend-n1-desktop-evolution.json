@@ -3,12 +3,12 @@
   "path": "frontend/phase11/asset-manifest.json",
   "baseCommit": "861d4dd008bd2c043ea0f7f0be1508c06abcb09d",
   "migrationSha256": "8ea0e64c3fc857a2fd5549f97eeea8f87e8218ea837823c2626821811880c045",
-  "implementationSha256": "87023d62eda173a4664067349595faa62595204377f6cdf1e0aee5759e7abac0",
-  "version": "1de3743b18d828ed",
+  "implementationSha256": "513849940fe2bf5a2e883a64637dfdf39c121b8b0102fa6b29fca2d672d5d657",
+  "version": "4af1763e8245ea0e",
   "nativeFiles": 272,
-  "reason": "Approved 165-file resource version sync for immediate media release after call consent revocation; preserve the historical directory migration digest.",
+  "reason": "Resource version sync for bounded Agent generation lifecycle; preserve historical migration evidence.",
   "previousRelease": {
-    "version": "ec4918c6311cc950",
-    "implementationSha256": "1c0c78a004ef46396b8a216de05a12c2e7095b5bdc71e3667e219aaf947afd02"
+    "version": "1de3743b18d828ed",
+    "implementationSha256": "87023d62eda173a4664067349595faa62595204377f6cdf1e0aee5759e7abac0"
   }
 }

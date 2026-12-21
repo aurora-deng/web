@@ -224,8 +224,7 @@ if(WEBSERVER_ENABLE_PHASE11)
 
     if(WEBSERVER_ENABLE_POSTGRES)
         # 只接受用户已经安装好的 PostgreSQL。WEBSERVER_POSTGRES_ROOT 可以指向
-        # 自定义前缀（例如 /home/pikachu/phase11-deps/postgresql/18.6）；这里不会
-        # 下载源码、运行包管理器或修改系统搜索路径。
+        # 自定义依赖前缀；这里不会下载源码、运行包管理器或修改系统搜索路径。
         set(WEBSERVER_POSTGRES_ROOT "" CACHE PATH
             "User-approved PostgreSQL installation prefix")
         if(WEBSERVER_POSTGRES_ROOT)
@@ -661,6 +660,10 @@ if(BUILD_TESTING)
         add_executable(phase11_core_tests tests/phase11/unit/core.cpp)
         target_link_libraries(phase11_core_tests PRIVATE webserver_phase11)
         add_test(NAME phase11_core_tests COMMAND phase11_core_tests)
+        add_executable(phase11_login_rate_limiter_tests tests/phase11/unit/login_rate_limiter.cpp)
+        target_link_libraries(phase11_login_rate_limiter_tests PRIVATE webserver_phase11)
+        add_test(NAME phase11_login_rate_limiter_tests COMMAND phase11_login_rate_limiter_tests)
+        set_tests_properties(phase11_login_rate_limiter_tests PROPERTIES TIMEOUT 15)
         add_executable(function3_workspace_contract tests/function3/unit/workspace.cpp)
         target_link_libraries(function3_workspace_contract PRIVATE webserver_phase11)
         add_test(NAME function3_workspace_contract COMMAND function3_workspace_contract)
