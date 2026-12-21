@@ -1,4 +1,4 @@
-import { defineDag } from './DagExecutor.js?v=1de3743b18d828ed';
+import { defineDag } from './DagExecutor.js?v=4af1763e8245ea0e';
 
 const id = /^[A-Za-z0-9_.-]{1,80}$/;
 const actions = new Set(['record_observation', 'summarize_observation']);

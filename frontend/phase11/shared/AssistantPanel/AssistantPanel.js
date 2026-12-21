@@ -1,18 +1,18 @@
-import { WebAssistantPanel } from '../WebAssistantPanel/WebAssistantPanel.js?v=1de3743b18d828ed';
-import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=1de3743b18d828ed';
-import { openSpeechSettings } from '../SpeechSettings/SpeechSettings.js?v=1de3743b18d828ed';
-import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=1de3743b18d828ed';
-import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=1de3743b18d828ed';
-import { mountAssistantInspector } from './AssistantInspector.js?v=1de3743b18d828ed';
-import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=1de3743b18d828ed';
-import { conversationStore, preferenceSite } from '../PersonalAgent/PreferenceStore.js?v=1de3743b18d828ed';
-import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=1de3743b18d828ed';
-import { utf8Bytes, completedTurns } from '../PersonalAgent/ContextWindow.js?v=1de3743b18d828ed';
-import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=1de3743b18d828ed';
-import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=1de3743b18d828ed';
-import { icon } from '../DesignSystem/Icon.js?v=1de3743b18d828ed';
-import { VoiceInput } from '../VoiceInput/VoiceInput.js?v=1de3743b18d828ed';
-import {readAssistantPolicy,saveAssistantPolicy,policyMenu,renderPolicyButtons,policyGuidance,canWrite} from './AssistantPolicy.js?v=1de3743b18d828ed';
+import { WebAssistantPanel } from '../WebAssistantPanel/WebAssistantPanel.js?v=4af1763e8245ea0e';
+import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=4af1763e8245ea0e';
+import { openSpeechSettings } from '../SpeechSettings/SpeechSettings.js?v=4af1763e8245ea0e';
+import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=4af1763e8245ea0e';
+import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=4af1763e8245ea0e';
+import { mountAssistantInspector } from './AssistantInspector.js?v=4af1763e8245ea0e';
+import { assistantInference, pollAssistantTask } from '../PersonalAgent/AssistantInference.js?v=4af1763e8245ea0e';
+import { conversationStore, preferenceSite } from '../PersonalAgent/PreferenceStore.js?v=4af1763e8245ea0e';
+import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=4af1763e8245ea0e';
+import { utf8Bytes, completedTurns } from '../PersonalAgent/ContextWindow.js?v=4af1763e8245ea0e';
+import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=4af1763e8245ea0e';
+import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=4af1763e8245ea0e';
+import { icon } from '../DesignSystem/Icon.js?v=4af1763e8245ea0e';
+import { VoiceInput } from '../VoiceInput/VoiceInput.js?v=4af1763e8245ea0e';
+import {readAssistantPolicy,saveAssistantPolicy,policyMenu,renderPolicyButtons,policyGuidance,canWrite} from './AssistantPolicy.js?v=4af1763e8245ea0e';
 const node=(tag,text='',className='')=>{const e=document.createElement(tag);e.textContent=text;if(className)e.className=className;return e;};
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');
 /** 小研的两个入口共享本机对话目录，已有的两类会话各自保留。 */
@@ -20,7 +20,7 @@ export class AssistantPanel {
   constructor(host,{surface='sidebar',close}={}){
     this.host=host;this.surface=surface;this.close=close;this.api=new LocalAssistantApi();this.thread='';this.generation='';this.polling=false;this.disposed=false;this.shortcut='Alt+j';
     this.policy=readAssistantPolicy();
-    if(!document.getElementById('nebula-assistant-style')){const css=document.createElement('link');css.id='nebula-assistant-style';css.rel='stylesheet';css.href='/phase11/shared/AssistantPanel/AssistantPanel.css?v=1de3743b18d828ed';document.head.append(css);}
+    if(!document.getElementById('nebula-assistant-style')){const css=document.createElement('link');css.id='nebula-assistant-style';css.rel='stylesheet';css.href='/phase11/shared/AssistantPanel/AssistantPanel.css?v=4af1763e8245ea0e';document.head.append(css);}
     host.classList.add('private-assistant');
     host.innerHTML=`
       <header class="assistant-heading">
@@ -241,7 +241,7 @@ export class AssistantPanel {
     document.body.append(dialog);
     dialog.showModal();
     try {
-      const {mountMcpWorkspace}=await import('../../settings/McpWorkspace/McpWorkspace.js?v=1de3743b18d828ed');
+      const {mountMcpWorkspace}=await import('../../settings/McpWorkspace/McpWorkspace.js?v=4af1763e8245ea0e');
       await mountMcpWorkspace(host,reload,{signal:life.signal,onResult:(task,text)=>{
         const attachment='以下是 MCP 工具 '+task.server+'/'+task.tool+' 返回的参考资料。请根据我的问题解读其中的数据。\n'+text;
         const draft=this.input.value;
@@ -287,7 +287,7 @@ export class AssistantPanel {
   }
   async mountToolChoices(host,life){
     try{
-      const {toolPicker,openToolDialog}=await import('../ToolCatalog/ToolPicker.js?v=1de3743b18d828ed');
+      const {toolPicker,openToolDialog}=await import('../ToolCatalog/ToolPicker.js?v=4af1763e8245ea0e');
       if(life.signal.aborted)return;
       await toolPicker(host,{signal:life.signal,allowWrite:canWrite(this.policy),onChoose:(spec,catalog)=>{
         if(spec.effect!=='read')this.requireWrite();
@@ -432,13 +432,13 @@ export class AssistantPanel {
     }
     return article;
   }
-  async loadMessages(){const thread=this.thread;const messages=await this.api.request('/threads/'+thread+'/messages');if(this.thread!==thread||this.disposed)return;this.list.replaceChildren(...messages.map(m=>this.bubble(m)));this.host.querySelector('[data-area=chat]')?.classList.toggle('assistant-chat-empty',!messages.length);if(!messages.length)this.list.append(this.emptyActions());this.list.scrollTop=this.list.scrollHeight;const pending=messages.find(m=>m.role==='assistant'&&m.state==='streaming');if(pending&&!this.polling&&!this.sending){this.generation=pending.requestId;this.updateComposerState();this.poll();}}
+  async loadMessages(signal){const thread=this.thread,owner=this.api.account,requestSignal=signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000);const messages=await this.api.request('/threads/'+thread+'/messages',{signal:requestSignal});requestSignal.throwIfAborted();if(this.thread!==thread||this.api.account!==owner||this.disposed)return;this.list.replaceChildren(...messages.map(m=>this.bubble(m)));this.host.querySelector('[data-area=chat]')?.classList.toggle('assistant-chat-empty',!messages.length);if(!messages.length)this.list.append(this.emptyActions());this.list.scrollTop=this.list.scrollHeight;const pending=messages.find(m=>m.role==='assistant'&&m.state==='streaming');if(pending&&!this.polling&&!this.sending){this.generation=pending.requestId;this.updateComposerState();this.poll();}}
   inferPreferences(model, messages, { signal, maxTokens }) {
     const path='/preference-inference';
     return assistantInference({
       start:(data,signal)=>this.api.request(path,{method:'POST',data,signal}),
       poll:(id,after,signal)=>this.api.request(path+'/'+id+'?after='+after,{signal}),
-      stop:id=>this.api.request(path+'/'+id,{method:'DELETE'}),
+      stop:(id,signal)=>this.api.request(path+'/'+id,{method:'DELETE',signal}),
     },messages,{model,signal,maxTokens});
   }
 
@@ -512,8 +512,7 @@ export class AssistantPanel {
           if(stage==='answering')this.status.textContent='小研正在回答…';
         },
         generate:async(plan,signal)=>{
-          this.preparing=null;
-          stop.disabled=true;
+          stop.disabled=false;
           this.updateComposerState();
           const data={threadId,requestId,text,aiUserId};
           data.personalization=[policyGuidance(this.policy),plan.guidance].filter(Boolean).join('\n');
@@ -522,12 +521,15 @@ export class AssistantPanel {
             data.historyThrough=plan.checkpoint.through;
             data.historySummary=plan.checkpoint.summary;
           }
-          const started=await this.api.request('/generations',{method:'POST',data});
-          signal.throwIfAborted();
+          const generationOwner=this.api.account,startSignal=AbortSignal.any([signal,AbortSignal.timeout(15000)]);
+          let started;
+          try{started=await this.api.request('/generations',{method:'POST',data,signal:startSignal});startSignal.throwIfAborted();if(started.id!==requestId)throw new Error('本机助手返回的任务标识不一致。');}
+          catch(error){if(this.api.account===generationOwner)this.api.request('/generations/'+requestId,{method:'DELETE',signal:AbortSignal.timeout(2000)}).catch(()=>{});throw error;}
+          this.preparing=null;
           this.generation=started.id;
           this.updateComposerState();
           this.input.value='';
-          await this.loadMessages();
+          await this.loadMessages(signal);
           return this.poll(signal);
         },
       },controller.signal);
@@ -546,18 +548,28 @@ export class AssistantPanel {
       this.updateComposerState();
     }
   }
-  async poll(signal){if(this.polling||!this.generation||this.disposed)return;this.polling=true;const id=this.generation;this.select.disabled=true;this.host.querySelector('[data-stop]').disabled=false;this.updateComposerState();
-    try{while(this.generation===id&&!this.disposed){const result=await this.api.request('/generations/'+id,{signal});const bubble=[...this.list.querySelectorAll('.assistant-bubble.assistant')].find(e=>e.dataset.request===id);if(bubble){bubble.querySelector('p').textContent=result.body||'正在思考…';const state=bubble.querySelector('[data-message-state]');if(state)state.textContent=result.state==='streaming'?'生成中':result.state==='cancelled'?'已停止':result.state==='failed'?'生成失败':'';}
-        const citations=this.host.querySelector('.assistant-citations');citations.replaceChildren(...(result.citations||[]).map(c=>{const details=node('details');details.append(node('summary','引用 · '+c.title),node('p',c.excerpt));return details;}));
-        if(result.state!=='streaming'){
-          this.generation='';
-          await this.loadMessages();
-          if(!signal)this.status.textContent=result.error||({cancelled:'已停止',failed:'生成未完成'})[result.state]||'回答已保存在本机';
-          return result;
-        }
-        await new Promise(resolve=>setTimeout(resolve,400));}
-    }catch(e){if(signal)throw e;this.error(e);}finally{this.polling=false;this.select.disabled=Boolean(this.generation);const stop=this.host.querySelector('[data-stop]');if(stop)stop.disabled=!this.generation;this.updateComposerState();}}
-  async stop(){if(this.preparing){this.preparing.abort();return;}if(!this.generation)return;await this.api.request('/generations/'+this.generation,{method:'DELETE'});this.status.textContent='正在停止生成并回收任务…';}
+  async poll(signal){if(this.polling||!this.generation||this.disposed)return;this.polling=true;const id=this.generation,owner=this.api.account,thread=this.thread;
+    const controller=this.pollController=new AbortController(),parent=signal;
+    signal=parent?AbortSignal.any([parent,controller.signal]):controller.signal;
+    const current=()=>this.generation===id&&!this.disposed&&this.api.account===owner&&this.thread===thread;
+    this.select.disabled=true;this.host.querySelector('[data-stop]').disabled=false;this.updateComposerState();
+    try{
+      const result=await pollAssistantTask(requestSignal=>this.api.request('/generations/'+id,{signal:requestSignal}),{
+        signal,isCurrent:current,
+        cancel:requestSignal=>this.api.account===owner?this.api.request('/generations/'+id,{method:'DELETE',signal:requestSignal}):undefined,
+        onUpdate:result=>{
+          const bubble=[...this.list.querySelectorAll('.assistant-bubble.assistant')].find(e=>e.dataset.request===id);
+          if(bubble){bubble.querySelector('p').textContent=result.body||'正在思考…';const state=bubble.querySelector('[data-message-state]');if(state)state.textContent=result.state==='streaming'?'生成中':result.state==='cancelled'?'已停止':result.state==='failed'?'生成失败':'';}
+          const citations=this.host.querySelector('.assistant-citations');citations.replaceChildren(...(result.citations||[]).map(c=>{const details=node('details');details.append(node('summary','引用 · '+c.title),node('p',c.excerpt));return details;}));
+        },
+      });
+      if(!current())return;
+      this.generation='';await this.loadMessages(signal);
+      if(!parent)this.status.textContent=result.error||({cancelled:'已停止',failed:'生成未完成'})[result.state]||'回答已保存在本机';
+      return result;
+    }catch(e){if(controller.signal.aborted&&this.generation===id)this.generation='';if(parent)throw e;if(e.name!=='AbortError'&&!this.disposed)this.error(e);}
+    finally{if(this.pollController===controller)this.pollController=null;this.polling=false;this.select.disabled=Boolean(this.generation);const stop=this.host.querySelector('[data-stop]');if(stop)stop.disabled=!this.generation;this.updateComposerState();}}
+  async stop(){if(this.preparing){this.preparing.abort();return;}if(this.pollController){this.pollController.abort();this.turnController?.abort();this.status.textContent='已停止等待，正在请求回收任务…';return;}if(!this.generation)return;await this.api.request('/generations/'+this.generation,{method:'DELETE',signal:AbortSignal.timeout(2000)});this.status.textContent='正在停止生成并回收任务…';}
   async importFile(file){if(!file)return;if(file.size>10*1024*1024)throw new Error('单份资料最多 10 MiB');const extension='.'+file.name.split('.').pop().toLowerCase();this.status.textContent='正在本机解析和建立索引…';await this.api.request('/documents/import',{method:'POST',body:file,headers:{'Content-Type':'application/octet-stream','X-Document-Extension':extension,'X-Document-Authorized':String(this.host.querySelector('[data-consent]').checked)}});this.status.textContent='原文与索引已保存在本机';await this.loadDocuments();}
   async loadDocuments(){if(!this.api.account)return;const items=await this.api.request('/documents'),host=this.host.querySelector('[data-documents]');host.replaceChildren();for(const d of items){const card=node('article','', 'assistant-item');card.append(node('strong',d.title));const label=node('label','允许检索片段发送到自有后端');const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=d.authorized;label.prepend(checkbox);checkbox.onchange=()=>this.api.request('/documents/'+d.id,{method:'PATCH',data:{enabled:true,authorized:checkbox.checked}}).catch(e=>this.error(e));const remove=node('button','删除原文与索引');remove.onclick=async()=>{if(!confirm('删除这份本机资料？'))return;try{await this.api.request('/documents/'+d.id,{method:'DELETE'});await this.loadDocuments();}catch(e){this.error(e);}};card.append(label,remove);host.append(card);}if(!items.length)host.append(node('p','还没有导入资料。'));}
   async loadMemories(){if(!this.api.account)return;const items=await this.api.request('/memories'),host=this.host.querySelector('[data-memories]');host.replaceChildren();for(const memory of items){const card=node('article','','assistant-item'),input=node('textarea');input.value=memory.text;input.maxLength=2000;const enabled=document.createElement('input');enabled.type='checkbox';enabled.checked=memory.enabled;const label=node('label','启用');label.prepend(enabled);const save=node('button','保存修改');save.onclick=()=>this.api.request('/memories/'+memory.id,{method:'PATCH',data:{text:input.value,enabled:enabled.checked}}).then(()=>this.status.textContent='记忆已更新').catch(e=>this.error(e));const remove=node('button','删除');remove.onclick=()=>this.api.request('/memories/'+memory.id,{method:'DELETE'}).then(()=>this.loadMemories()).catch(e=>this.error(e));card.append(input,label,save,remove);host.append(card);}}
@@ -565,6 +577,6 @@ export class AssistantPanel {
     if(this.ready&&!this.disposed&&!this.browserAiDialog?.open)
       this.browserAiDialog=openBrowserAiDelegation({initialText,localApi:this.api});
   }
-  dispose(){this.inspector?.dispose();this.disposed=true;this.voice?.dispose();this.toolPickerLife?.abort();this.toolDialog?.close();this.turnController?.abort();this.agent?.dispose();this.preferenceDialog?.close();this.browserAiDialog?.close();this.mcpDialog?.close();this.web?.dispose();}
+  dispose(){this.inspector?.dispose();this.disposed=true;this.voice?.dispose();this.toolPickerLife?.abort();this.toolDialog?.close();this.turnController?.abort();this.pollController?.abort();this.agent?.dispose();this.preferenceDialog?.close();this.browserAiDialog?.close();this.mcpDialog?.close();this.web?.dispose();}
 }
-export { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=1de3743b18d828ed';
+export { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=4af1763e8245ea0e';

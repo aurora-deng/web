@@ -1,6 +1,6 @@
-import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=1de3743b18d828ed';
-import { modelConnection, openRouterFreeModel, requestOwnModel } from '../ModelConnection/ModelConnection.js?v=1de3743b18d828ed';
-import { connectScriptChannel } from './BrowserScriptChannel.js?v=1de3743b18d828ed';
+import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=4af1763e8245ea0e';
+import { modelConnection, openRouterFreeModel, requestOwnModel } from '../ModelConnection/ModelConnection.js?v=4af1763e8245ea0e';
+import { connectScriptChannel } from './BrowserScriptChannel.js?v=4af1763e8245ea0e';
 
 export function configuredSiteApi(siteId, connection) {
   return siteId === 'openrouter' && connection.provider === 'custom' && connection.endpoint === openRouterFreeModel.endpoint &&

@@ -1,18 +1,18 @@
-import { mountAssistantInspector } from '../AssistantPanel/AssistantInspector.js?v=1de3743b18d828ed';
-import { webAiApi } from '../../ai/WebAiApi/WebAiApi.js?v=1de3743b18d828ed';
-import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=1de3743b18d828ed';
-import { defaultOllamaEndpoint, discoverOllamaModels, modelConnection, openModelConnection, requestOwnModel, resetModelConnection, restoreModelMode, setModelConnection } from '../ModelConnection/ModelConnection.js?v=1de3743b18d828ed';
-import { modelConnectionValue,readModelRegistry } from '../ModelConnection/ModelRegistryClient.js?v=1de3743b18d828ed';
-import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=1de3743b18d828ed';
-import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=1de3743b18d828ed';
-import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=1de3743b18d828ed';
-import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=1de3743b18d828ed';
-import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=1de3743b18d828ed';
-import { WebAssistantHistory } from './WebAssistantHistory.js?v=1de3743b18d828ed';
-import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=1de3743b18d828ed';
-import { icon } from '../DesignSystem/Icon.js?v=1de3743b18d828ed';
-import { VoiceInput } from '../VoiceInput/VoiceInput.js?v=1de3743b18d828ed';
-import {readAssistantPolicy,saveAssistantPolicy,policyMenu,renderPolicyButtons,policyMessages,canWrite} from '../AssistantPanel/AssistantPolicy.js?v=1de3743b18d828ed';
+import { mountAssistantInspector } from '../AssistantPanel/AssistantInspector.js?v=4af1763e8245ea0e';
+import { webAiApi } from '../../ai/WebAiApi/WebAiApi.js?v=4af1763e8245ea0e';
+import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=4af1763e8245ea0e';
+import { defaultOllamaEndpoint, discoverOllamaModels, modelConnection, openModelConnection, requestOwnModel, resetModelConnection, restoreModelMode, setModelConnection } from '../ModelConnection/ModelConnection.js?v=4af1763e8245ea0e';
+import { modelConnectionValue,readModelRegistry } from '../ModelConnection/ModelRegistryClient.js?v=4af1763e8245ea0e';
+import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=4af1763e8245ea0e';
+import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=4af1763e8245ea0e';
+import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=4af1763e8245ea0e';
+import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=4af1763e8245ea0e';
+import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=4af1763e8245ea0e';
+import { WebAssistantHistory } from './WebAssistantHistory.js?v=4af1763e8245ea0e';
+import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=4af1763e8245ea0e';
+import { icon } from '../DesignSystem/Icon.js?v=4af1763e8245ea0e';
+import { VoiceInput } from '../VoiceInput/VoiceInput.js?v=4af1763e8245ea0e';
+import {readAssistantPolicy,saveAssistantPolicy,policyMenu,renderPolicyButtons,policyMessages,canWrite} from '../AssistantPanel/AssistantPolicy.js?v=4af1763e8245ea0e';
 
 const make = (tag, content, className) => {
   const element = document.createElement(tag);
@@ -193,7 +193,7 @@ export class WebAssistantPanel {
   async openSkillMenu() {
     const host=make('section');this.showPopover([host]);const life=this.toolPickerLife=new AbortController();
     try{
-      const {toolPicker,openToolDialog}=await import('../ToolCatalog/ToolPicker.js?v=1de3743b18d828ed');
+      const {toolPicker,openToolDialog}=await import('../ToolCatalog/ToolPicker.js?v=4af1763e8245ea0e');
       if(life.signal.aborted)return;
       await toolPicker(host,{signal:life.signal,allowWrite:canWrite(this.policy),onChoose:(spec,catalog)=>{
         if(spec.effect!=='read'&&!canWrite(this.policy)){this.status.textContent='当前为只读，请先切换到逐次确认。';return;}
@@ -466,7 +466,7 @@ export class WebAssistantPanel {
     return assistantInference({
       start: (data, signal) => this.api.request(webAiApi.postAiWebGenerations({}), { data, signal }),
       poll: (generation, after, signal) => this.api.request(webAiApi.getAiWebGenerationsGeneration({ generation }, `after=${after}`), { signal }),
-      stop: generation => this.api.request(webAiApi.deleteAiWebGenerationsGeneration({ generation })),
+      stop: (generation, signal) => this.api.request(webAiApi.deleteAiWebGenerationsGeneration({ generation }), { signal }),
     }, messages, { model, maxTokens, signal, onText, onFinish, web: true });
   }
 

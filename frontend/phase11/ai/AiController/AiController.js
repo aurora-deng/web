@@ -1,6 +1,6 @@
-import { webAiApi } from "../WebAiApi/WebAiApi.js?v=1de3743b18d828ed";
-import { trainingApi } from "../../training/TrainingApi/TrainingApi.js?v=1de3743b18d828ed";
-import { aiApi } from "../AiApi/AiApi.js?v=1de3743b18d828ed";
+import { webAiApi } from "../WebAiApi/WebAiApi.js?v=4af1763e8245ea0e";
+import { trainingApi } from "../../training/TrainingApi/TrainingApi.js?v=4af1763e8245ea0e";
+import { aiApi } from "../AiApi/AiApi.js?v=4af1763e8245ea0e";
 export const dependencies={"resources":["$","elements","state","trainingStateLabels","runtime"],"commands":["setStatus","toast","api","existingMessage","actionListEmpty"],"types":[]};
 /** AiController: explicit use cases; shared state/other controllers arrive through context. */
 export function createAiController(context) {

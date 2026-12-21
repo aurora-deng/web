@@ -1,4 +1,4 @@
-import { icon } from '../DesignSystem/Icon.js?v=1de3743b18d828ed';
+import { icon } from '../DesignSystem/Icon.js?v=4af1763e8245ea0e';
 
 const key = 'nebula:theme';
 /** 主题只保存展示偏好；隐私模式下存储不可用也不影响消息。 */

@@ -1,4 +1,4 @@
-import { chatApi } from '../ChatApi/ChatApi.js?v=1de3743b18d828ed';
+import { chatApi } from '../ChatApi/ChatApi.js?v=4af1763e8245ea0e';
 
 export function mountCallConsent({ $, actions, state }, redraw, onSaved = () => {}) {
   const dialog = $('#chat-call-consent-dialog');

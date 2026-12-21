@@ -1,6 +1,6 @@
 #pragma once
 
-#include "backend/application/modules/shared/compatibility/Ports/Ports.h"
+#include "backend/application/modules/accounts/ports/ILoginRateLimiter/ILoginRateLimiter.h"
 
 #include <chrono>
 #include <deque>
@@ -18,6 +18,8 @@ struct LoginRateLimitPolicy
     std::size_t originFailures = 20;
     std::chrono::seconds window = std::chrono::minutes(5);
     std::chrono::seconds blockDuration = std::chrono::minutes(15);
+    std::size_t maxAccountBuckets = 8192;
+    std::size_t maxOriginBuckets = 8192;
 };
 
 /**
@@ -41,16 +43,22 @@ private:
     {
         std::deque<TimePoint> failures;
         std::optional<TimePoint> blockedUntil;
+        TimePoint lastSeen{};
     };
+    using Buckets = std::unordered_map<std::string, Bucket>;
 
     bool allowed(Bucket &bucket, std::size_t threshold, TimePoint now);
     void addFailure(Bucket &bucket, std::size_t threshold, TimePoint now);
     void prune(Bucket &bucket, TimePoint now);
+    void sweep(TimePoint now);
+    bool hasCapacity(std::string_view username, std::string_view origin) const;
+    static bool validKeys(std::string_view username, std::string_view origin);
 
     LoginRateLimitPolicy policy_;
     std::mutex mutex_;
-    std::unordered_map<std::string, Bucket> accounts_;
-    std::unordered_map<std::string, Bucket> origins_;
+    Buckets accounts_;
+    Buckets origins_;
+    std::optional<TimePoint> lastSweep_;
 };
 
 } // namespace webserver::phase11

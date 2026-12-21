@@ -1090,6 +1090,12 @@
       "kind": "document"
     },
     {
+      "path": "docs/function3/function382-agent-generation-lifecycle.md",
+      "title": "Agent生成循环与登录资源边界",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
       "path": "docs/function3/function382-centos-build-plan.md",
       "title": "CentOS 9 兼容构建与 Redis · 已批准执行方案",
       "category": "function3",
