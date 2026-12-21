@@ -14,7 +14,7 @@ SANITIZERS = {"none": "", "tsan": "thread", "asan-ubsan": "address,undefined"}
 
 def source_digest():
     digest = sha256()
-    for part in ("backend/systems", "backend/workflow", "backend/fleet", "backend/agent", "robotics/nav2_gateway",
+    for part in ("backend/systems", "backend/workflow", "backend/fleet", "backend/agent", "backend/study/StudyNoteWorkflow", "robotics/nav2_gateway",
                  "tests/cpp_systems", "benchmarks/cpp_systems", "tools/agent"):
         paths = sorted((ROOT / part).rglob("*"), key=lambda path: path.relative_to(ROOT).parts)
         for path in paths:
@@ -92,7 +92,7 @@ def main():
         names = {entry["name"] for entry in discovered["tests"]}
         evidence["tests"] = sorted(names)
         required = {"nebula_workflow_contract", "nebula_workflow_runtime_contract", "nebula_workflow_recovery", "nebula_workflow_journal_capacity",
-                    "nebula_fleet_contract", "nebula_agent_contract"}
+                    "nebula_fleet_contract", "nebula_agent_contract", "nebula_study_note_workflow_contract"}
         if args.with_grpc:
             required.update({"nebula_fleet_process_contract", "nebula_fleet_backpressure", "nebula_agent_approval_handoff",
                              "nebula_agent_model_adapter", "nebula_simulation_models_and_replay"})

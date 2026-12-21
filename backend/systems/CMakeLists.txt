@@ -21,6 +21,7 @@ endif()
 
 find_package(Threads REQUIRED)
 add_subdirectory(../workflow workflow)
+add_subdirectory(../study/StudyNoteWorkflow study_note_workflow)
 if(NEBULA_ENABLE_FLEET)
     add_subdirectory(../fleet fleet)
     add_subdirectory(../agent agent)

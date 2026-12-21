@@ -14,6 +14,12 @@ set_tests_properties(nebula_workflow_runtime_contract PROPERTIES TIMEOUT 30 LABE
 
 if(TARGET nebula_workflow_sqlite)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    add_executable(nebula_study_note_workflow_contract StudyNoteWorkflowContract/StudyNoteWorkflowContract.cpp)
+    target_link_libraries(nebula_study_note_workflow_contract PRIVATE nebula_study_note_workflow nebula_workflow_sqlite)
+    add_test(NAME nebula_study_note_workflow_contract
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/study_note_workflow.py"
+            $<TARGET_FILE:nebula_study_note_workflow_contract>)
+    set_tests_properties(nebula_study_note_workflow_contract PROPERTIES TIMEOUT 90 LABELS cpp-systems)
     add_executable(nebula_workflow_recovery WorkflowRecovery/WorkflowRecovery.cpp)
     target_link_libraries(nebula_workflow_recovery PRIVATE nebula_workflow_sqlite)
     add_test(NAME nebula_workflow_recovery
