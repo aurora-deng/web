@@ -173,14 +173,21 @@ test('an aborted generation cannot append a late poll, even if the adapter ignor
   assert.equal(stops.length, 1);
 });
 
-test('queued generations cannot renew their idle budget with empty replies', async () => {
-  let polls = 0, stops = 0;
+test('queued generations cannot renew their idle budget with empty replies', async context => {
+  let polls = 0, stops = 0, elapsed = 0;
+  // 用可控时钟验证空回应没有续期，避免依赖系统定时器恰好在 20 毫秒触发。
+  context.mock.method(performance, 'now', () => elapsed);
   await assert.rejects(assistantInference({
     start: async () => ({ state:'queued', next:0, pieces:[] }),
-    poll: async () => { polls++; return { state:'queued', next:0, pieces:[] }; },
+    poll: async () => {
+      assert(elapsed < 20, 'expired idle budget must not dispatch another poll');
+      polls++; elapsed += 5;
+      return { state:'queued', next:0, pieces:[] };
+    },
     stop: () => { stops++; },
   }, [], { model:'1', maxTokens:64, idleTimeoutMs:20, timeoutMs:1000 }), { code:'inference_timeout' });
-  assert.equal(polls, 0);
+  assert.equal(polls, 4);
+  assert.equal(elapsed, 20);
   assert.equal(stops, 1);
 });
 
