@@ -148,7 +148,8 @@ public:
         bool comma = false;
         for (const auto& row : rows) {
             if (!row.complete) continue;
-            if (comma) out << ',';comma = true;
+            if (comma) out << ',';
+            comma = true;
             out << R"({"name":")" << name(row.function) << R"(","cat":"nebula.workflow.cpp","ph":"X","pid":1,"tid":)"
                 << row.thread << R"(,"ts":)" << row.startUs << R"(,"dur":)" << row.durationUs
                 << R"(,"args":{"callId":)" << row.id << R"(,"parentCallId":)" << row.parent

@@ -25,4 +25,5 @@ with sqlite3.connect((root/"archive.sqlite").as_uri()+"?mode=ro", uri=True) as d
     assert db.execute("SELECT count(*) FROM workflow_nodes").fetchone()[0] == 522
     assert db.execute("SELECT attempts,result_kind FROM workflow_nodes WHERE run_id='run-0' AND node_id='effect'").fetchone() == (1,1)
 assert (root/"bytes.sqlite").stat().st_size <= 4*1024*1024
-print(json.dumps({"passed":True,"completedRuns":260,"effects":260,"restartReplay":True,"capacityWorkerHealthy":True,"noRowsDeleted":True}))
+subprocess.run([exe, "late-settlement"], cwd=root, check=True, timeout=20)
+print(json.dumps({"passed":True,"completedRuns":260,"effects":260,"restartReplay":True,"capacityWorkerHealthy":True,"noRowsDeleted":True,"lateSettlementReadback":True}))

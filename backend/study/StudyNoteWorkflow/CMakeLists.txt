@@ -1,0 +1,2 @@
+add_library(nebula_study_note_workflow StudyNoteWorkflow.cpp)
+target_link_libraries(nebula_study_note_workflow PUBLIC nebula_workflow)

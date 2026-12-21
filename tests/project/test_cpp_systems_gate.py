@@ -14,7 +14,7 @@ SPEC.loader.exec_module(gate)
 
 
 class CppSystemsGate(unittest.TestCase):
-    baseline = {"nebula_workflow_contract", "nebula_workflow_runtime_contract", "nebula_workflow_recovery", "nebula_fleet_contract", "nebula_agent_contract"}
+    baseline = {"nebula_workflow_contract", "nebula_workflow_runtime_contract", "nebula_workflow_recovery", "nebula_fleet_contract", "nebula_agent_contract", "nebula_study_note_workflow_contract"}
 
     def invoke(self, directory, names):
         discovered = json.dumps({"tests": [{"name": name} for name in sorted(names)]}).encode()
@@ -54,6 +54,26 @@ class CppSystemsGate(unittest.TestCase):
             evidence = json.loads((Path(directory) / "cpp-systems-evidence.json").read_text())
             self.assertFalse(evidence["passed"])
             self.assertEqual(evidence["phase"], "test-discovery")
+
+    def test_missing_study_note_recovery_coverage_is_failure(self):
+        with tempfile.TemporaryDirectory(prefix="nebula-gate-") as directory:
+            names = (self.baseline - {"nebula_study_note_workflow_contract"}) | {"nebula_workflow_journal_capacity"}
+            with self.assertRaisesRegex(RuntimeError, "nebula_study_note_workflow_contract"):
+                self.invoke(Path(directory), names)
+            evidence = json.loads((Path(directory) / "cpp-systems-evidence.json").read_text())
+            self.assertFalse(evidence["passed"])
+            self.assertEqual(evidence["phase"], "test-discovery")
+
+    def test_study_module_changes_native_source_identity(self):
+        with tempfile.TemporaryDirectory(prefix="nebula-study-source-") as directory:
+            root = Path(directory)
+            source = root / 'backend/study/StudyNoteWorkflow/StudyNoteWorkflow.cpp'
+            source.parent.mkdir(parents=True)
+            source.write_text('fixture version one', encoding='utf-8')
+            with patch.object(gate, 'ROOT', root):
+                before = gate.source_digest()
+                source.write_text('fixture version two', encoding='utf-8')
+                self.assertNotEqual(before, gate.source_digest())
 
 
 if __name__ == "__main__":

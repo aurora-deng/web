@@ -24,6 +24,13 @@ void countEffect() {
     std::ofstream log("effects.txt", std::ios::app);
     log << "effect\n"; log.flush(); require(static_cast<bool>(log), "effect receipt unavailable");
 }
+bool completedCheckpoints(WorkflowJournal& storage, std::string_view run) {
+    for (const auto* node : {"prepare", "effect"}) {
+        const auto checkpoint = storage.node(run, node);
+        if (!checkpoint.result || checkpoint.result->status != WorkStatus::success) return false;
+    }
+    return true;
+}
 void archive(const std::string& phase) {
     SqliteWorkflowJournal storage("archive.sqlite", "archive.snapshot.json");
     DurableWorkflow runner(storage, 2);
@@ -36,7 +43,20 @@ void archive(const std::string& phase) {
     });
     if (phase == "populate") {
         for (unsigned i = 0; i < 260; ++i) {
-            require(runner.run(graph, "same-input", {.runId = "run-" + std::to_string(i)}).state == State::success,
+            const auto run = "run-" + std::to_string(i);
+            auto result = runner.run(graph, "same-input", {.runId = run});
+            // Durable settlement can complete just before the scheduler observes
+            // a node deadline. Only two verified successful checkpoints permit
+            // this bounded readback; an unresolved effect must never be replayed.
+            if (result.state == State::timeout && completedCheckpoints(storage, run)) {
+                std::cout << "verified_completed_readback " << i << '\n';
+                result = runner.run(graph, "same-input", {.runId = run});
+            }
+            if (result.state != State::success) {
+                std::cerr << "archive_run_state " << i << ' ' << stateName(result.state) << '\n';
+                for (const auto& node : result.nodes) std::cerr << node.nodeId << ' ' << stateName(node.state) << ' ' << node.errorCode << '\n';
+            }
+            require(result.state == State::success,
                     "archive stopped at historical capacity");
         }
         storage.open("unknown", "uncertain-definition", "");
@@ -58,6 +78,36 @@ void archive(const std::string& phase) {
         storage.start("run-0", "inspect", Effect::read, 1);
         storage.settle("run-0", "inspect", {});
     }
+}
+class LateSettlementJournal final : public WorkflowJournal {
+public:
+    SqliteWorkflowJournal storage{"late-settlement.sqlite"};
+    std::atomic_llong milliseconds{};
+    bool delay{true};
+    std::string open(std::string_view run, std::string_view definition, std::string_view trace) override {
+        return storage.open(run, definition, trace);
+    }
+    Checkpoint node(std::string_view run, std::string_view id) override { return storage.node(run,id); }
+    void start(std::string_view run, std::string_view id, Effect effect, unsigned attempt) override { storage.start(run,id,effect,attempt); }
+    void settle(std::string_view run, std::string_view id, const WorkResult& result) override {
+        storage.settle(run,id,result);
+        if(id=="effect" && delay){delay=false;milliseconds=2000;}
+    }
+};
+void lateSettlement() {
+    LateSettlementJournal journal;
+    DurableWorkflow runner(journal,1);
+    std::atomic_uint effects{};
+    const WorkflowGraph graph("late.settlement.v1",{
+        {"prepare",{},[](const NodeContext&){return WorkResult{WorkStatus::success,"seed",{}};}},
+        {"effect",{"prepare"},[&](const NodeContext&){++effects;return WorkResult{WorkStatus::success,"receipt",{}};},Effect::external},
+    });
+    RunOptions options{.runId="late-run"};
+    options.now=[&]{return Clock::time_point{}+Milliseconds{journal.milliseconds.load()};};
+    require(runner.run(graph,"same-input",options).state==State::timeout,"late settlement fixture did not time out");
+    require(completedCheckpoints(journal,"late-run") && effects==1,"late settlement lost committed checkpoints");
+    require(runner.run(graph,"same-input",options).state==State::success && effects==1,"verified late settlement repeated its effect");
+    std::cout<<"late settlement verified without a repeated effect\n";
 }
 class Driver final : public nebula::fleet::NavigationSkill {
 public:
@@ -139,7 +189,8 @@ int main(int argc, char** argv) {
     try {
         if (argc != 2) throw std::invalid_argument("expected populate, replay or capacity");
         const std::string phase = argv[1];
-        if (phase == "capacity") capacity();
+        if (phase == "late-settlement") lateSettlement();
+        else if (phase == "capacity") capacity();
         else if (phase == "populate" || phase == "replay") archive(phase);
         else throw std::invalid_argument("unknown test phase");
         return 0;
