@@ -1,20 +1,20 @@
-import { createChatScope, assertChatAssembly } from '../ChatScope/ChatScope.js?v=4af1763e8245ea0e';
-import { createChatContext } from '../ChatContext/ChatContext.js?v=4af1763e8245ea0e';
-import { bindChat } from '../ChatBindings/ChatBindings.js?v=4af1763e8245ea0e';
-import { createFeedbackController, dependencies as createFeedbackControllerDependencies } from '../FeedbackController/FeedbackController.js?v=4af1763e8245ea0e';
-import { createConversationController, dependencies as createConversationControllerDependencies } from '../ConversationController/ConversationController.js?v=4af1763e8245ea0e';
-import { createGroupController, dependencies as createGroupControllerDependencies } from '../GroupController/GroupController.js?v=4af1763e8245ea0e';
-import { createAttachmentController, dependencies as createAttachmentControllerDependencies } from '../../files/AttachmentController/AttachmentController.js?v=4af1763e8245ea0e';
-import { createMessageController, dependencies as createMessageControllerDependencies } from '../MessageController/MessageController.js?v=4af1763e8245ea0e';
-import { createRealtimeController, dependencies as createRealtimeControllerDependencies } from '../RealtimeController/RealtimeController.js?v=4af1763e8245ea0e';
-import { createContactsController, dependencies as createContactsControllerDependencies } from '../../contacts/ContactsController/ContactsController.js?v=4af1763e8245ea0e';
-import { createAiController, dependencies as createAiControllerDependencies } from '../../ai/AiController/AiController.js?v=4af1763e8245ea0e';
-import { createKnowledgeController, dependencies as createKnowledgeControllerDependencies } from '../../knowledge/KnowledgeController/KnowledgeController.js?v=4af1763e8245ea0e';
-import { watchRecallExpiry } from '../MessageRecall/MessageRecall.js?v=4af1763e8245ea0e';
-import { mountChatThreads } from '../ChatThreads/ChatThreads.js?v=4af1763e8245ea0e';
-import { mountChatCalls } from '../ChatCalls/ChatCalls.js?v=4af1763e8245ea0e';
-import { registerDialog } from '../../shared/DesignSystem/DialogHistory.js?v=4af1763e8245ea0e';
-import { mountMessageCenter } from '../MessageCenter/MessageCenter.js?v=4af1763e8245ea0e';
+import { createChatScope, assertChatAssembly } from '../ChatScope/ChatScope.js?v=a57629ead48a5ad2';
+import { createChatContext } from '../ChatContext/ChatContext.js?v=a57629ead48a5ad2';
+import { bindChat } from '../ChatBindings/ChatBindings.js?v=a57629ead48a5ad2';
+import { createFeedbackController, dependencies as createFeedbackControllerDependencies } from '../FeedbackController/FeedbackController.js?v=a57629ead48a5ad2';
+import { createConversationController, dependencies as createConversationControllerDependencies } from '../ConversationController/ConversationController.js?v=a57629ead48a5ad2';
+import { createGroupController, dependencies as createGroupControllerDependencies } from '../GroupController/GroupController.js?v=a57629ead48a5ad2';
+import { createAttachmentController, dependencies as createAttachmentControllerDependencies } from '../../files/AttachmentController/AttachmentController.js?v=a57629ead48a5ad2';
+import { createMessageController, dependencies as createMessageControllerDependencies } from '../MessageController/MessageController.js?v=a57629ead48a5ad2';
+import { createRealtimeController, dependencies as createRealtimeControllerDependencies } from '../RealtimeController/RealtimeController.js?v=a57629ead48a5ad2';
+import { createContactsController, dependencies as createContactsControllerDependencies } from '../../contacts/ContactsController/ContactsController.js?v=a57629ead48a5ad2';
+import { createAiController, dependencies as createAiControllerDependencies } from '../../ai/AiController/AiController.js?v=a57629ead48a5ad2';
+import { createKnowledgeController, dependencies as createKnowledgeControllerDependencies } from '../../knowledge/KnowledgeController/KnowledgeController.js?v=a57629ead48a5ad2';
+import { watchRecallExpiry } from '../MessageRecall/MessageRecall.js?v=a57629ead48a5ad2';
+import { mountChatThreads } from '../ChatThreads/ChatThreads.js?v=a57629ead48a5ad2';
+import { mountChatCalls } from '../ChatCalls/ChatCalls.js?v=a57629ead48a5ad2';
+import { registerDialog } from '../../shared/DesignSystem/DialogHistory.js?v=a57629ead48a5ad2';
+import { mountMessageCenter } from '../MessageCenter/MessageCenter.js?v=a57629ead48a5ad2';
 let active;
 /** Composition only: domain controllers own behavior, context owns mutable resources. */
 export function startChatApplication() {

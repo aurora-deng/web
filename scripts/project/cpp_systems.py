@@ -15,6 +15,8 @@ SANITIZERS = {"none": "", "tsan": "thread", "asan-ubsan": "address,undefined"}
 def source_digest():
     digest = sha256()
     for part in ("backend/systems", "backend/workflow", "backend/fleet", "backend/agent", "backend/study/StudyNoteWorkflow", "robotics/nav2_gateway",
+                 "backend/study/StudyNoteWorker", "backend/study/NoteWorkflowService",
+                 "backend/application/modules/shared/transport/FlatJson", "client/yantu/runtime",
                  "tests/cpp_systems", "benchmarks/cpp_systems", "tools/agent"):
         paths = sorted((ROOT / part).rglob("*"), key=lambda path: path.relative_to(ROOT).parts)
         for path in paths:
@@ -22,6 +24,11 @@ def source_digest():
                 digest.update(path.relative_to(ROOT).as_posix().encode() + b"\0")
                 digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
                 digest.update(b"\0")
+    for part in ('tests/project/test_note_workflow_service.py', 'tests/project/note_workflow_http_fixture.py',
+                 'backend/study/AccountWorkspace/AgentControl.py'):
+        path = ROOT / part
+        if path.is_file():
+            digest.update(part.encode() + b'\0' + path.read_bytes().replace(b'\r\n', b'\n') + b'\0')
     return digest.hexdigest()
 
 
@@ -92,7 +99,7 @@ def main():
         names = {entry["name"] for entry in discovered["tests"]}
         evidence["tests"] = sorted(names)
         required = {"nebula_workflow_contract", "nebula_workflow_runtime_contract", "nebula_workflow_recovery", "nebula_workflow_journal_capacity",
-                    "nebula_fleet_contract", "nebula_agent_contract", "nebula_study_note_workflow_contract"}
+                    "nebula_fleet_contract", "nebula_agent_contract", "nebula_study_note_workflow_contract", "nebula_study_note_bridge_contract"}
         if args.with_grpc:
             required.update({"nebula_fleet_process_contract", "nebula_fleet_backpressure", "nebula_agent_approval_handoff",
                              "nebula_agent_model_adapter", "nebula_simulation_models_and_replay"})

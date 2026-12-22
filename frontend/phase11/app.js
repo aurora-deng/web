@@ -1,2 +1,2 @@
-import { startChatApplication } from './chat/ChatApplication/ChatApplication.js?v=4af1763e8245ea0e';
+import { startChatApplication } from './chat/ChatApplication/ChatApplication.js?v=a57629ead48a5ad2';
 startChatApplication();

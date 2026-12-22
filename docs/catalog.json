@@ -1108,6 +1108,12 @@
       "kind": "document"
     },
     {
+      "path": "docs/function3/function382-note-workflow-adapter.md",
+      "title": "资料摘录笔记工作流接入与验收",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
       "path": "docs/function3/interest-plugin-sdk.md",
       "title": "兴趣插件开发接口（第一版）",
       "category": "function3",

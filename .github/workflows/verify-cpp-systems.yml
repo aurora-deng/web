@@ -26,6 +26,17 @@ jobs:
           persist-credentials: false
       - name: Build and run the finite native test set
         run: python scripts/project/cpp_systems.py --build-dir build/ci-systems --config ${{ matrix.config }} --sanitizer ${{ matrix.sanitizer }}
+      - name: Exercise note workflow in isolated Edge profiles
+        if: matrix.profile == 'windows-debug'
+        shell: pwsh
+        run: |
+          $noteWorker = Join-Path $PWD 'build/ci-systems/Debug/nebula_study_note_worker.exe'
+          if (-not (Test-Path -LiteralPath $noteWorker)) {
+            $noteWorker = Join-Path $PWD 'build/ci-systems/nebula_study_note_worker.exe'
+          }
+          if (-not (Test-Path -LiteralPath $noteWorker)) { throw 'Required native note worker was not built' }
+          node tests/function3/frontend/note_workflow_browser.cjs $noteWorker
+          if ($LASTEXITCODE -ne 0) { throw 'Note workflow browser acceptance failed' }
       - name: Verify that missing CTest coverage fails CI
         if: matrix.profile == 'linux-release'
         shell: bash
@@ -44,5 +55,6 @@ jobs:
             build/ci-systems/ctest.xml
             build/ci-systems/Testing/Temporary/LastTest.log
             build/ci-systems-negative/cpp-systems-evidence.json
+            build-function3/note-browser-contracts/run-*/evidence.json
           if-no-files-found: error
           retention-days: 7

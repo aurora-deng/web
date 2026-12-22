@@ -1,4 +1,4 @@
-import { readCheckpoint, validSequence, completedTurns } from '../PersonalAgent/ContextWindow.js?v=4af1763e8245ea0e';
+import { readCheckpoint, validSequence, completedTurns } from '../PersonalAgent/ContextWindow.js?v=a57629ead48a5ad2';
 
 const MAX_THREADS = 16;
 const MAX_MESSAGES = 30;

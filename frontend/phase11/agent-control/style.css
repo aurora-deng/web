@@ -20,3 +20,9 @@
 .control-navigation a{border:1px solid var(--line);border-radius:8px;padding:7px 12px;color:var(--text);text-decoration:none;background:var(--surface-2)}
 .control-navigation .control-return{color:var(--accent-text);margin-right:auto}
 #control-workspace[hidden]{display:none}
+[data-note-workflow]{margin-top:24px}
+[data-note-workflow] input{width:100%;min-width:0;padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
+[data-note-workflow] [aria-label="已保存的笔记流程"]{display:flex;flex-wrap:wrap;gap:8px}
+[data-note-workflow] [data-note-receipt]{overflow-wrap:anywhere}
+.note-workflow-trace{min-width:0;max-width:100%;margin-top:12px;overflow-wrap:anywhere}
+.note-workflow-trace ol{padding-left:22px;max-height:260px;overflow:auto}

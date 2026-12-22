@@ -1,4 +1,4 @@
-import { companionSession } from '../ClientBootstrap/ClientBootstrap.js?v=4af1763e8245ea0e';
+import { companionSession } from '../ClientBootstrap/ClientBootstrap.js?v=a57629ead48a5ad2';
 /** 私人资料只允许走本机专用前缀；不回退到服务器聊天或公开知识上传接口。 */
 export class LocalAssistantApi {
   constructor(){this.session=null;this.account='';}

@@ -1,4 +1,4 @@
-import {accountsApi} from '../../accounts/AccountsApi/AccountsApi.js?v=4af1763e8245ea0e';
+import {accountsApi} from '../../accounts/AccountsApi/AccountsApi.js?v=a57629ead48a5ad2';
 
 export function readModelRegistry(api, signal) {
   return api.request(accountsApi.getMeModelRegistry({}), {signal});

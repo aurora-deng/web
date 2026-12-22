@@ -1,5 +1,5 @@
-import {treeApi} from '../TreeApi/TreeApi.js?v=4af1763e8245ea0e';
-import {wishesApi} from '../../wishes/WishesApi/WishesApi.js?v=4af1763e8245ea0e';
+import {treeApi} from '../TreeApi/TreeApi.js?v=a57629ead48a5ad2';
+import {wishesApi} from '../../wishes/WishesApi/WishesApi.js?v=a57629ead48a5ad2';
 
 /** Every source, including ranked additions, must use the selected category. */
 export class PublicTreeFeed {

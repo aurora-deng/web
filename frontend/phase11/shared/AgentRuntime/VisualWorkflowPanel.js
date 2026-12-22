@@ -1,4 +1,4 @@
-import {checkedWorkflow,createNativeWorkflowReads,createVisualWorkflow,visualWorkflowTemplate} from './VisualWorkflow.js?v=4af1763e8245ea0e';
+import {checkedWorkflow,createNativeWorkflowReads,createVisualWorkflow,visualWorkflowTemplate} from './VisualWorkflow.js?v=a57629ead48a5ad2';
 
 const element=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
 const button=(text,action)=>{const node=element('button',text);node.type='button';node.onclick=()=>Promise.resolve().then(action).catch(()=>{});return node;};

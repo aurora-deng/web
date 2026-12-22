@@ -1,6 +1,6 @@
-import {createInterestRegistry,interestScope,interestTemplates,validateInterestManifest,checkedData} from './InterestRegistry.js?v=4af1763e8245ea0e';
-import {createInterestRuntime} from './InterestRuntime.js?v=4af1763e8245ea0e';
-const style=document.createElement('link');style.rel='stylesheet';style.href='/phase11/interest/InterestWorkspace.css?v=4af1763e8245ea0e';document.head.append(style);
+import {createInterestRegistry,interestScope,interestTemplates,validateInterestManifest,checkedData} from './InterestRegistry.js?v=a57629ead48a5ad2';
+import {createInterestRuntime} from './InterestRuntime.js?v=a57629ead48a5ad2';
+const style=document.createElement('link');style.rel='stylesheet';style.href='/phase11/interest/InterestWorkspace.css?v=a57629ead48a5ad2';document.head.append(style);
 
 const element=(tag,text,className)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node;};
 const control=(label,action)=>{const node=element('button',label);node.type='button';node.onclick=()=>Promise.resolve().then(action).catch(error=>{node.closest('dialog')?.querySelector('[role=status]')?.replaceChildren(document.createTextNode(error.message));});return node;};

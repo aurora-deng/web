@@ -241,7 +241,7 @@ def public_info(data, identity):
     return _for_data(data).info(identity)
 
 
-def resolve_file(data, identity):
+def resolve_file(data, identity, *, allow_restore=True):
     """Prefer legacy files; preserve a missing legacy Path for unregistered IDs."""
     if not _valid_id(identity):
         raise ValueError("资源编号无效")
@@ -251,7 +251,7 @@ def resolve_file(data, identity):
         _no_link_status(root / identity)
     except FileNotFoundError:
         catalog = _for_data(data)
-        return catalog.resolve(identity) if catalog.info(identity) is not None else root / identity
+        return catalog.resolve(identity, allow_restore=allow_restore) if catalog.info(identity) is not None else root / identity
     except OSError:
         raise ValueError("附件文件无法读取") from None
     return _checked_file(root, (identity,))[0]

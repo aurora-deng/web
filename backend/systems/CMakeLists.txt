@@ -27,6 +27,10 @@ if(NEBULA_ENABLE_FLEET)
     add_subdirectory(../agent agent)
     add_library(nebula_workflow_sqlite SqliteWorkflowJournal/SqliteWorkflowJournal.cpp)
     target_link_libraries(nebula_workflow_sqlite PUBLIC nebula_fleet_ledger nebula_workflow)
+    add_executable(nebula_study_note_worker
+        ../study/StudyNoteWorker/StudyNoteWorker.cpp
+        ../application/modules/shared/transport/FlatJson/FlatJson.cpp)
+    target_link_libraries(nebula_study_note_worker PRIVATE nebula_study_note_workflow nebula_workflow_sqlite)
     if(TARGET nebula_fleet_edge)
         target_link_libraries(nebula_fleet_edge PRIVATE nebula_workflow_sqlite)
     endif()

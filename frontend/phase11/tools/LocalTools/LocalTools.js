@@ -1,7 +1,7 @@
-import {localToolLabels} from './LocalToolLabels.js?v=4af1763e8245ea0e';
-import {LocalAssistantApi} from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=4af1763e8245ea0e';
-import {toolParameters} from '../../shared/ToolCatalog/ToolParameters.js?v=4af1763e8245ea0e';
-import {showToolResult} from '../../shared/ToolCatalog/ToolResult.js?v=4af1763e8245ea0e';
+import {localToolLabels} from './LocalToolLabels.js?v=a57629ead48a5ad2';
+import {LocalAssistantApi} from '../../shared/LocalAssistantApi/LocalAssistantApi.js?v=a57629ead48a5ad2';
+import {toolParameters} from '../../shared/ToolCatalog/ToolParameters.js?v=a57629ead48a5ad2';
+import {showToolResult} from '../../shared/ToolCatalog/ToolResult.js?v=a57629ead48a5ad2';
 
 const metadata = {
   query_my_profile: {fields:[]},

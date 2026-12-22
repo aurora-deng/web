@@ -210,6 +210,8 @@ def run(args):
     from backend.agent.tool_runtime.control import ControlStore
     control_enabled = os.environ.get('WEB_AGENT_CONTROL_ENABLE') == '1'
     control_fleet = control_bridge = None
+    from backend.study.NoteWorkflowService.worker import NativeNoteWorker
+    note_worker = NativeNoteWorker(getattr(args, 'control_note_worker', None), getattr(args, 'control_note_worker_sha256', None))
     if control_enabled and getattr(args, 'control_fleet_ctl', None):
         from backend.agent.tool_runtime.workspace import NativeFleetPort
         from backend.agent.tool_runtime.skills import FleetSimulationBridge
@@ -291,7 +293,7 @@ def run(args):
                 target = urlsplit(self.path)
                 if AgentControl.dispatch(self, args, target, self.server.accounts,
                                          self.server.control, control_fleet, control_bridge,
-                                         allowed_origins, origin_key):
+                                         allowed_origins, origin_key, note_worker):
                     return
                 if frontend is not None and not target.netloc and not target.scheme and (
                     target.path == FRONTEND_PREFIX.rstrip('/') or target.path.startswith(FRONTEND_PREFIX)
@@ -475,6 +477,8 @@ def main():
     parser.add_argument('--control-fleet-agent', type=Path, help='Existing built simulation approval CLI')
     parser.add_argument('--control-fleet-address', default='127.0.0.1:18126')
     parser.add_argument('--control-checkpoint', type=Path, help='Existing Edge checkpoint projection')
+    parser.add_argument('--control-note-worker', type=Path, help='Existing built study-note worker; no automatic download')
+    parser.add_argument('--control-note-worker-sha256', help='Exact SHA-256 for the approved study-note worker')
     args = parser.parse_args()
     if any((args.control_fleet_ctl, args.control_fleet_agent, args.control_checkpoint)) and not all((args.control_fleet_ctl, args.control_fleet_agent, args.control_checkpoint)):
         parser.error('Fleet integration requires both existing CLIs and a checkpoint projection')

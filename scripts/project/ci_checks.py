@@ -105,6 +105,8 @@ def source_checks(report, observer_http):
         ('postgresActivity', 'tests/project/test_postgres_activity.py'),
         ('modelSelection', 'tests/project/test_model_selection.py'),
         ('modelBenchmark', 'tests/project/test_model_benchmark.py'),
+        ('onnxBusinessProbe', 'tests/project/test_onnx_business_probe.py'),
+        ('onnxBusinessSession', 'tests/project/test_onnx_business_session.py'),
         ('frontendGraph', 'tests/project/test_frontend_graph.py'),
         ('frontendReleaseAssets', 'tests/project/test_frontend_release_assets.py'),
         ('trainingDataGenerator', 'tests/phase11/test_training_data_generator.py'),

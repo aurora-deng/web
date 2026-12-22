@@ -3,12 +3,12 @@
   "path": "frontend/phase11/asset-manifest.json",
   "baseCommit": "861d4dd008bd2c043ea0f7f0be1508c06abcb09d",
   "migrationSha256": "8ea0e64c3fc857a2fd5549f97eeea8f87e8218ea837823c2626821811880c045",
-  "implementationSha256": "513849940fe2bf5a2e883a64637dfdf39c121b8b0102fa6b29fca2d672d5d657",
-  "version": "4af1763e8245ea0e",
-  "nativeFiles": 272,
-  "reason": "Resource version sync for bounded Agent generation lifecycle; preserve historical migration evidence.",
+  "implementationSha256": "017742cdccba9300a5310aaea98a09be7f3cadd0c4ec70cfffd63e33bac4aa26",
+  "version": "a57629ead48a5ad2",
+  "nativeFiles": 273,
+  "reason": "资料摘录持久化工作流面板版本同步；保留原始迁移证据。",
   "previousRelease": {
-    "version": "1de3743b18d828ed",
-    "implementationSha256": "87023d62eda173a4664067349595faa62595204377f6cdf1e0aee5759e7abac0"
+    "version": "4af1763e8245ea0e",
+    "implementationSha256": "513849940fe2bf5a2e883a64637dfdf39c121b8b0102fa6b29fca2d672d5d657"
   }
 }

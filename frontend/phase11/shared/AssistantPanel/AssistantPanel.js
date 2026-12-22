@@ -1,18 +1,18 @@
-import { WebAssistantPanel } from '../WebAssistantPanel/WebAssistantPanel.js?v=4af1763e8245ea0e';
-import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=4af1763e8245ea0e';
-import { openSpeechSettings } from '../SpeechSettings/SpeechSettings.js?v=4af1763e8245ea0e';
-import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=4af1763e8245ea0e';
-import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=4af1763e8245ea0e';
-import { mountAssistantInspector } from './AssistantInspector.js?v=4af1763e8245ea0e';
-import { assistantInference, pollAssistantTask } from '../PersonalAgent/AssistantInference.js?v=4af1763e8245ea0e';
-import { conversationStore, preferenceSite } from '../PersonalAgent/PreferenceStore.js?v=4af1763e8245ea0e';
-import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=4af1763e8245ea0e';
-import { utf8Bytes, completedTurns } from '../PersonalAgent/ContextWindow.js?v=4af1763e8245ea0e';
-import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=4af1763e8245ea0e';
-import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=4af1763e8245ea0e';
-import { icon } from '../DesignSystem/Icon.js?v=4af1763e8245ea0e';
-import { VoiceInput } from '../VoiceInput/VoiceInput.js?v=4af1763e8245ea0e';
-import {readAssistantPolicy,saveAssistantPolicy,policyMenu,renderPolicyButtons,policyGuidance,canWrite} from './AssistantPolicy.js?v=4af1763e8245ea0e';
+import { WebAssistantPanel } from '../WebAssistantPanel/WebAssistantPanel.js?v=a57629ead48a5ad2';
+import { LocalAssistantApi } from '../LocalAssistantApi/LocalAssistantApi.js?v=a57629ead48a5ad2';
+import { openSpeechSettings } from '../SpeechSettings/SpeechSettings.js?v=a57629ead48a5ad2';
+import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=a57629ead48a5ad2';
+import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=a57629ead48a5ad2';
+import { mountAssistantInspector } from './AssistantInspector.js?v=a57629ead48a5ad2';
+import { assistantInference, pollAssistantTask } from '../PersonalAgent/AssistantInference.js?v=a57629ead48a5ad2';
+import { conversationStore, preferenceSite } from '../PersonalAgent/PreferenceStore.js?v=a57629ead48a5ad2';
+import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=a57629ead48a5ad2';
+import { utf8Bytes, completedTurns } from '../PersonalAgent/ContextWindow.js?v=a57629ead48a5ad2';
+import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=a57629ead48a5ad2';
+import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=a57629ead48a5ad2';
+import { icon } from '../DesignSystem/Icon.js?v=a57629ead48a5ad2';
+import { VoiceInput } from '../VoiceInput/VoiceInput.js?v=a57629ead48a5ad2';
+import {readAssistantPolicy,saveAssistantPolicy,policyMenu,renderPolicyButtons,policyGuidance,canWrite} from './AssistantPolicy.js?v=a57629ead48a5ad2';
 const node=(tag,text='',className='')=>{const e=document.createElement(tag);e.textContent=text;if(className)e.className=className;return e;};
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');
 /** 小研的两个入口共享本机对话目录，已有的两类会话各自保留。 */
@@ -20,7 +20,7 @@ export class AssistantPanel {
   constructor(host,{surface='sidebar',close}={}){
     this.host=host;this.surface=surface;this.close=close;this.api=new LocalAssistantApi();this.thread='';this.generation='';this.polling=false;this.disposed=false;this.shortcut='Alt+j';
     this.policy=readAssistantPolicy();
-    if(!document.getElementById('nebula-assistant-style')){const css=document.createElement('link');css.id='nebula-assistant-style';css.rel='stylesheet';css.href='/phase11/shared/AssistantPanel/AssistantPanel.css?v=4af1763e8245ea0e';document.head.append(css);}
+    if(!document.getElementById('nebula-assistant-style')){const css=document.createElement('link');css.id='nebula-assistant-style';css.rel='stylesheet';css.href='/phase11/shared/AssistantPanel/AssistantPanel.css?v=a57629ead48a5ad2';document.head.append(css);}
     host.classList.add('private-assistant');
     host.innerHTML=`
       <header class="assistant-heading">
@@ -241,7 +241,7 @@ export class AssistantPanel {
     document.body.append(dialog);
     dialog.showModal();
     try {
-      const {mountMcpWorkspace}=await import('../../settings/McpWorkspace/McpWorkspace.js?v=4af1763e8245ea0e');
+      const {mountMcpWorkspace}=await import('../../settings/McpWorkspace/McpWorkspace.js?v=a57629ead48a5ad2');
       await mountMcpWorkspace(host,reload,{signal:life.signal,onResult:(task,text)=>{
         const attachment='以下是 MCP 工具 '+task.server+'/'+task.tool+' 返回的参考资料。请根据我的问题解读其中的数据。\n'+text;
         const draft=this.input.value;
@@ -287,7 +287,7 @@ export class AssistantPanel {
   }
   async mountToolChoices(host,life){
     try{
-      const {toolPicker,openToolDialog}=await import('../ToolCatalog/ToolPicker.js?v=4af1763e8245ea0e');
+      const {toolPicker,openToolDialog}=await import('../ToolCatalog/ToolPicker.js?v=a57629ead48a5ad2');
       if(life.signal.aborted)return;
       await toolPicker(host,{signal:life.signal,allowWrite:canWrite(this.policy),onChoose:(spec,catalog)=>{
         if(spec.effect!=='read')this.requireWrite();
@@ -579,4 +579,4 @@ export class AssistantPanel {
   }
   dispose(){this.inspector?.dispose();this.disposed=true;this.voice?.dispose();this.toolPickerLife?.abort();this.toolDialog?.close();this.turnController?.abort();this.pollController?.abort();this.agent?.dispose();this.preferenceDialog?.close();this.browserAiDialog?.close();this.mcpDialog?.close();this.web?.dispose();}
 }
-export { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=4af1763e8245ea0e';
+export { mountGlobalAssistant } from '../AssistantLauncher/AssistantLauncher.js?v=a57629ead48a5ad2';

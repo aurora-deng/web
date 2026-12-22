@@ -151,6 +151,28 @@ class ControlStore:
             self.event(db,actor,identity,"model_"+state)
         return self.get(actor,identity)
 
+    def reconcile_note(self, actor, identity, reader):
+        """Explicit receipt verification; never invokes or replays the write."""
+        item = self.get(actor, identity)
+        if item['operation'] != 'study.note.save':
+            raise ToolError('denied')
+        if item['state'] == 'succeeded':
+            return item
+        if item['state'] != 'uncertain':
+            raise ToolError('conflict')
+        result = reader(item['parameters'])
+        value = result.get('value', {})
+        if (result.get('ok') is not True or value.get('state') != 'succeeded' or
+                any(value.get(k) != item['parameters'][k] for k in ('runId', 'revision', 'draftId')) or
+                not value.get('receipt', {}).get('receiptId')):
+            return item
+        with self.connect() as db:
+            changed = db.execute("UPDATE control_requests SET state='succeeded',result=? WHERE id=? AND actor=? AND state='uncertain'",
+                                 (encode(result).decode(), identity, actor)).rowcount
+            if changed:
+                self.event(db, actor, identity, 'note_receipt_verified')
+        return self.get(actor, identity)
+
     def stage(self, actor, skill, version, parameters, artifact):
         identity = uuid4().hex
         with self.connect() as db:

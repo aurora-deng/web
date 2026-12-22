@@ -20,6 +20,10 @@ if(TARGET nebula_workflow_sqlite)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/study_note_workflow.py"
             $<TARGET_FILE:nebula_study_note_workflow_contract>)
     set_tests_properties(nebula_study_note_workflow_contract PROPERTIES TIMEOUT 90 LABELS cpp-systems)
+    add_test(NAME nebula_study_note_bridge_contract
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../project/test_note_workflow_service.py"
+            --worker $<TARGET_FILE:nebula_study_note_worker>)
+    set_tests_properties(nebula_study_note_bridge_contract PROPERTIES TIMEOUT 120 LABELS cpp-systems)
     add_executable(nebula_workflow_recovery WorkflowRecovery/WorkflowRecovery.cpp)
     target_link_libraries(nebula_workflow_recovery PRIVATE nebula_workflow_sqlite)
     add_test(NAME nebula_workflow_recovery

@@ -1,4 +1,4 @@
-import { makeStoredZip } from './OverleafPackage.js?v=4af1763e8245ea0e';
+import { makeStoredZip } from './OverleafPackage.js?v=a57629ead48a5ad2';
 
 const MAX_PAGES = 10;
 const MAX_PNG_BYTES = 12 * 1024 * 1024;
@@ -12,8 +12,8 @@ function png(canvas) {
 }
 
 export async function renderResumePages(file, {signal, onProgress}) {
-  const pdf = await import('../vendor/pdfjs-6.5.438/pdf.min.js?v=4af1763e8245ea0e');
-  pdf.GlobalWorkerOptions.workerSrc = '/phase11/vendor/pdfjs-6.5.438/pdf.worker.min.js?v=4af1763e8245ea0e';
+  const pdf = await import('../vendor/pdfjs-6.5.438/pdf.min.js?v=a57629ead48a5ad2');
+  pdf.GlobalWorkerOptions.workerSrc = '/phase11/vendor/pdfjs-6.5.438/pdf.worker.min.js?v=a57629ead48a5ad2';
   const data = new Uint8Array(await file.arrayBuffer());
   signal.throwIfAborted();
   const root = '/phase11/vendor/pdfjs-6.5.438/';

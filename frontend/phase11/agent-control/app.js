@@ -53,6 +53,7 @@ function parametersFor(name) {
 }
 async function api(path, body, signal) {
   const options = {credentials: "same-origin", headers: {Accept: "application/json"}};
+  if(access)options.headers['X-Nebula-Expected-Actor']=String(access.id);
   if (body !== undefined) {
     options.method = "POST";
     options.headers["Content-Type"] = "application/json";
@@ -154,6 +155,9 @@ async function refresh() {
     row.className = "proposal"; text.textContent = `写入申请 · ${item.operation} · ${states[item.state] || item.state}`;
     small.textContent = `${item.id} · 到期 ${new Date(item.expires * 1000).toLocaleString()}`; text.append(small); row.append(text);
     metadata(row, {actor: item.actor, parameters: item.parameters, reason: item.reason, result: item.result});
+    if(item.operation==='study.note.save'){
+      const draft=document.createElement('pre');draft.textContent=item.parameters.title+'\n\n'+item.parameters.content;draft.setAttribute('aria-label','待审批资料摘录草稿');row.append(draft);
+    }
     const controls = document.createElement("div"); controls.className = "actions";
     const own = item.actor === String(access?.id);
     if (item.state === "approved" && own) controls.append(button("执行已批准申请", async () => { show(await api("execute", {requestId: item.id})); await refresh(); }));
@@ -232,6 +236,7 @@ async function load() {
     if (access.administrator) addAiPanel();
     await refresh();
     showWorkspace(true);$("control-access-status").textContent="已核验当前账号的专属控制台权限。";
+    mountNoteWorkflow();
   } catch (error) { access = null; showWorkspace(false);fail(error);$("control-access-status").textContent="控制台未开放或当前账号未获授权，可通过上方导航返回其他功能。";$("status").textContent = "控制中心未就绪，请检查 Nebula 登录、专属权限和网关连接。"; updateActions(); }
 }
 $("plan").onclick = () => run(true);
@@ -248,6 +253,31 @@ if(typeof window!=="undefined"){
 }
 load();
 
+function mountNoteWorkflow(){
+  if(!access||!document.createElement('section').addEventListener)return;
+  const owner=String(access.id);
+  let notePanel;
+  const guard=async signal=>{
+    try{
+      const verified=await api('access',undefined,signal);
+      if(!access||String(verified.id)!==owner)throw Error('账号已变化');
+    }catch{access=null;showWorkspace(false);notePanel?.dispose();throw Error('账号或权限已变化，请重新打开控制台');}
+  };
+  const bound=async(path,body,signal)=>{
+    await guard(signal);
+    try{return await api(path,body,signal);}finally{await guard(signal);}
+  };
+  import('../shared/AgentRuntime/NoteWorkflowPanel.js?v=a57629ead48a5ad2').then(({mountNoteWorkflowPanel})=>{
+    if(!access||String(access.id)!==owner)return;
+    notePanel=mountNoteWorkflowPanel($('control-workspace'),{
+      isCurrent:()=>!!access&&String(access.id)===owner,
+      api:async(path,body,signal)=>bound('note/'+path,body,signal),
+      execute:async(requestId,signal)=>bound('execute',{requestId},signal),
+      onRefresh:refresh,
+    });
+  }).catch(()=>{if(access&&String(access.id)===owner)$('control-access-status').textContent='笔记工作流面板未能加载，其他控制功能仍可使用。';});
+}
+
 // Account ownership is known before any local workflow draft is read or saved.
 function mountWorkflow(){
 if (access && globalThis.NebulaWorkflowCanvas && $("workflow-canvas-root")) {
@@ -258,7 +288,7 @@ if (access && globalThis.NebulaWorkflowCanvas && $("workflow-canvas-root")) {
       if (output) output.textContent = JSON.stringify(definition, null, 2);
     },
   });
-  import('../shared/AgentRuntime/VisualWorkflowPanel.js?v=4af1763e8245ea0e').then(({mountVisualWorkflowPanel})=>{
+  import('../shared/AgentRuntime/VisualWorkflowPanel.js?v=a57629ead48a5ad2').then(({mountVisualWorkflowPanel})=>{
     if(!access||String(access.id)!==owner)return;
     mountVisualWorkflowPanel($("workflow-canvas-root").parentElement,{owner,definition:()=>canvas.getDefinition(),setDefinition:value=>canvas.setDefinition(value),onState:event=>canvas.setNodeState(event.nodeId,event.state),skills:()=>catalog,
       invokeSkill:async(spec,parameters,signal)=>{const verified=await api('access',undefined,signal);if(String(verified.id)!==owner)throw Error('账号已变化');return api('invoke',{skillId:spec.name,version:spec.version,parameters},signal);}});
