@@ -117,6 +117,7 @@ def source_checks(report, observer_http):
         ('scriptUtilitiesLayout', 'tests/project/test_script_utilities_layout.py'),
         ('dailyOnnxWorker', 'tests/project/test_daily_onnx_worker.py'),
         ('yantuQuestionWorkflow', 'tests/client/yantu_question_workflow_test.py'),
+        ('yantuFilenameCompatibility', 'tests/client/yantu_filename_test.py'),
         ('yantuAccountWorkspace', 'tests/client/yantu_account_workspace_test.py'),
         ('crawlerPolicy', '-m', 'unittest', 'discover', '-s', 'tests/project', '-p', 'test_crawler_policy.py'),
         ('readerAudio', '-m', 'unittest', 'discover', '-s', 'tests/project', '-p', 'test_reader_audio.py'),

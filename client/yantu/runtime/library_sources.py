@@ -13,6 +13,7 @@ import stat
 import threading
 from functools import lru_cache
 from pathlib import Path, PureWindowsPath
+from data_guard import is_reserved_windows_name
 
 
 SAFE_ID = re.compile(r"[A-Za-z0-9_.-]{1,100}")
@@ -25,14 +26,14 @@ _CATALOG_LOCK = threading.Lock()
 
 def _valid_id(value):
     return (isinstance(value, str) and bool(SAFE_ID.fullmatch(value))
-            and not value.endswith(".") and not PureWindowsPath(value).is_reserved())
+            and not value.endswith(".") and not is_reserved_windows_name(value))
 
 
 def _component(value):
     return (isinstance(value, str) and bool(value) and value not in {".", ".."}
             and not re.search(r'[\\/:*?"<>|\x00-\x1f\x7f]', value)
             and not value.endswith((".", " "))
-            and not PureWindowsPath(value).is_reserved())
+            and not is_reserved_windows_name(value))
 
 
 def _integer(value, minimum=0):

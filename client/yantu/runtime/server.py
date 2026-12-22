@@ -22,7 +22,8 @@ from datetime import datetime
 from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
+from data_guard import is_reserved_windows_name
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 from desktop_runtime import DesktopOwnerService, desktop_api
 
@@ -77,7 +78,7 @@ def safe_file_name(value):
 
 
 def valid_file_id(value):
-    return isinstance(value, str) and bool(SAFE_ID.fullmatch(value)) and not value.endswith(".") and not PureWindowsPath(value).is_reserved()
+    return isinstance(value, str) and bool(SAFE_ID.fullmatch(value)) and not value.endswith(".") and not is_reserved_windows_name(value)
 
 
 class Storage:

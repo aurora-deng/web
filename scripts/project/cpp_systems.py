@@ -55,6 +55,8 @@ def main():
     evidence = {
         "revision": subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),
         "config": args.config,
+        "pythonVersion": sys.version.split()[0],
+        "pythonPinnedToLauncher": True,
         "sanitizer": args.sanitizer,
         "grpc": args.with_grpc,
         "nav2": args.with_nav2,
@@ -75,6 +77,7 @@ def main():
         env["PATH"] = str(args.prefix.resolve() / "bin") + os.pathsep + env["PATH"]
     cache = [
         f"-DCMAKE_BUILD_TYPE={args.config}",
+        f"-DPython3_EXECUTABLE:FILEPATH={sys.executable}",
         "-DBUILD_TESTING=ON",
         "-DNEBULA_ENABLE_FLEET=ON",
         f"-DNEBULA_FLEET_GRPC={'ON' if args.with_grpc else 'OFF'}",
