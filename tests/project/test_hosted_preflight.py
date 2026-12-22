@@ -20,6 +20,27 @@ class HostedPreflight(unittest.TestCase):
         self.assertFalse(result['installsDependencies'])
         self.assertFalse(result['servicesStarted'])
         self.assertFalse(result['selfHostedRunnerRequired'])
+        self.assertEqual(result['prerequisiteStates']['onnx-sdk-root'], 'not-configured')
+        self.assertEqual(result['prerequisiteStates']['postgres-runtime-tools'], 'not-configured')
+
+    def test_native_distinguishes_unconfigured_missing_and_present_without_echoing_paths(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'include').mkdir()
+            (root / 'lib').mkdir()
+            cache = root / 'native.cmake'
+            cache.write_text('fixture only; not executed')
+            env = {'WEB_CI_ONNX_ROOT': str(root), 'WEB_CI_SHERPA_ROOT': str(root / 'missing'),
+                   'NATIVE_CACHE': str(cache), 'PG_PREFIX': str(root / 'postgres')}
+            with patch.object(hosted.shutil, 'which', return_value=None):
+                result = hosted.collect('native', env)
+            self.assertEqual(result['prerequisiteStates']['onnx-sdk-root'], 'present')
+            self.assertEqual(result['prerequisiteStates']['sherpa-sdk-root'], 'missing')
+            self.assertEqual(result['prerequisiteStates']['rocketmq-sdk-root'], 'not-configured')
+            self.assertEqual(result['prerequisiteStates']['postgres-runtime-tools'], 'missing')
+            self.assertNotIn(str(root), json.dumps(result))
+            self.assertFalse(result['installsDependencies'])
+            self.assertIsInstance(result['resources']['freeDiskBytes'], int)
 
     def test_fleet_requires_all_real_protocol_libraries(self):
         with patch.object(hosted.sys, 'platform', 'linux'), patch.object(hosted.shutil, 'which', return_value='/fixture/tool'), \

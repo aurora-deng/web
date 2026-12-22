@@ -11,6 +11,7 @@
         "cpp-systems",
         "browser",
         "fleet-grpc",
+        "native-preflight",
         "business",
         "native",
         "windows-desktop",
@@ -83,6 +84,17 @@
       ]
     },
     {
+      "id": "native-preflight",
+      "path": ".github/workflows/verify-native-preflight.yml",
+      "kind": "reusable",
+      "jobs": ["native-preflight"],
+      "manualOnly": true,
+      "effects": "read-only-preflight",
+      "inputs": {},
+      "requires": [],
+      "requestInputs": ["run_native"]
+    },
+    {
       "id": "native",
       "path": ".github/workflows/verify-native.yml",
       "kind": "reusable",
@@ -93,7 +105,8 @@
       "effects": "isolated-test-writes",
       "inputs": {},
       "requires": [
-        "business"
+        "business",
+        "native-preflight"
       ],
       "requestInputs": [
         "run_native"

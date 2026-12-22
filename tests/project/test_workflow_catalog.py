@@ -23,7 +23,7 @@ class WorkflowCatalog(unittest.TestCase):
         result = policy.check(self.catalog, self.sources)
         self.assertTrue(result['passed'])
         self.assertGreater(result['reusable'], 1)
-        self.assertEqual(set(result['manualLanes']), {'native', 'fleet-grpc', 'windows-desktop', 'centos-environment'})
+        self.assertEqual(set(result['manualLanes']), {'native-preflight', 'native', 'fleet-grpc', 'windows-desktop', 'centos-environment'})
 
     def test_new_workflow_registers_without_engine_or_fixed_count_changes(self):
         path = '.github/workflows/verify-extra-contract.yml'
@@ -35,8 +35,8 @@ class WorkflowCatalog(unittest.TestCase):
         next(row for row in self.catalog['workflows'] if row['id'] == 'ci')['jobs'].append('extra-contract')
         self.sources[self.caller] += '\n  extra-contract:\n    uses: ./' + path + '\n'
         self.sources[self.caller] = self.sources[self.caller].replace(
-            'needs: [source, cpp-systems, browser, fleet-grpc, business, native, windows-desktop, centos-environment]',
-            'needs: [source, cpp-systems, browser, fleet-grpc, business, native, windows-desktop, centos-environment, extra-contract]')
+            'needs: [source, cpp-systems, browser, fleet-grpc, native-preflight, business, native, windows-desktop, centos-environment]',
+            'needs: [source, cpp-systems, browser, fleet-grpc, native-preflight, business, native, windows-desktop, centos-environment, extra-contract]')
         result = policy.check(self.catalog, self.sources)
         self.assertEqual(result['workflows'], len(self.catalog['workflows']))
 
@@ -74,8 +74,16 @@ class WorkflowCatalog(unittest.TestCase):
         self.reject('secret inheritance')
 
     def test_business_and_native_dependencies_cannot_be_lost(self):
-        self.sources[self.caller] = self.sources[self.caller].replace('    needs: business\n', '')
-        self.reject('required lane dependencies')
+        original = self.sources[self.caller]
+        for remaining in ('business', 'native-preflight'):
+            self.sources[self.caller] = original.replace('    needs: [business, native-preflight]\n',
+                                                       '    needs: ' + remaining + '\n')
+            self.reject('required lane dependencies')
+
+    def test_native_preflight_can_start_before_business_build(self):
+        definitions = policy.jobs(self.sources[self.caller])
+        self.assertEqual(policy.needs(definitions['native-preflight']), [])
+        self.assertEqual(policy.needs(definitions['native']), ['business', 'native-preflight'])
 
     def test_dependency_cycles_and_missing_nodes_are_rejected(self):
         for graph in ({'a': ['b'], 'b': ['a']}, {'a': ['missing']}):
@@ -104,8 +112,8 @@ class WorkflowCatalog(unittest.TestCase):
     def test_summary_cannot_hide_a_lane_or_skip_after_failure(self):
         original = dict(self.sources)
         self.sources[self.caller] = self.sources[self.caller].replace(
-            'needs: [source, cpp-systems, browser, fleet-grpc, business, native, windows-desktop, centos-environment]',
-            'needs: [source, cpp-systems, fleet-grpc, business, native, windows-desktop, centos-environment]')
+            'needs: [source, cpp-systems, browser, fleet-grpc, native-preflight, business, native, windows-desktop, centos-environment]',
+            'needs: [source, cpp-systems, fleet-grpc, native-preflight, business, native, windows-desktop, centos-environment]')
         self.reject('depend on every lane')
         self.sources = original
         self.sources[self.caller] = self.sources[self.caller].replace('    if: always()\n', '', 1)
