@@ -13,6 +13,8 @@ ROOT = Path(__file__).resolve().parents[2]
 def collect(lane, environment=None):
     env = os.environ if environment is None else environment
     checks = {}
+    prerequisites = {}
+    resources = {}
     for tool in ('cmake', 'g++'):
         checks[tool] = bool(shutil.which(tool))
     if lane == 'windows':
@@ -35,11 +37,26 @@ def collect(lane, environment=None):
         if lane == 'native':
             for name in ('ONNX', 'SHERPA', 'ROCKETMQ'):
                 prefix = env.get('WEB_CI_' + name + '_ROOT')
-                checks[name.lower() + '-sdk-root'] = bool(prefix and (Path(prefix) / 'include').is_dir()
+                key = name.lower() + '-sdk-root'
+                checks[key] = bool(prefix and (Path(prefix) / 'include').is_dir()
                     and any((Path(prefix) / folder).is_dir() for folder in ('lib', 'lib64')))
+                prerequisites[key] = 'not-configured' if not prefix else 'present' if checks[key] else 'missing'
             cache = env.get('NATIVE_CACHE')
             checks['native-cmake-cache'] = bool(cache and Path(cache).is_file())
+            prerequisites['native-cmake-cache'] = 'not-configured' if not cache else 'present' if checks['native-cmake-cache'] else 'missing'
+            postgres = env.get('PG_PREFIX')
+            checks['postgres-runtime-tools'] = bool(postgres and all((Path(postgres) / 'bin' / name).is_file()
+                for name in ('initdb', 'pg_ctl', 'psql', 'createdb')))
+            prerequisites['postgres-runtime-tools'] = 'not-configured' if not postgres else 'present' if checks['postgres-runtime-tools'] else 'missing'
+            resources['freeDiskBytes'] = shutil.disk_usage(ROOT).free
+            memory = Path('/proc/meminfo')
+            if sys.platform.startswith('linux') and memory.is_file():
+                for line in memory.read_text(encoding='ascii').splitlines():
+                    if line.startswith('MemAvailable:'):
+                        resources['availableMemoryBytes'] = int(line.split()[1]) * 1024
+                        break
     return {'schema': 1, 'lane': lane, 'passed': all(checks.values()), 'checks': checks,
+            'prerequisiteStates': prerequisites, 'resources': resources,
             'missing': sorted(name for name, present in checks.items() if not present),
             'installsDependencies': False, 'servicesStarted': False,
             'revision': env.get('GITHUB_SHA'), 'selfHostedRunnerRequired': False}

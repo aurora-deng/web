@@ -1,0 +1,35 @@
+name: Verify native prerequisites
+
+# 只读前置检查提前反馈；完整Native仍保留业务关卡和独立Runner上的二次检查。
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  native-preflight:
+    if: github.event_name == 'workflow_dispatch'
+    name: Native prerequisite audit
+    runs-on: ubuntu-24.04
+    environment: isolated-ci
+    timeout-minutes: 3
+    env:
+      PG_PREFIX: ${{ vars.WEB_CI_POSTGRES_PREFIX }}
+      NATIVE_CACHE: ${{ vars.WEB_CI_NATIVE_CACHE }}
+      WEB_CI_ONNX_ROOT: ${{ vars.WEB_CI_ONNX_ROOT }}
+      WEB_CI_SHERPA_ROOT: ${{ vars.WEB_CI_SHERPA_ROOT }}
+      WEB_CI_ROCKETMQ_ROOT: ${{ vars.WEB_CI_ROCKETMQ_ROOT }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check installed prerequisites without provisioning
+        run: python3 scripts/project/hosted_preflight.py --lane native --output build-function3/native-early-preflight.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: native-preflight-${{ github.run_attempt }}
+          path: build-function3/native-early-preflight.json
+          if-no-files-found: error
+          retention-days: 7

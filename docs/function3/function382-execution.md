@@ -227,3 +227,15 @@ GitHub官方MCP核对的最新[托管运行](https://github.com/aurora-deng/web/
 该轮源码检查（Windows/Linux）、Linux C++内存/线程检测和音视频浏览器回归通过，Windows C++桥接关卡失败，未将整轮标为通过。失败日志确认CMake自动选中了Python 3.15.3，旧`PureWindowsPath.is_reserved()`已经移除，32项桥接测试有2项在资料读取中报错；启动脚本本身使用的则是Python 3.12.10。
 
 兼容修复统一了4处模块的单文件名设备保留名判断，保留原有字符、路径和尾点/空格限制；不依赖已移除的pathlib接口。CMake显式使用启动脚本对应的Python解释器，并在证据中只记录版本，不输出本机解释器绝对路径。新增文件名回归5项，原关卡配置回归6项，本地真实执行器32项、Edge笔记工作流7组、学习工作区回归均通过。没有安装、升级Python或改动原学习资料；修复后的托管结果需另行核对，不覆盖原失败证据。
+
+## 兼容修复托管通过 · Native前置依赖未通过
+
+Git命令行写入再次遇到连接故障，本地修复提交`11d656d69669ad2fc4e50e4dd3c8c185ae00a0e0`保留，随后通过已授权的官方GitHub MCP将同一9项修复提交到`Function3.8.1`，远端提交为`afa28463b95d7fba8c20a2e4c220873a3efd5c9f`。MCP核对30个根目录条目的摘要均与本地修复一致；最后两个提交的历史归并仍待Git连接恢复，不做强制重置或覆盖。
+
+该源码的[自动验收](https://github.com/aurora-deng/web/actions/runs/51049255200)最终成功：9个已选作业通过，0失败；Native、Fleet、Windows桌面打包、CentOS环境4个扩展关卡未运行。Windows日志确认CMake实际使用Python 3.12.10，14项CTest和7组笔记浏览器场景通过。本地完整源码93组通过。没有据此发布Release或部署原客户端。
+
+随后显式选择Native，执行[原生前置验收](https://github.com/aurora-deng/web/actions/runs/51094900272)。原先通过的源码、浏览器与业务关卡继续通过，Native在前置检查中失败：缺少`grpc++`、`protobuf`、`libcurl`、`libsodium`检查条件，以及原生CMake缓存、ONNX、Sherpa和RocketMQ SDK配置。没有安装依赖、启动服务或载入模型。不同作业使用独立Runner，业务作业中安装的已批准包不能自动供Native作业使用。
+
+本轮将只读Native前置检查提前为独立的手动关卡，3分钟上限；完整Native仍同时依赖业务关卡与该前置关卡，并在自身Runner再次检查依赖。汇总必须覆盖新关卡，缺失、失败或被错误跳过均不能放行；检查成功也不能替代完整Native构建。检查只报告`not-configured`、`missing`、`present`及可用内存/空间，不输出配置目录或凭据。新增PostgreSQL运行工具检查，避免只有libpq开发包就误判可运行数据库验收。
+
+两个已安装ONNX库的只读符号检查显示最高GLIBC需求分别为2.27、2.28，没有执行库或加载模型；这只说明这两份库的符号需求未超出VM的glibc 2.34，不能代替完整依赖加载、业务接口和质量验收。Native依赖安装、SDK下载、兼容制品及VM运行仍需后续单独准入，Ollama和公网视频继续暂缓。

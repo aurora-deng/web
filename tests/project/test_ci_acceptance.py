@@ -14,7 +14,7 @@ class Acceptance(unittest.TestCase):
     def setUp(self):
         self.catalog = json.loads((ROOT / '.github/workflow-catalog.json').read_text(encoding='utf-8'))
         self.results = {name: {'result': 'success'} for name in ('source', 'cpp-systems', 'browser', 'business')}
-        self.results.update({name: {'result': 'skipped'} for name in ('native', 'fleet-grpc', 'windows-desktop', 'centos-environment')})
+        self.results.update({name: {'result': 'skipped'} for name in ('native-preflight', 'native', 'fleet-grpc', 'windows-desktop', 'centos-environment')})
 
     def check(self, event='push', inputs=None):
         return evaluate(self.catalog, self.results, event, inputs or {})
@@ -22,7 +22,7 @@ class Acceptance(unittest.TestCase):
     def test_push_covers_automatic_suites_and_records_optional_skips(self):
         result = self.check()
         self.assertTrue(result['passed'])
-        self.assertEqual(set(result['notRun']), {'native', 'fleet-grpc', 'windows-desktop', 'centos-environment'})
+        self.assertEqual(set(result['notRun']), {'native-preflight', 'native', 'fleet-grpc', 'windows-desktop', 'centos-environment'})
         self.assertFalse(result['productionDeployed'])
 
     def test_each_automatic_failure_cancel_or_skip_is_rejected(self):
@@ -42,9 +42,15 @@ class Acceptance(unittest.TestCase):
         inputs = {'run_native': True, 'run_business': False, 'run_fleet': False}
         self.assertFalse(self.check('workflow_dispatch', inputs)['passed'])
         self.results['native']['result'] = 'success'
+        self.assertFalse(self.check('workflow_dispatch', inputs)['passed'])
+        self.results['native-preflight']['result'] = 'success'
         self.assertTrue(self.check('workflow_dispatch', inputs)['passed'])
         self.results['business']['result'] = 'skipped'
         self.assertFalse(self.check('workflow_dispatch', inputs)['passed'])
+
+    def test_native_preflight_success_cannot_replace_the_native_build(self):
+        self.results['native-preflight']['result'] = 'success'
+        self.assertFalse(self.check('workflow_dispatch', {'run_native': True})['passed'])
 
     def test_business_is_automatic_and_fleet_still_requires_dispatch(self):
         self.assertTrue(self.check('workflow_dispatch', {'run_business': False})['passed'])

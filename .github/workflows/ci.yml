@@ -50,12 +50,16 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.run_fleet
     uses: ./.github/workflows/verify-fleet-grpc.yml
 
+  native-preflight:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_native
+    uses: ./.github/workflows/verify-native-preflight.yml
+
   business:
     needs: source
     uses: ./.github/workflows/verify-business.yml
 
   native:
-    needs: business
+    needs: [business, native-preflight]
     if: github.event_name == 'workflow_dispatch' && inputs.run_native
     uses: ./.github/workflows/verify-native.yml
 
@@ -70,7 +74,7 @@ jobs:
 
   acceptance:
     if: always()
-    needs: [source, cpp-systems, browser, fleet-grpc, business, native, windows-desktop, centos-environment]
+    needs: [source, cpp-systems, browser, fleet-grpc, native-preflight, business, native, windows-desktop, centos-environment]
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
