@@ -40,10 +40,13 @@ class CppSystemsGate(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nebula-gate-") as directory:
             calls = self.invoke(Path(directory), self.baseline | {"nebula_workflow_journal_capacity"})
             self.assertEqual(len(calls), 3)
+            self.assertIn(f'-DPython3_EXECUTABLE:FILEPATH={sys.executable}', calls[0].args[0])
             self.assertEqual(calls[-1].args[0][0], "ctest")
             evidence = json.loads((Path(directory) / "cpp-systems-evidence.json").read_text())
             self.assertTrue(evidence["passed"])
             self.assertEqual(evidence['revision'], 'a' * 40)
+            self.assertEqual(evidence['pythonVersion'], sys.version.split()[0])
+            self.assertIs(evidence['pythonPinnedToLauncher'], True)
             self.assertIn("nebula_workflow_journal_capacity", evidence["tests"])
 
     def test_missing_multi_workflow_coverage_is_failure(self):

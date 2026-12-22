@@ -42,7 +42,8 @@ import threading
 import time
 import zipfile
 from dataclasses import dataclass
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
+from data_guard import is_reserved_windows_name
 
 
 class DesktopError(ValueError):
@@ -160,7 +161,7 @@ def verify_backup(data, result):
                 except ValueError as error:
                     raise DesktopError('Upgrade blocked: invalid external resource reference') from error
                 continue
-            if not identity or len(identity) > 240 or identity.endswith('.') or PureWindowsPath(identity).is_reserved() or any(character not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-' for character in identity) or info.get('path') != 'files/' + identity:
+            if not identity or len(identity) > 240 or identity.endswith('.') or is_reserved_windows_name(identity) or any(character not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-' for character in identity) or info.get('path') != 'files/' + identity:
                 raise DesktopError('Upgrade blocked: invalid attachment entry')
             expected.add(info['path'])
             with archive.open(info['path']) as stream:

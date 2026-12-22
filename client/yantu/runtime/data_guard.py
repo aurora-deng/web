@@ -13,10 +13,19 @@ import time
 import zipfile
 from contextlib import contextmanager
 from datetime import datetime
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 
 
 RESOURCE_NOTICE = "外部资源库原件不在学习 ZIP 中；请独立保存资源库副本，换电脑后需重新连接资源库。"
+_WINDOWS_DEVICES = frozenset({'CON', 'PRN', 'AUX', 'NUL', 'CONIN$', 'CONOUT$'}
+                            | {prefix + digit for prefix in ('COM', 'LPT')
+                               for digit in '123456789¹²³'})
+
+
+def is_reserved_windows_name(value):
+    """单个文件名的设备保留名；路径、字符与尾点/空格仍由原调用规则检查。"""
+    return (not isinstance(value, str)
+            or value.partition('.')[0].rstrip(' ').upper() in _WINDOWS_DEVICES)
 
 
 def validate_resource_reference(identity, info):
@@ -24,7 +33,7 @@ def validate_resource_reference(identity, info):
     allowed = {'id', 'name', 'type', 'size', 'sha256', 'pageCount',
                'library', 'backupMode', 'storage', 'included'}
     if (not isinstance(identity, str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,100}', identity)
-            or identity.endswith('.') or PureWindowsPath(identity).is_reserved()
+            or identity.endswith('.') or is_reserved_windows_name(identity)
             or not isinstance(info, dict) or set(info) - allowed
             or info.get('id') != identity or info.get('storage') != 'resource-library'
             or info.get('included') is not False):
@@ -32,7 +41,7 @@ def validate_resource_reference(identity, info):
     name, mime = info.get('name'), info.get('type')
     if (not isinstance(name, str) or not name or name in {'.', '..'}
             or re.search(r'[\\/:*?"<>|\x00-\x1f\x7f]', name)
-            or name.endswith(('.', ' ')) or PureWindowsPath(name).is_reserved()
+            or name.endswith(('.', ' ')) or is_reserved_windows_name(name)
             or not isinstance(mime, str) or not mime
             or re.search(r'[\x00-\x1f\x7f]', mime)
             or ':' in mime or '\\' in mime or mime.startswith('/')
