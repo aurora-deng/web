@@ -49,6 +49,7 @@ def source_checks(report, observer_http):
         ('desktopLauncher', 'tests/client/test_desktop_launcher.py'),
         ('desktopLifecycle', 'tests/client/test_desktop_process_poll.py'),
         ('desktopPackage', 'tests/client/test_desktop_package.py'),
+        ('desktopMcpIdentity', 'tests/client/test_mcp_desktop_gate.py'),
         ('releaseCandidate', 'tests/project/test_release_candidate.py'),
         ('hostedPreflight', 'tests/project/test_hosted_preflight.py'),
         ('hostedWindows', 'tests/project/test_hosted_windows.py'),

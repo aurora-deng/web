@@ -11,6 +11,8 @@ import io
 import json
 from pathlib import Path
 import queue
+import re
+import shutil
 import ssl
 import subprocess
 import sys
@@ -23,20 +25,72 @@ from desktop_server_e2e import Session
 
 ROOT = Path(__file__).resolve().parents[2]
 PREFIX = '/api/local/assistant/mcp'
+sys.path.insert(0, str(ROOT / 'scripts/client'))
+from desktop_identity import runtime_files, validate_receipt
+
+
+def existing_openssl(explicit=None):
+    """Use PATH or the existing Git installation; never install or scan the machine."""
+    if explicit is not None:
+        candidate = Path(explicit)
+        if not candidate.is_absolute() or not candidate.is_file():
+            raise ValueError('The selected existing OpenSSL executable is unavailable')
+        return candidate.resolve()
+    found = shutil.which('openssl')
+    if found and Path(found).is_absolute() and Path(found).is_file():
+        return Path(found).resolve()
+    git = shutil.which('git')
+    if git and Path(git).is_absolute():
+        executable = Path(git).resolve()
+        for candidate in (executable.parent.parent / 'usr/bin/openssl.exe',
+                          executable.parent / 'openssl.exe',
+                          executable.parent.parent / 'mingw64/bin/openssl.exe'):
+            if candidate.is_file():
+                return candidate.resolve()
+    raise ValueError('Existing OpenSSL is required; no installation was attempted')
+
+
+def candidate_identity(binary, frontend, build_receipt, revision):
+    if not re.fullmatch(r'[a-f0-9]{40}', revision):
+        raise ValueError('A full candidate source revision is required')
+    selected = [Path(path) for path in (binary, frontend, build_receipt)]
+    if any(path.is_symlink() or getattr(path, 'is_junction', lambda: False)()
+           or not path.resolve().is_relative_to(ROOT.resolve()) for path in selected):
+        raise ValueError('Candidate resources must remain inside this checkout')
+    binary, frontend, build_receipt = [path.resolve() for path in selected]
+    if frontend != binary.parent / 'frontend/phase11':
+        raise ValueError('Use the exact frozen candidate frontend')
+    raw = build_receipt.read_bytes()
+    receipt = json.loads(raw)
+    if not isinstance(receipt, dict):
+        raise ValueError('A candidate build receipt object is required')
+    validate_receipt(receipt, runtime_files(binary.parent, binary), revision)
+    return {'revision': revision, 'binarySha256': receipt['files']['nebula_companion.exe'],
+            'buildReceiptSha256': hashlib.sha256(raw).hexdigest(),
+            'frontendVersion': receipt['frontendVersion'], 'extensionVersion': receipt['extensionVersion'],
+            'candidateEvidence': True}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--binary', required=True, type=Path)
-    parser.add_argument('--frontend', type=Path, default=ROOT / 'frontend/phase11')
-    parser.add_argument('--openssl', required=True, type=Path, help='Existing executable; no installation')
+    parser.add_argument('--frontend', type=Path, help='Exact frozen frontend; defaults beside the binary')
+    parser.add_argument('--openssl', type=Path, help='Existing executable; otherwise use PATH or existing Git')
+    parser.add_argument('--build-receipt', required=True, type=Path)
+    parser.add_argument('--revision', required=True, help='Full source revision from the reviewed build receipt')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
+    args.frontend = args.frontend or args.binary.resolve().parent / 'frontend/phase11'
+    identity = candidate_identity(args.binary, args.frontend, args.build_receipt, args.revision)
+    openssl = existing_openssl(args.openssl)
+    if args.output and (args.output.exists() or args.output.is_symlink()
+                        or not args.output.resolve().is_relative_to(ROOT.resolve())):
+        parser.error('Choose an unused result file inside this checkout')
     base = ROOT / 'build-client/mcp-desktop'
     base.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix='synthetic-', dir=base))
     certificate, key = run / 'localhost.pem', run / 'synthetic.key'
-    subprocess.run([str(args.openssl.resolve()), 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+    subprocess.run([str(openssl), 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
                     '-days', '1', '-subj', '/CN=localhost', '-addext',
                     'subjectAltName=DNS:localhost,IP:127.0.0.1', '-keyout', str(key), '-out', str(certificate)],
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
@@ -83,7 +137,9 @@ def main():
     peer.socket = context.wrap_socket(peer.socket, server_side=True)
     thread = threading.Thread(target=peer.serve_forever, daemon=True)
     thread.start()
-    report = {'passed': False, 'syntheticOnly': True, 'externalNetwork': False, 'checks': []}
+    report = {'schema': 1, **identity, 'passed': False, 'syntheticOnly': True,
+              'externalNetwork': False, 'thirdPartyMcpTested': False, 'checks': [],
+              'testSourceSha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
     children = []
 
     def checked(condition, name):
@@ -213,10 +269,19 @@ def main():
         key.unlink(missing_ok=True)
         report['cleanShutdown'] = all(process.poll() == 0 for process, _ in children)
         report['passed'] = report['passed'] and report['cleanShutdown']
+        try:
+            report['resourceIdentityUnchanged'] = identity == candidate_identity(
+                args.binary, args.frontend, args.build_receipt, args.revision)
+        except (ValueError, OSError):
+            report['resourceIdentityUnchanged'] = False
+        report['passed'] = report['passed'] and report['resourceIdentityUnchanged']
+        report['toolsVerified'] = ['office:create_docx', 'office:create_xlsx'] if report['passed'] else []
         output = args.output or run / 'report.json'
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
         print(json.dumps(report))
+    if not report['passed']:
+        raise RuntimeError('Native MCP candidate acceptance failed')
 
 
 if __name__ == '__main__':
