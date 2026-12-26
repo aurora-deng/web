@@ -8,8 +8,10 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <latch>
 #include <stdexcept>
 #include <thread>
+#include <utility>
 
 using namespace nebula::workflow;
 using nebula::systems::SqliteWorkflowJournal;
@@ -119,6 +121,74 @@ public:
         ++effects; return nebula::fleet::NavigationResult::arrived;
     }
 };
+// Freeze the first empty inbox read while a later successful exchange's permit
+// expires. This models delayed scheduling without changing the product clock.
+class PausedEmptyLedger final : public nebula::fleet::EdgeLedger {
+public:
+    explicit PausedEmptyLedger(nebula::fleet::EdgeLedger& ledger) : ledger_(ledger) {}
+    void stage(const nebula::fleet::Command& command) override { ledger_.stage(command); }
+    std::optional<nebula::fleet::Receipt> pendingReceipt() override { return ledger_.pendingReceipt(); }
+    void confirm(const nebula::fleet::Receipt& receipt) override { ledger_.confirm(receipt); }
+    std::optional<nebula::fleet::Command> beginReady() override {
+        if (begins.fetch_add(1) == 0) {
+            require(!ledger_.beginReady(), "warmup unexpectedly found a ready command");
+            entered.count_down();
+            resume.wait();
+            return std::nullopt;
+        }
+        return ledger_.beginReady();
+    }
+    void finish(const nebula::fleet::Command& command, nebula::fleet::Phase phase, std::string_view outcome) override {
+        ledger_.finish(command, phase, outcome);
+    }
+    std::atomic_uint begins{};
+    std::latch entered{1}, resume{1};
+private:
+    nebula::fleet::EdgeLedger& ledger_;
+};
+void permitRecovery() {
+    using namespace nebula::fleet;
+    using namespace std::chrono_literals;
+    SqliteWorkflowJournal journal("permit.workflow.sqlite");
+    SqliteEdgeLedger ledger("permit.sqlite", "alpha");
+    PausedEmptyLedger paused(ledger);
+    Driver driver; TaskWorkflow task(driver, 100ms, journal);
+    EdgeWorker worker(paused, task, {});
+    // Release before worker destruction on every failure path as well.
+    struct Release {
+        std::latch& gate; bool active{true};
+        void now() { if (std::exchange(active, false)) gate.count_down(); }
+        ~Release() { now(); }
+    } release{paused.resume};
+    const auto warmup = std::chrono::steady_clock::now() + 5s;
+    while (!paused.entered.try_wait() && std::chrono::steady_clock::now() < warmup) {
+        require(worker.healthy(), "permit fixture warmup lost its worker");
+        worker.permit();
+        std::this_thread::sleep_for(15ms);
+    }
+    require(paused.entered.try_wait(), "permit fixture warmup did not start");
+    const Command command{"permit-recovery", "1234567890abcdef1234567890abcdef", Station::alpha, 1};
+    ledger.stage(command);
+    ledger.confirm(*ledger.pendingReceipt());
+    worker.permit();
+    std::this_thread::sleep_until(std::chrono::steady_clock::now() + 250ms);
+    release.now();
+    std::this_thread::sleep_for(100ms);
+    require(driver.effects == 0 && paused.begins == 1 && worker.healthy(),
+            "expired one-shot permit entered navigation");
+    const auto deadline = std::chrono::steady_clock::now() + 5s;
+    std::optional<Receipt> receipt;
+    while (std::chrono::steady_clock::now() < deadline) {
+        receipt = ledger.pendingReceipt();
+        if (receipt && receipt->phase == Phase::succeeded) break;
+        require(worker.healthy(), "fresh exchange killed the permit fixture worker");
+        worker.permit();
+        std::this_thread::sleep_for(15ms);
+    }
+    require(receipt && receipt->phase == Phase::succeeded && driver.effects == 1,
+            "fresh exchange did not recover expired permit exactly once");
+    std::cout << "expired permit refused; fresh exchanges recover one navigation\n";
+}
 void capacity() {
     // A tiny configured run budget rejects admission, but existing receipts survive.
     {
@@ -174,7 +244,16 @@ void capacity() {
                 receipt = ledger.pendingReceipt();
                 if (receipt && (receipt->phase == Phase::succeeded || receipt->phase == Phase::failed)) break;
                 require(worker.healthy(), "capacity killed Edge worker");
-                std::this_thread::sleep_for(2ms);
+                // Production grants a fresh permit after every successful 15 ms
+                // coordinator exchange. A one-shot 150 ms permit may correctly
+                // expire before a loaded/sanitized worker is scheduled.
+                worker.permit();
+                std::this_thread::sleep_for(15ms);
+            }
+            if (!receipt || receipt->phase != (i ? Phase::failed : Phase::succeeded)) {
+                std::cerr << "capacity_worker_observation " << i << ' '
+                          << (receipt ? static_cast<int>(receipt->phase) : -1) << ' '
+                          << driver.effects.load() << ' ' << worker.healthy() << '\n';
             }
             require(receipt && receipt->phase == (i ? Phase::failed : Phase::succeeded), "capacity outcome not recorded");
             if (i) require(receipt->outcome == "workflow_capacity_exhausted", "capacity failure not classified");
@@ -189,7 +268,8 @@ int main(int argc, char** argv) {
     try {
         if (argc != 2) throw std::invalid_argument("expected populate, replay or capacity");
         const std::string phase = argv[1];
-        if (phase == "late-settlement") lateSettlement();
+        if (phase == "permit-recovery") permitRecovery();
+        else if (phase == "late-settlement") lateSettlement();
         else if (phase == "capacity") capacity();
         else if (phase == "populate" || phase == "replay") archive(phase);
         else throw std::invalid_argument("unknown test phase");
