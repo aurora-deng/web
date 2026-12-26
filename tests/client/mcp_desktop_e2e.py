@@ -78,6 +78,7 @@ def main():
     parser.add_argument('--openssl', type=Path, help='Existing executable; otherwise use PATH or existing Git')
     parser.add_argument('--build-receipt', required=True, type=Path)
     parser.add_argument('--revision', required=True, help='Full source revision from the reviewed build receipt')
+    parser.add_argument('--lifecycle', action='store_true', help='Owned cancellation, deadline and uncertain-write fixture')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
     args.frontend = args.frontend or args.binary.resolve().parent / 'frontend/phase11'
@@ -147,7 +148,7 @@ def main():
             raise RuntimeError(name)
         report['checks'].append(name)
 
-    def start(configured):
+    def start(configured, registry=None):
         stop = run / ('stop-' + str(len(children)) + '.request')
         command = [str(args.binary.resolve()), '--server', 'localhost', '--tls-port', str(peer.server_port),
                    '--connect-host', '127.0.0.1', '--certificate-sha256', fingerprint,
@@ -155,6 +156,8 @@ def main():
                    '--stop-file', str(stop)]
         if configured:
             command.extend(('--python', sys.executable))
+        if registry:
+            command.extend(('--mcp-config', str(registry)))
         process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                    text=True, encoding='utf-8', creationflags=subprocess.CREATE_NO_WINDOW)
         children.append((process, stop))
@@ -254,6 +257,27 @@ def main():
         checked({item['id'] for item in session.call('GET', PREFIX + '/tasks')['items']} == set(retained),
                 'owner_receipts_survive_native_restart')
         stop_current()
+
+        if args.lifecycle:
+            import mcp_lifecycle_fixture as lifecycle
+            report['lifecycleFixtureSha256'] = hashlib.sha256(Path(lifecycle.__file__).read_bytes()).hexdigest()
+            registry, markers = lifecycle.registry(run)
+            session = start(True, registry)
+            login(session)
+            result = lifecycle.run_checks(session, checked, markers, login)
+            report['lifecycle'] = {name: result[name] for name in ('readTimeoutMs', 'allFixtureProcessesStopped')}
+            stop_current()
+            session = start(True, registry)
+            login(session)
+            task = session.call('GET', PREFIX + '/tasks/' + result['uncertainTask'])
+            checked(task['state'] == 'uncertain' and 'result' not in task,
+                    'uncertain_write_survives_native_restart_without_success')
+            reply = session.call('POST', PREFIX + '/confirm', result['uncertainConfirmation'])
+            checked(reply['state'] == 'uncertain', 'restart_does_not_replay_uncertain_write')
+            checked((markers / 'stop-write.calls').read_text(encoding='ascii') == '1\n',
+                    'restarted_write_fixture_still_has_one_dispatch')
+            stop_current()
+            checked(lifecycle.all_stopped(markers), 'native_restart_keeps_all_owned_fixture_children_stopped')
         report['passed'] = True
     except Exception as error:
         report['error'] = type(error).__name__

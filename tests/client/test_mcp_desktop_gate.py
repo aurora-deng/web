@@ -10,6 +10,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tests/client'))
 import mcp_desktop_e2e as gate
+import mcp_lifecycle_fixture as lifecycle
 from desktop_identity import CONTRACTS
 
 
@@ -111,6 +112,36 @@ class McpCandidateGate(unittest.TestCase):
             with self.assertRaises(ValueError):
                 gate.existing_openssl(self.root / 'absent.exe')
             which.assert_not_called()
+
+    def test_lifecycle_protocol_only_declares_owned_read_and_write_tools(self):
+        tools = lifecycle.definitions()
+        self.assertEqual({tool['name'] for tool in tools}, set(lifecycle.TOOLS))
+        for tool in tools:
+            schema = tool['inputSchema']
+            self.assertFalse(schema['additionalProperties'])
+            self.assertEqual(schema['properties']['case']['enum'], sorted(lifecycle.CASES))
+
+    def test_lifecycle_fixture_rejects_paths_and_oversized_argument_shapes(self):
+        for arguments in ({'case': '../outside'}, {'case': 'probe', 'extra': 1}, [], {'case': []}):
+            with self.subTest(arguments=arguments), patch.object(lifecycle.time, 'sleep') as sleep:
+                self.assertTrue(lifecycle.fixture_call(self.root, 'slow_write', arguments)['isError'])
+                sleep.assert_not_called()
+        self.assertFalse(list(self.root.glob('*.calls')))
+
+    def test_lifecycle_probe_has_one_marker_without_waiting(self):
+        with patch.object(lifecycle.time, 'sleep') as sleep:
+            result = lifecycle.fixture_call(self.root, 'slow_read', {'case': 'probe'})
+        self.assertNotIn('isError', result)
+        sleep.assert_not_called()
+        self.assertEqual((self.root / 'probe.calls').read_text(encoding='ascii'), '1\n')
+
+    def test_lifecycle_slow_call_records_dispatch_before_its_bounded_child_wait(self):
+        def verify(seconds):
+            self.assertEqual(seconds, 120)
+            self.assertEqual((self.root / 'timeout-read.calls').read_text(encoding='ascii'), '1\n')
+        with patch.object(lifecycle.time, 'sleep', side_effect=verify) as sleep:
+            lifecycle.fixture_call(self.root, 'slow_read', {'case': 'timeout-read'})
+        sleep.assert_called_once()
 
 
 if __name__ == '__main__':

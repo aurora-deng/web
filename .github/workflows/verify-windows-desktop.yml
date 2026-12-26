@@ -39,7 +39,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests/client/desktop_process_test.py --binary build-client/fresh-extraction/nebula_companion.exe --frontend build-client/fresh-extraction/frontend/phase11 --desktop-window --output build-client/delivery/windows-desktop.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python tests/client/mcp_desktop_e2e.py --binary build-client/fresh-extraction/nebula_companion.exe --frontend build-client/fresh-extraction/frontend/phase11 --build-receipt build-client/hosted-candidate/build-receipt.json --revision $env:GITHUB_SHA --output build-client/delivery/windows-mcp.json
+          python tests/client/mcp_desktop_e2e.py --binary build-client/fresh-extraction/nebula_companion.exe --frontend build-client/fresh-extraction/frontend/phase11 --build-receipt build-client/hosted-candidate/build-receipt.json --revision $env:GITHUB_SHA --lifecycle --output build-client/delivery/windows-mcp.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
