@@ -1,16 +1,23 @@
 """Synthetic candidate and executable discovery checks; no network or child programs."""
 import hashlib
+import contextlib
+import ctypes
+import importlib.util
 import json
+import os
 from pathlib import Path
+import stat
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tests/client'))
 import mcp_desktop_e2e as gate
 import mcp_lifecycle_fixture as lifecycle
+import mcp_document_fixture as documents
 from desktop_identity import CONTRACTS
 
 
@@ -142,6 +149,105 @@ class McpCandidateGate(unittest.TestCase):
         with patch.object(lifecycle.time, 'sleep', side_effect=verify) as sleep:
             lifecycle.fixture_call(self.root, 'slow_read', {'case': 'timeout-read'})
         sleep.assert_called_once()
+
+    def test_document_registry_only_selects_a_new_synthetic_library(self):
+        resources = {'.docx': b'Synthetic Office fixture', '.xlsx': b'Synthetic sheet fixture'}
+        path, expected = documents.registry(self.root, resources)
+        registration = json.loads(path.read_text(encoding='utf-8'))
+        self.assertEqual(registration['servers'], [])
+        library = Path(registration['documentDirectory'])
+        self.assertEqual(library, (self.root / 'synthetic-library').resolve())
+        self.assertEqual(set(expected), {'notes.txt', 'source.md', 'generated.docx', 'generated.xlsx'})
+        self.assertEqual((library / 'generated.docx').read_bytes(), resources['.docx'])
+        self.assertIn('合成资料', (library / 'notes.txt').read_text(encoding='utf-8'))
+        self.assertNotIn('outside.txt', expected)
+        self.assertNotIn('ignored.bin', expected)
+
+    def test_document_fixture_refuses_unknown_artifact_extensions(self):
+        with self.assertRaises(ValueError):
+            documents.registry(self.root, {'.docx': b'fixture', '../outside': b'fixture'})
+        self.assertFalse((self.root / 'synthetic-library').exists())
+
+    def test_document_fixture_refuses_oversized_or_non_binary_artifacts(self):
+        for value in ('fixture', b'x' * (2 * 1024 * 1024 + 1)):
+            with self.subTest(kind=type(value).__name__), self.assertRaises(ValueError):
+                documents.registry(self.root, {'.docx': value, '.xlsx': b'fixture'})
+        self.assertFalse((self.root / 'synthetic-library').exists())
+
+    def test_explicit_document_fixture_uses_a_new_workspace_sandbox(self):
+        resources = {'.docx': b'Synthetic fixture', '.xlsx': b'Synthetic sheet'}
+        selected = self.root / 'visible-library-parent'
+        path, expected = documents.registry(self.root, resources, selected)
+        library = Path(json.loads(path.read_text(encoding='utf-8'))['documentDirectory'])
+        self.assertTrue(library.is_relative_to(selected.resolve()))
+        self.assertNotEqual(library.parent, selected.resolve())
+        self.assertEqual((library.parent / 'outside.txt').read_text(encoding='utf-8'),
+                         'OUTSIDE_SYNTHETIC_SENTINEL')
+        self.assertEqual(len(expected), 4)
+
+    def test_document_fixture_refuses_to_write_outside_the_selected_workspace(self):
+        selected = Path.cwd().parent / ('outside-fixture-' + self.root.name)
+        with self.assertRaises(ValueError):
+            documents.registry(self.root, {'.docx': b'fixture', '.xlsx': b'fixture'}, selected)
+        self.assertFalse(selected.exists())
+
+    def document_module(self):
+        spec = importlib.util.spec_from_file_location('synthetic_approved_documents',
+            ROOT / 'client/companion/McpRuntime/approved_documents.py')
+        module = importlib.util.module_from_spec(spec)
+        # Only the Windows API imports are shimmed. Listing uses real fixture
+        # files and filesystem metadata, including actual hard-link counts.
+        with patch.object(ctypes, 'WinDLL', return_value=Mock(), create=True), \
+                patch.object(ctypes, 'WinError', return_value=OSError(), create=True), \
+                patch.object(ctypes, 'get_last_error', return_value=0, create=True), \
+                patch.dict(sys.modules, {'msvcrt': SimpleNamespace()}):
+            spec.loader.exec_module(module)
+        return module
+
+    def list_documents(self, module):
+        original = os.stat
+        def metadata(path, **kwargs):
+            value = original(path, **kwargs)
+            return SimpleNamespace(st_mode=value.st_mode, st_nlink=value.st_nlink, st_size=value.st_size,
+                                   st_file_attributes=getattr(value, 'st_file_attributes', 0))
+        with patch.object(module.os, 'stat', side_effect=metadata) as direct:
+            result = module.available_files(self.root)
+        return result, direct
+
+    def test_library_lists_real_single_link_document(self):
+        (self.root / 'notes.txt').write_bytes(b'Synthetic')
+        result, direct = self.list_documents(self.document_module())
+        self.assertEqual(result, [{'name': 'notes.txt', 'size': 9}])
+        self.assertTrue(direct.called)
+
+    def test_library_does_not_use_windows_cached_zero_link_metadata(self):
+        path = self.root / 'notes.txt'
+        path.write_bytes(b'Synthetic')
+        entry = SimpleNamespace(name='notes.txt', path=str(path), stat=Mock(return_value=SimpleNamespace(
+            st_mode=stat.S_IFREG, st_nlink=0, st_size=9, st_file_attributes=0)))
+        module = self.document_module()
+        with patch.object(module.os, 'scandir', return_value=contextlib.nullcontext(iter([entry]))):
+            result, direct = self.list_documents(module)
+        self.assertEqual(result, [{'name': 'notes.txt', 'size': 9}])
+        direct.assert_called_once_with(str(path), follow_symlinks=False)
+        entry.stat.assert_not_called()
+
+    def test_library_still_rejects_real_hard_links(self):
+        path = self.root / 'notes.txt'
+        path.write_bytes(b'Synthetic')
+        os.link(path, self.root / 'linked.txt')
+        self.assertEqual(os.stat(path).st_nlink, 2)
+        result, _ = self.list_documents(self.document_module())
+        self.assertEqual(result, [])
+
+    def test_library_skips_a_document_removed_after_directory_enumeration(self):
+        path = self.root / 'missing.txt'
+        entry = SimpleNamespace(name='missing.txt', path=str(path), stat=Mock())
+        module = self.document_module()
+        with patch.object(module.os, 'scandir', return_value=contextlib.nullcontext(iter([entry]))):
+            result, _ = self.list_documents(module)
+        self.assertEqual(result, [])
+        entry.stat.assert_not_called()
 
 
 if __name__ == '__main__':

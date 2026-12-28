@@ -79,8 +79,13 @@ def main():
     parser.add_argument('--build-receipt', required=True, type=Path)
     parser.add_argument('--revision', required=True, help='Full source revision from the reviewed build receipt')
     parser.add_argument('--lifecycle', action='store_true', help='Owned cancellation, deadline and uncertain-write fixture')
+    parser.add_argument('--documents', action='store_true', help='Read only four newly generated synthetic documents')
+    parser.add_argument('--document-fixture-root', type=Path,
+                        help='Visible fixture subdirectory inside the current workspace for hidden checkouts')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
+    if args.document_fixture_root and not args.documents:
+        parser.error('An explicit document fixture directory requires --documents')
     args.frontend = args.frontend or args.binary.resolve().parent / 'frontend/phase11'
     identity = candidate_identity(args.binary, args.frontend, args.build_receipt, args.revision)
     openssl = existing_openssl(args.openssl)
@@ -142,6 +147,8 @@ def main():
               'externalNetwork': False, 'thirdPartyMcpTested': False, 'checks': [],
               'testSourceSha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
     children = []
+    verified_tools = []
+    office_resources = {}
 
     def checked(condition, name):
         if not condition:
@@ -233,13 +240,16 @@ def main():
             session.call('POST', PREFIX + '/confirm', confirmation, expected=202)
             receipt = completed(session, draft['id'])
             resource = next(item['resource'] for item in receipt['result']['content'] if item['type'] == 'resource')
-            with ZipFile(io.BytesIO(base64.b64decode(resource['blob']))) as archive:
+            document = base64.b64decode(resource['blob'])
+            office_resources['.docx' if tool == 'create_docx' else '.xlsx'] = document
+            with ZipFile(io.BytesIO(document)) as archive:
                 checked(b'Synthetic' in archive.read(part), tool + '_valid_ooxml_roundtrip')
             session.call('POST', PREFIX + '/confirm', confirmation)
             retained.append(draft['id'])
             checked(len(session.call('GET', PREFIX + '/tasks')['items']) == len(retained), tool + '_duplicate_confirm_is_idempotent')
             session.call('POST', PREFIX + '/preview', preview, expected=400)
             checked(True, tool + '_once_grant_is_consumed')
+        verified_tools.extend(('office:create_docx', 'office:create_xlsx'))
         login(session, False)
         checked(not session.call('GET', PREFIX + '/tasks')['items'], 'other_account_cannot_list_owner_receipts')
         session.call('GET', PREFIX + '/tasks/' + retained[0], expected=404)
@@ -278,6 +288,24 @@ def main():
                     'restarted_write_fixture_still_has_one_dispatch')
             stop_current()
             checked(lifecycle.all_stopped(markers), 'native_restart_keeps_all_owned_fixture_children_stopped')
+        if args.documents:
+            import mcp_document_fixture as documents
+            report['documentFixtureSha256'] = hashlib.sha256(Path(documents.__file__).read_bytes()).hexdigest()
+            registry, expected = documents.registry(run, office_resources, args.document_fixture_root)
+            session = start(True, registry)
+            login(session)
+            retained_documents = documents.run_checks(session, checked, expected)
+            login(session, False)
+            session.call('GET', PREFIX + '/tasks/' + retained_documents[0], expected=404)
+            checked(True, 'other_account_cannot_read_synthetic_document_receipt')
+            stop_current()
+            session = start(True, registry)
+            login(session)
+            documents.restart_checks(session, checked, retained_documents)
+            stop_current()
+            verified_tools.extend(('documents:list_documents', 'documents:read_document'))
+            report['documents'] = {'syntheticOnly': True, 'fileTypes': ['txt', 'md', 'docx', 'xlsx'],
+                                   'documentsRead': 4, 'outsideDirectoryDenied': True}
         report['passed'] = True
     except Exception as error:
         report['error'] = type(error).__name__
@@ -299,7 +327,7 @@ def main():
         except (ValueError, OSError):
             report['resourceIdentityUnchanged'] = False
         report['passed'] = report['passed'] and report['resourceIdentityUnchanged']
-        report['toolsVerified'] = ['office:create_docx', 'office:create_xlsx'] if report['passed'] else []
+        report['toolsVerified'] = verified_tools if report['passed'] else []
         output = args.output or run / 'report.json'
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')

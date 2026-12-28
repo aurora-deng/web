@@ -63,7 +63,10 @@ def available_files(root):
                 break
             try:
                 name = file_name(item.name)
-                state = item.stat(follow_symlinks=False)
+                # Windows DirEntry.stat caches st_nlink as zero. Query the path
+                # without following reparse points so the single-link guard
+                # still rejects hard links instead of hiding every document.
+                state = os.stat(item.path, follow_symlinks=False)
             except (OSError, ValueError):
                 continue
             if allowed_stat(state):
