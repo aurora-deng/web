@@ -36,6 +36,8 @@ Windows托管打包流程已接入该HTTP→MCP→stdio关卡，针对全新解�
 
 随后使用修复源码完成真实stdio往返：列表返回4个样本，TXT/Markdown/DOCX/XLSX内容、越界拒绝均通过，7个子进程正常退出。该报告明确为`mode:source-stdio`、`nativeCandidateTested:false`并绑定运行时脚本摘要；它证明本机源代码级调用，不能替代新二进制、冻结运行时、账号授权与HTTP桥的整体验收。
 
+`e1023c`的[原生Windows实跑](https://github.com/aurora-deng/web/actions/runs/52286943499)已验证资料列表、DOCX/XLSX及TXT内容，但在第81项后的换行一致性断言失败，整体保持未通过。样本用Windows文本模式写入后产生CRLF，而断言期望固定LF；读取工具按原始字节返回，并非丢失中文。样本改为直接写入固定UTF-8字节，分别覆盖TXT的LF、Markdown的CRLF；增加原始字节断言，读取断言进一步逐字比较完整文本，不在产品中悄悄归一化换行。旧失败及其候选身份保留；新源码仍须重新进行完整Windows验收。
+
 ## 首轮工作包历史记录
 
 下表保留`247f245`首轮候选的历史证据；当前版本以以上rc.2记录和固定SHA的发布附件为准。
