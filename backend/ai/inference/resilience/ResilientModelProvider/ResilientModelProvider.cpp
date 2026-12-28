@@ -41,11 +41,13 @@ public:
         CompletionSink onComplete;
         CancellationToken cancellation;
         CancellationToken currentCancellation;
-        std::chrono::steady_clock::time_point deadline{};
+        // 发布到看门列表时尚未取得端点；start() 在同一把 attempt 锁内启动计时。
+        std::chrono::steady_clock::time_point deadline =
+            std::chrono::steady_clock::time_point::max();
         std::uint64_t serial = 0;
         bool fallbackStage = false;
         bool primaryEmitted = false;
-        bool stageSettled = false;
+        bool stageSettled = true;
         bool completed = false;
     };
 

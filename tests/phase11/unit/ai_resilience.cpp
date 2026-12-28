@@ -161,7 +161,7 @@ GenerationRequest request(std::string id)
 
 } // namespace
 
-int main()
+void resilienceContract()
 {
     {
         auto one = std::make_shared<ScriptedProvider>(ProviderMode::Success);
@@ -219,6 +219,15 @@ int main()
                       { recovered = std::move(result); },
                       {});
     CHECK(recovered.success);
+    if (primary->calls != 2 || fallback->calls != 2)
+    {
+        const auto failure = provider.snapshot();
+        std::cerr << "circuit recovery: primary=" << primary->calls
+                  << " fallback=" << fallback->calls
+                  << " timeouts=" << failure.timedOut
+                  << " failures=" << failure.primaryFailures
+                  << " rejected=" << failure.circuitRejected << '\n';
+    }
     CHECK(primary->calls == 2 && fallback->calls == 2);
     const auto metrics = provider.snapshot();
     CHECK(metrics.requests == 3);
@@ -228,6 +237,7 @@ int main()
     CHECK(metrics.fallbackSuccesses == 2);
     CHECK(metrics.circuitOpened == 1);
     CHECK(metrics.circuitRejected == 1);
+    CHECK(metrics.timedOut == 0);
     CHECK(metrics.active == 0);
 
     // ready、窗口边界与半开探针共享同一单调时钟；探针未结束时不放第二个。
@@ -269,7 +279,25 @@ int main()
         CHECK(probeCompleted && probe.success && boundary.ready());
         CHECK(boundary.snapshot().circuitRejected == 2);
         CHECK(boundary.snapshot().primarySuccesses == 1);
+        CHECK(boundary.snapshot().timedOut == 0);
         CHECK(boundary.snapshot().active == 0);
+    }
+
+    // 尚未启动的阶段不计时，也不能丢失已发生的取消或实际调用端点。
+    {
+        auto neverCalled = std::make_shared<ScriptedProvider>(ProviderMode::Success);
+        ResilientModelProvider pending(neverCalled, nullptr, config);
+        CancellationToken alreadyCancelled;
+        alreadyCancelled.cancel();
+        std::size_t completions = 0;
+        GenerationCompletion result;
+        pending.generate(request("cancel-before-start"), [](std::string_view) {},
+                         [&](GenerationCompletion value)
+                         { result = std::move(value); ++completions; }, alreadyCancelled);
+        CHECK(completions == 1 && result.cancelled && !result.success);
+        CHECK(neverCalled->calls == 0);
+        CHECK(pending.snapshot().timedOut == 0);
+        CHECK(pending.snapshot().active == 0);
     }
 
     // 主模型已吐出 partial 后失败时不能换模型，否则用户会收到拼接答案。
@@ -346,5 +374,13 @@ int main()
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     CHECK(raceCompletions == 50);
     CHECK(racing.snapshot().active == 0);
+}
+
+int main()
+{
+    // 同一进程重复经历发布、观测初始化及看门线程竞争，不能用单次偶然成功放行。
+    for (std::size_t round = 0; round < 20; ++round)
+        resilienceContract();
+    std::cout << "PASS 20 circuit, cancellation and watchdog lifecycle rounds\n";
     return 0;
 }
