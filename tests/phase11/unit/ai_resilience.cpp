@@ -30,7 +30,8 @@ enum class ProviderMode
     Success,
     Failure,
     TokenThenFailure,
-    Hang
+    Hang,
+    Deferred
 };
 
 class ScriptedProvider final : public IModelProvider
@@ -62,8 +63,26 @@ public:
             break;
         case ProviderMode::Hang:
             break;
+        case ProviderMode::Deferred:
+        {
+            std::lock_guard lock(pendingMutex);
+            CHECK(!pendingCompletion);
+            pendingCompletion = std::move(onComplete);
+            break;
+        }
         }
         return {request.requestId, std::move(cancellation)};
+    }
+
+    void completePending(GenerationCompletion result)
+    {
+        CompletionSink completion;
+        {
+            std::lock_guard lock(pendingMutex);
+            completion = std::move(pendingCompletion);
+        }
+        CHECK(completion);
+        completion(std::move(result));
     }
 
     std::optional<ModelProviderQueueSnapshot> queueSnapshot() const noexcept override
@@ -73,6 +92,27 @@ public:
     std::optional<ModelProviderQueueSnapshot> queue;
     std::atomic<ProviderMode> mode;
     std::atomic_size_t calls{0};
+
+private:
+    std::mutex pendingMutex;
+    CompletionSink pendingCompletion;
+};
+
+class CircuitClock final
+{
+public:
+    std::chrono::steady_clock::time_point now() const noexcept
+    {
+        return std::chrono::steady_clock::time_point{} +
+               std::chrono::milliseconds(ticks.load());
+    }
+    void advance(std::chrono::milliseconds elapsed) noexcept
+    {
+        ticks.fetch_add(elapsed.count());
+    }
+
+private:
+    std::atomic<std::int64_t> ticks{0};
 };
 
 class DelayedProvider final : public IModelProvider
@@ -142,6 +182,8 @@ int main()
     auto primary = std::make_shared<ScriptedProvider>(ProviderMode::Failure);
     auto fallback = std::make_shared<ScriptedProvider>(ProviderMode::Success);
     ModelProviderResilienceConfig config;
+    auto circuitClock = std::make_shared<CircuitClock>();
+    config.circuitNow = [circuitClock]() noexcept { return circuitClock->now(); };
     config.failureThreshold = 1;
     config.circuitOpenFor = std::chrono::milliseconds(25);
     // 熔断测试不应同时依赖一个极短的请求超时；Sanitizer 并行运行时，线程可能
@@ -159,7 +201,8 @@ int main()
     CHECK(tokens == std::vector<std::string>{"answer"});
     CHECK(primary->calls == 1 && fallback->calls == 1);
 
-    // 熔断窗口内不再敲故障主端点，直接走同 Runtime 的备用端点。
+    // 明确停在窗口到期前 1 ms，结果不受 Runner 抢占或真实时间流逝影响。
+    circuitClock->advance(std::chrono::milliseconds(24));
     GenerationCompletion second;
     provider.generate(request("fallback-2"), [](std::string_view) {},
                       [&](GenerationCompletion result) { second = std::move(result); },
@@ -169,7 +212,7 @@ int main()
 
     // 窗口结束后只放一个探针；成功会关闭熔断器。
     primary->mode = ProviderMode::Success;
-    std::this_thread::sleep_for(std::chrono::milliseconds(35));
+    circuitClock->advance(std::chrono::milliseconds(1));
     GenerationCompletion recovered;
     provider.generate(request("recovered"), [](std::string_view) {},
                       [&](GenerationCompletion result)
@@ -186,6 +229,48 @@ int main()
     CHECK(metrics.circuitOpened == 1);
     CHECK(metrics.circuitRejected == 1);
     CHECK(metrics.active == 0);
+
+    // ready、窗口边界与半开探针共享同一单调时钟；探针未结束时不放第二个。
+    {
+        auto onlyPrimary = std::make_shared<ScriptedProvider>(ProviderMode::Failure);
+        auto clock = std::make_shared<CircuitClock>();
+        auto boundaryConfig = config;
+        boundaryConfig.circuitNow = [clock]() noexcept { return clock->now(); };
+        boundaryConfig.attemptTimeout = std::chrono::seconds(30);
+        ResilientModelProvider boundary(onlyPrimary, nullptr, boundaryConfig);
+        GenerationCompletion failed;
+        std::size_t completions = 0;
+        boundary.generate(request("boundary-open"), [](std::string_view) {},
+                          [&](GenerationCompletion value)
+                          { failed = std::move(value); ++completions; }, {});
+        CHECK(completions == 1 && !failed.success && onlyPrimary->calls == 1);
+        CHECK(!boundary.ready());
+        clock->advance(std::chrono::milliseconds(24));
+        CHECK(!boundary.ready());
+        GenerationCompletion rejected;
+        boundary.generate(request("boundary-before"), [](std::string_view) {},
+                          [&](GenerationCompletion value)
+                          { rejected = std::move(value); ++completions; }, {});
+        CHECK(completions == 2 && !rejected.success && onlyPrimary->calls == 1);
+        clock->advance(std::chrono::milliseconds(1));
+        CHECK(boundary.ready());
+        onlyPrimary->mode = ProviderMode::Deferred;
+        bool probeCompleted = false;
+        GenerationCompletion probe;
+        boundary.generate(request("boundary-probe"), [](std::string_view) {},
+                          [&](GenerationCompletion value)
+                          { probe = std::move(value); probeCompleted = true; }, {});
+        CHECK(!probeCompleted && onlyPrimary->calls == 2);
+        boundary.generate(request("boundary-second-probe"), [](std::string_view) {},
+                          [&](GenerationCompletion value)
+                          { rejected = std::move(value); ++completions; }, {});
+        CHECK(completions == 3 && !rejected.success && onlyPrimary->calls == 2);
+        onlyPrimary->completePending({true, false, {}, {}});
+        CHECK(probeCompleted && probe.success && boundary.ready());
+        CHECK(boundary.snapshot().circuitRejected == 2);
+        CHECK(boundary.snapshot().primarySuccesses == 1);
+        CHECK(boundary.snapshot().active == 0);
+    }
 
     // 主模型已吐出 partial 后失败时不能换模型，否则用户会收到拼接答案。
     auto streamingPrimary =

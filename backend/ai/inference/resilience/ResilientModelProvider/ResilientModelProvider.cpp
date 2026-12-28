@@ -82,13 +82,19 @@ public:
         });
     }
 
+    std::chrono::steady_clock::time_point circuitNow() const noexcept
+    {
+        return config.circuitNow ? config.circuitNow()
+                                 : std::chrono::steady_clock::now();
+    }
+
     bool endpointReady(const Endpoint &endpoint) const noexcept
     {
         if (!endpoint.provider || !endpoint.provider->ready())
             return false;
         if (endpoint.circuit != CircuitState::Open)
             return true;
-        return std::chrono::steady_clock::now() >= endpoint.openUntil;
+        return circuitNow() >= endpoint.openUntil;
     }
 
     std::optional<ModelProviderQueueSnapshot> queueSnapshot() const noexcept
@@ -119,7 +125,7 @@ public:
         std::lock_guard lock(mutex);
         if (!endpoint.provider || !endpoint.provider->ready())
             return false;
-        const auto now = std::chrono::steady_clock::now();
+        const auto now = circuitNow();
         if (endpoint.circuit == CircuitState::Open)
         {
             if (now < endpoint.openUntil)
@@ -162,7 +168,7 @@ public:
             if (endpoint.circuit == CircuitState::HalfOpen)
             {
                 endpoint.circuit = CircuitState::Open;
-                endpoint.openUntil = std::chrono::steady_clock::now() +
+                endpoint.openUntil = circuitNow() +
                                      config.circuitOpenFor;
             }
             endpoint.halfOpenInFlight = false;
@@ -180,7 +186,7 @@ public:
             if (endpoint.circuit != CircuitState::Open)
                 ++metrics.circuitOpened;
             endpoint.circuit = CircuitState::Open;
-            endpoint.openUntil = std::chrono::steady_clock::now() +
+            endpoint.openUntil = circuitNow() +
                                  config.circuitOpenFor;
         }
         endpoint.halfOpenInFlight = false;

@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 
 namespace webserver::phase11
@@ -16,6 +17,9 @@ struct ModelProviderResilienceConfig
     std::chrono::milliseconds circuitOpenFor{30'000};
     // Provider 自己失联时由一个共享看门线程收尾；不是“每请求一线程”。
     std::chrono::milliseconds attemptTimeout{300'000};
+    // 可选单调时钟仅用于熔断窗口；须线程安全、不抛异常且不重入 Provider。
+    // 留空使用真实 steady_clock；请求超时与共享看门线程始终使用真实时钟。
+    std::function<std::chrono::steady_clock::time_point()> circuitNow;
 };
 
 struct ModelProviderResilienceSnapshot
