@@ -6,6 +6,8 @@ import time
 
 PREFIX = '/api/local/assistant/mcp'
 BODY = 'Synthetic local notes\n合成资料，不含真实记录。\n'
+TEXT_SAMPLES = {'notes.txt': BODY,
+                'source.md': '# Synthetic source\r\n' + BODY.replace('\n', '\r\n')}
 
 
 def registry(run, office_resources, fixture_root=None):
@@ -25,8 +27,10 @@ def registry(run, office_resources, fixture_root=None):
         sandbox = Path(tempfile.mkdtemp(prefix='library-sandbox-', dir=selected))
     library = sandbox / 'synthetic-library'
     library.mkdir()
-    (library / 'notes.txt').write_text(BODY, encoding='utf-8')
-    (library / 'source.md').write_text('# Synthetic source\n' + BODY, encoding='utf-8')
+    # Keep the byte fixture identical on Windows and Linux. The reader must
+    # preserve the actual file contents, including the chosen line endings.
+    for name, text in TEXT_SAMPLES.items():
+        (library / name).write_bytes(text.encode('utf-8'))
     for extension, value in office_resources.items():
         (library / ('generated' + extension)).write_bytes(value)
     (library / 'ignored.bin').write_bytes(b'Synthetic unsupported file')
@@ -90,7 +94,7 @@ def run_checks(session, checked, expected):
         checked(body['structuredContent'] == {'name': name, 'truncated': False} and 'Synthetic' in text,
                 'native_read_' + Path(name).suffix[1:] + '_content_matches')
         if name.endswith(('.txt', '.md')):
-            checked(BODY.strip() in text, 'native_read_' + Path(name).suffix[1:] + '_preserves_utf8')
+            checked(text == TEXT_SAMPLES[name], 'native_read_' + Path(name).suffix[1:] + '_preserves_utf8')
         reply = session.call('POST', PREFIX + '/confirm', confirmation)
         checked(reply['state'] == 'completed', 'document_repeat_confirmation_keeps_completed_receipt')
         session.call('POST', PREFIX + '/preview', preview('read_document', {'name': name}), expected=400)

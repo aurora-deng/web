@@ -160,6 +160,11 @@ class McpCandidateGate(unittest.TestCase):
         self.assertEqual(set(expected), {'notes.txt', 'source.md', 'generated.docx', 'generated.xlsx'})
         self.assertEqual((library / 'generated.docx').read_bytes(), resources['.docx'])
         self.assertIn('合成资料', (library / 'notes.txt').read_text(encoding='utf-8'))
+        self.assertEqual((library / 'notes.txt').read_bytes(), documents.BODY.encode('utf-8'))
+        self.assertEqual((library / 'source.md').read_bytes(),
+                         documents.TEXT_SAMPLES['source.md'].encode('utf-8'))
+        self.assertNotIn('\r', documents.TEXT_SAMPLES['notes.txt'])
+        self.assertIn('\r\n', documents.TEXT_SAMPLES['source.md'])
         self.assertNotIn('outside.txt', expected)
         self.assertNotIn('ignored.bin', expected)
 

@@ -305,7 +305,8 @@ def main():
             stop_current()
             verified_tools.extend(('documents:list_documents', 'documents:read_document'))
             report['documents'] = {'syntheticOnly': True, 'fileTypes': ['txt', 'md', 'docx', 'xlsx'],
-                                   'documentsRead': 4, 'outsideDirectoryDenied': True}
+                                   'documentsRead': 4, 'outsideDirectoryDenied': True,
+                                   'lineEndingsVerified': ['LF', 'CRLF']}
         report['passed'] = True
     except Exception as error:
         report['error'] = type(error).__name__
