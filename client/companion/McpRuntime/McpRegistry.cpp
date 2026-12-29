@@ -21,6 +21,14 @@ std::string utf8(const std::filesystem::path& path) {
     return {reinterpret_cast<const char*>(value.data()),value.size()};
 }
 
+bool executableSuffix(const std::filesystem::path& path) {
+    auto suffix=path.extension().wstring();
+    std::transform(suffix.begin(),suffix.end(),suffix.begin(),[](wchar_t c){
+        return c>=L'A'&&c<=L'Z'?static_cast<wchar_t>(c+(L'a'-L'A')):c;
+    });
+    return suffix==L".exe";
+}
+
 void addServer(ServerCatalog& result,const j::object& record) {
     McpServer server;
     server.id=required(record,"id",40);
@@ -36,7 +44,7 @@ void addServer(ServerCatalog& result,const j::object& record) {
     if(server.transport=="stdio") {
         const auto program=required(record,"program",2048);
         const auto path=std::filesystem::path(std::u8string(program.begin(),program.end()));
-        if(!path.is_absolute()||path.extension()!=L".exe")
+        if(!path.is_absolute()||!executableSuffix(path))
             throw std::runtime_error("MCP 本机服务需要已登记的绝对 .exe 路径。");
         const auto* args=record.if_contains("args");
         if(args&&(!args->is_array()||args->as_array().size()>16))
@@ -129,7 +137,7 @@ ServerCatalog loadMcpRegistry(const std::filesystem::path& path,const std::files
             const auto entry=required(browser->as_object(),field,2048);
             const auto file=std::filesystem::path(std::u8string(entry.begin(),entry.end()));
             if (!file.is_absolute() || entry.find('\0')!=std::string::npos ||
-                (std::string_view(field)!="playwright" && file.extension()!=L".exe"))
+                (std::string_view(field)!="playwright" && !executableSuffix(file)))
                 throw std::runtime_error("页面验收需要已登记的本机程序绝对路径。");
             paths.push_back(j::value(entry));
         }

@@ -1,4 +1,5 @@
 #include "client/companion/McpRuntime/McpService.h"
+#include "client/companion/McpRuntime/McpRegistry.h"
 #include "client/storage/WindowsProtection/WindowsProtection.h"
 #include <boost/json.hpp>
 #include <chrono>
@@ -68,6 +69,31 @@ int wmain(int argc,wchar_t**argv){try{
     {std::ofstream script(emptyRuntime/L"mcp_client.py");script<<"# synthetic, never run";}
     missing={configuration.python,emptyRuntime,{}};statusCheck("no-services",missing,"no-services");
     statusCheck("configured",configuration,"configured");
+    // Windows executable suffixes are case-insensitive. Discovery still owns
+    // file availability checks; loading a registry must never execute a tool.
+    const auto caseRegistry=root/L"extension-case.json";
+    const auto registryCase=[&](const std::wstring& suffix,int changed){
+        auto program=root/L"synthetic-python.exe",node=root/L"synthetic-node.exe",browser=root/L"synthetic-browser.exe";
+        if(changed==0)program.replace_extension(suffix);
+        if(changed==1)node.replace_extension(suffix);
+        if(changed==2)browser.replace_extension(suffix);
+        const auto record=j::object{{"servers",j::array{j::object{
+            {"id","extension-case"},{"label","Synthetic executable suffix"},{"transport","stdio"},
+            {"program",utf8(program)},{"args",j::array{}},
+            {"tools",j::array{j::object{{"name","synthetic_read"},{"effect","read"}}}}}}},
+            {"browserInspection",j::object{{"node",utf8(node)},{"playwright",utf8(root/L"index.js")},{"browser",utf8(browser)}}}};
+        {std::ofstream file(caseRegistry,std::ios::binary);file<<j::serialize(record);}
+        return loadMcpRegistry(caseRegistry,configuration.python,configuration.runtimeDirectory);
+    };
+    for(const auto* suffix:{L".exe",L".EXE",L".ExE"})for(int changed=0;changed<3;++changed){
+        const auto catalog=registryCase(suffix,changed);
+        check(catalog.contains("extension-case")&&catalog.contains("browser-inspection"),"Windows executable suffix casing lost a registered tool");
+    }
+    for(const auto* suffix:{L".cmd",L".exe.cmd",L".EXE.bat"})for(int changed=0;changed<3;++changed){
+        bool rejected=false;
+        try{registryCase(suffix,changed);}catch(const std::runtime_error&){rejected=true;}
+        check(rejected,"Non-executable registry path was accepted");
+    }
     {
         McpService service(root/L"state",upstream,configuration);Fixture fixture{service,identity};
         fixture.discover("office");fixture.discover("documents");
