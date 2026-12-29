@@ -34,7 +34,7 @@ def load_lock(path):
                    or not 0 < row['bytes'] <= 1024**2
                    or not re.fullmatch(r'[a-f0-9]{64}', row['sha256'])
                    for row in security['archives'].values())
-            or sum(row['bytes'] for row in security['archives'].values()) > 1354432):
+            or sum(row['bytes'] for row in security['archives'].values()) > 1355128):
         raise ValueError('Invalid reviewed curl security archives')
     return lock
 

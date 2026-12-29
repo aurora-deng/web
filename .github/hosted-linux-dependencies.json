@@ -7,16 +7,28 @@
   "packages": {
     "libsodium-dev": "1.0.18-1ubuntu0.24.04.1",
     "libgtest-dev": "1.14.0-1",
-    "libcurl4-openssl-dev": "8.5.0-2ubuntu10.17",
+    "libcurl4-openssl-dev": "8.5.0-2ubuntu10.18",
     "libnghttp2-dev": "1.59.0-1ubuntu0.4"
   },
   "curlSecurity": {
-    "version": "8.5.0-2ubuntu10.17",
+    "version": "8.5.0-2ubuntu10.18",
     "archives": {
-      "libcurl4-openssl-dev": {"bytes": 446500, "sha256": "c110f41a0746f74b9f2c8c4b36824c2ad9b59d52e84b740d42022a65c64f5fc8"},
-      "libcurl4t64": {"bytes": 344790, "sha256": "02325919a8fcfda5f0cd5de7516409530adad2ef7e11cf1b7cf78afd33121c2c"},
-      "curl": {"bytes": 226490, "sha256": "b981dd27b940902363c8d29a508971b0158e910c80600fed8b4067bad7c52faa"},
-      "libcurl3t64-gnutls": {"bytes": 336652, "sha256": "778570a03489013d989636fd92c8658cffef8e2e5b477b7afdad7576e935c454"}
+      "libcurl4-openssl-dev": {
+        "bytes": 446662,
+        "sha256": "9f493880e939ba213c1b045267f324361e8ba25ac29bec389720cdee4b802f5e"
+      },
+      "libcurl4t64": {
+        "bytes": 345090,
+        "sha256": "53a94a2587c0b3315cd58699711026c7e74d3b0c7aa7fc6dd6afd1451c2f89ef"
+      },
+      "curl": {
+        "bytes": 226490,
+        "sha256": "ac351cbca924ab43c2cb4fe30a56a2d7e7709c616d5978849ecdcec3345fcf70"
+      },
+      "libcurl3t64-gnutls": {
+        "bytes": 336886,
+        "sha256": "d0763f163b391203c9833e58cbaa99e10ac4425e9c58b7b907b128095d9bf3fb"
+      }
     }
   },
   "scope": "ephemeral GitHub runner only; no local or VM installation; required runtime dependencies allowed"
