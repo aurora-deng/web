@@ -259,7 +259,13 @@ struct McpService::Impl {
         if(catalog==catalogs.end()||catalog->second.owner!=owner(identity)||catalog->second.epoch!=identity.epoch)
             throw std::runtime_error("请先在当前账号连接并读取此服务的工具清单。");
         for(const auto& item:catalog->second.tools)
-            if(item.is_object()&&readField(item.as_object(),"name")==name) return item.as_object();
+            if(item.is_object()&&readField(item.as_object(),"name")==name) {
+                const auto& definition=item.as_object();
+                const auto* available=definition.if_contains("available");
+                if(available&&available->is_bool()&&!available->as_bool())
+                    throw std::runtime_error("工具前置依赖未就绪，请先核对工具状态。");
+                return definition;
+            }
         throw std::runtime_error("此工具未出现在服务公布的清单中。");
     }
 

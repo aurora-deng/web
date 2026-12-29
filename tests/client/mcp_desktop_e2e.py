@@ -292,8 +292,35 @@ def main():
             import mcp_document_fixture as documents
             report['documentFixtureSha256'] = hashlib.sha256(Path(documents.__file__).read_bytes()).hexdigest()
             registry, expected = documents.registry(run, office_resources, args.document_fixture_root)
+            # Missing optional browser files must not create an executable grant.
+            configuration = json.loads(registry.read_text(encoding='utf-8'))
+            configuration['browserInspection'] = {
+                'node': str(run / 'missing-node.exe'),
+                'playwright': str(run / 'missing-playwright.cjs'),
+                'browser': str(run / 'missing-edge.exe'),
+            }
+            registry.write_text(json.dumps(configuration), encoding='utf-8')
             session = start(True, registry)
             login(session)
+            browser = next(item for item in session.call('GET', PREFIX)['servers'] if item['id'] == 'browser-inspection')
+            checked(not browser['connected'] and not browser['tools'], 'unavailable_browser_is_not_discovered_implicitly')
+            session.call('POST', PREFIX + '/discover', {'server': 'browser-inspection', 'confirmed': True})
+            browser = next(item for item in session.call('GET', PREFIX)['servers'] if item['id'] == 'browser-inspection')
+            tool = browser['tools'][0]
+            checked(browser['connected'] and tool.get('available') is False and bool(tool.get('unavailableReason')),
+                    'native_missing_browser_dependencies_are_unavailable')
+            checked(str(run) not in tool['unavailableReason'], 'missing_browser_guidance_has_no_private_path')
+            session.call('POST', PREFIX + '/authorize',
+                         {'server': 'browser-inspection', 'tool': 'inspect_page', 'confirmed': True, 'mode': 'once'}, expected=400)
+            checked(True, 'native_unavailable_browser_cannot_be_authorized')
+            denied = session.call('POST', PREFIX + '/preview',
+                                  {'server': 'browser-inspection', 'tool': 'inspect_page', 'arguments': {'path': '/tools'}}, expected=400)
+            checked('前置依赖未就绪' in denied['message'], 'native_unavailable_browser_cannot_be_previewed')
+            browser = next(item for item in session.call('GET', PREFIX)['servers'] if item['id'] == 'browser-inspection')
+            checked(not browser['tools'][0]['authorized'] and not any(
+                item['server'] == 'browser-inspection' for item in session.call('GET', PREFIX + '/tasks')['items']),
+                'unavailable_browser_has_no_grant_or_task')
+            report['unavailableGuardVerified'] = ['browser-inspection:inspect_page']
             retained_documents = documents.run_checks(session, checked, expected)
             login(session, False)
             session.call('GET', PREFIX + '/tasks/' + retained_documents[0], expected=404)

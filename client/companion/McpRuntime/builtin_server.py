@@ -127,6 +127,36 @@ BROWSER = [
 ]
 
 
+def browser_preconditions():
+    # Discovery checks only registered files. It never imports the SDK, starts a
+    # browser, reads a profile or attempts to install a missing dependency.
+    reason = '页面检查需要可访问的 Node、Playwright 模块和浏览器程序，请核对登记路径。'
+    paths = sys.argv[2:]
+    if len(paths) != 3:
+        return False, reason
+    try:
+        ready = True
+        for value in paths:
+            path = Path(value)
+            if value.startswith(('\\\\', '//')) or not path.is_absolute():
+                ready = False
+                break
+            if sys.platform == 'win32':
+                import ctypes
+                drive_type = ctypes.WinDLL('kernel32', use_last_error=True).GetDriveTypeW
+                drive_type.argtypes = (ctypes.c_wchar_p,)
+                drive_type.restype = ctypes.c_uint
+                if drive_type(str(path.anchor)) not in (3, 6):  # Fixed disk or RAM disk.
+                    ready = False
+                    break
+            if not path.is_file():
+                ready = False
+                break
+    except (OSError, ValueError):
+        ready = False
+    return ready, '' if ready else reason
+
+
 def run_browser(params):
     arguments = params.get('arguments')
     if params.get('name') != 'inspect_page' or not isinstance(arguments, dict) or set(arguments) != {'path'}:
@@ -135,6 +165,9 @@ def run_browser(params):
     pages = r'/phase11/(?:[A-Za-z0-9_-]+/)*(?:[A-Za-z0-9_-]+\.html)?|/(?:chat|study|career|community|search|read|tools|tasks|agent|me|settings/mcp)'
     if not isinstance(pathname, str) or len(pathname) > 200 or not re.fullmatch(pages, pathname):
         raise ValueError('请输入本机页面的相对根路径。')
+    ready, reason = browser_preconditions()
+    if not ready:
+        raise ValueError(reason)
     node, library, browser = sys.argv[2:]
     script = Path(__file__).with_name('browser_inspect.cjs')
     try:
@@ -240,12 +273,16 @@ def main():
             advertised=[]
             for item in definitions:
                 status=dependencies.get(item['name'])
-                try:
-                    ready=not status or importlib.util.find_spec(status[0]) is not None
-                except (ImportError,ValueError,AttributeError):
-                    ready=False
+                if item['name'] == 'inspect_page':
+                    ready, reason = browser_preconditions()
+                else:
+                    try:
+                        ready=not status or importlib.util.find_spec(status[0]) is not None
+                    except (ImportError,ValueError,AttributeError):
+                        ready=False
+                    reason='' if ready else status[1]
                 advertised.append(dict(item,_meta={'nebula':{'available':ready,
-                    'unavailableReason':'' if ready else status[1]}}))
+                    'unavailableReason':reason}}))
             # Availability checks inspect the configured interpreter's modules only.
             # They neither launch MATLAB nor install a component.
             respond(identifier,{'tools':advertised})

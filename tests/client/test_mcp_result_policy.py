@@ -1,11 +1,16 @@
 """Synthetic MCP fixtures and the project's own stdio Office server; no network."""
 import base64
+import ctypes
 import importlib.util
 import io
+import json
 import os
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -14,6 +19,71 @@ mcp=importlib.util.module_from_spec(spec);spec.loader.exec_module(mcp)
 
 
 class ResultPolicy(unittest.TestCase):
+    def builtin(self):
+        spec=importlib.util.spec_from_file_location('synthetic_builtin_readiness',ROOT/'client/companion/McpRuntime/builtin_server.py')
+        value=importlib.util.module_from_spec(spec);spec.loader.exec_module(value)
+        return value
+
+    def test_browser_missing_registered_file_is_reported_by_real_stdio(self):
+        messages=[{'jsonrpc':'2.0','id':1,'method':'initialize','params':{'protocolVersion':'2025-11-25'}},
+                  {'jsonrpc':'2.0','method':'notifications/initialized'},
+                  {'jsonrpc':'2.0','id':2,'method':'tools/list'}]
+        for missing in range(3):
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as folder:
+                paths=[Path(folder)/name for name in ('node.exe','playwright.cjs','edge.exe')]
+                for index,path in enumerate(paths):
+                    if index != missing:path.write_bytes(b'synthetic non-executable fixture')
+                process=subprocess.run([sys.executable,'-I','-B',str(ROOT/'client/companion/McpRuntime/builtin_server.py'),
+                                        'browser-inspection',*[str(path) for path in paths]],
+                    input=('\n'.join(json.dumps(value) for value in messages)+'\n').encode(),
+                    stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=10,check=True)
+                reply=next(json.loads(line) for line in process.stdout.splitlines() if json.loads(line).get('id')==2)
+                metadata=reply['result']['tools'][0]['_meta']['nebula']
+                self.assertFalse(metadata['available'])
+                self.assertTrue(metadata['unavailableReason'])
+                self.assertNotIn(folder,metadata['unavailableReason'])
+
+    def test_browser_call_with_missing_files_never_starts_node(self):
+        builtin=self.builtin()
+        with tempfile.TemporaryDirectory() as folder, patch.object(sys,'argv',
+                ['builtin','browser-inspection',*[str(Path(folder)/name) for name in ('node.exe','pw.cjs','edge.exe')]]), \
+                patch.object(builtin.subprocess,'run') as launch:
+            with self.assertRaisesRegex(ValueError,'登记路径'):
+                builtin.run_browser({'name':'inspect_page','arguments':{'path':'/tools'}})
+            launch.assert_not_called()
+
+    def test_browser_file_presence_probe_never_executes_registered_programs(self):
+        builtin=self.builtin()
+        with tempfile.TemporaryDirectory() as folder:
+            paths=[Path(folder)/name for name in ('node.exe','pw.cjs','edge.exe')]
+            for path in paths:path.write_bytes(b'synthetic fixture; presence is not live acceptance')
+            with patch.object(sys,'argv',['builtin','browser-inspection',*[str(path) for path in paths]]), \
+                    patch.object(builtin.subprocess,'run') as launch:
+                self.assertEqual(builtin.browser_preconditions(),(True,''))
+                launch.assert_not_called()
+
+    def test_browser_missing_registration_is_unavailable(self):
+        builtin=self.builtin()
+        with patch.object(sys,'argv',['builtin','browser-inspection']):
+            self.assertFalse(builtin.browser_preconditions()[0])
+
+    def test_browser_unc_registration_never_probes_remote_files(self):
+        builtin=self.builtin()
+        for value in (r'\\unapproved.invalid\share\node.exe','//unapproved.invalid/share/node.exe'):
+            with self.subTest(path_kind=value[:2]), patch.object(sys,'argv',
+                    ['builtin','browser-inspection',value,value,value]), patch.object(Path,'is_file') as probe:
+                self.assertFalse(builtin.browser_preconditions()[0])
+                probe.assert_not_called()
+
+    def test_browser_mapped_network_drive_is_rejected_before_file_probe(self):
+        builtin=self.builtin()
+        with tempfile.TemporaryDirectory() as folder, patch.object(sys,'platform','win32'), \
+                patch.object(sys,'argv',['builtin','browser-inspection',folder,folder,folder]), \
+                patch.object(ctypes,'WinDLL',create=True) as library, patch.object(Path,'is_file') as probe:
+            library.return_value.GetDriveTypeW.return_value=4
+            self.assertFalse(builtin.browser_preconditions()[0])
+            probe.assert_not_called()
+
     @unittest.skipUnless(os.name=='nt','Companion stdio process adapter targets Windows')
     def test_project_office_server_roundtrip_uses_standard_library_only(self):
         # This is the project's own program with synthetic content, not an external MCP.
