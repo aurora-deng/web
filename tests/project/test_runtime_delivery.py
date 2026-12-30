@@ -4,6 +4,7 @@ import io
 import json
 from pathlib import Path
 import platform
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -13,7 +14,7 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'scripts/project'))
 sys.path.insert(0,str(ROOT))
 from runtime_inventory import inventory,WORKERS,NATIVE
-from package_release import members, write_archive, runtime_path, bundle_payload
+from package_release import members, write_archive, runtime_path, bundle_payload, runtime_payload
 from release_preflight import check, launch_command, bundled_linkage
 from tools.observability.observer.http.access_preflight import metrics_access,private_file,prometheus_baseline
 from tools.observability.lifecycle.retention import mark, prune
@@ -87,6 +88,61 @@ class Delivery(unittest.TestCase):
                      'backend/agent/skills/chat/recall/private.key',
                      'backend/agent/tool_runtime/__pycache__/catalog.pyc'):
             self.assertFalse(runtime_path(file),file)
+
+    def packaged_control(self, omit_note_service=False):
+        (self.root/'webserver').write_bytes(b'synthetic-packaging-fixture')
+        (self.root/'reproduction.json').write_text(json.dumps({'profile':'business'}))
+        payload=runtime_payload(self.root)
+        selected={name:data for name,data in payload.items() if name.startswith('backend/')
+                  and not (omit_note_service and name.startswith('backend/study/NoteWorkflowService/'))}
+        archive=self.root/'python-runtime.tar.gz'
+        write_archive(archive,selected)
+        stage=self.root/'isolated-runtime'
+        stage.mkdir()
+        for name,_,data in members(archive):
+            target=stage/name
+            target.parent.mkdir(parents=True,exist_ok=True)
+            target.write_bytes(data)
+        code='''import json, pathlib, sqlite3, ssl, socket, socketserver, http.server, urllib.request, subprocess, sys
+root=pathlib.Path(sys.argv[1]).resolve()
+sys.path.insert(0,str(root))
+def denied(*args,**kwargs):
+    raise RuntimeError('Import must not start a service, process, or database')
+socket.socket=denied
+subprocess.Popen=denied
+sqlite3.connect=denied
+try:
+    from backend.study.AccountWorkspace import AgentControl
+    from backend.study.NoteWorkflowService.worker import NativeNoteWorker
+    outside=[name for name,module in tuple(sys.modules.items()) if name.startswith('backend.')
+             and getattr(module,'__file__',None) and not pathlib.Path(module.__file__).resolve().is_relative_to(root)]
+    result={'passed':not outside,'sourceExcerptMode':AgentControl.NOTE_SAVE=='study.note.save',
+            'executorConfigured':NativeNoteWorker().configured,'outsideModules':outside}
+except Exception as error:
+    result={'passed':False,'errorClass':type(error).__name__,
+            'missingModule':getattr(error,'name',None)}
+print(json.dumps(result))
+sys.exit(0 if result['passed'] else 1)
+'''
+        result=subprocess.run([sys.executable,'-I','-B','-S','-c',code,str(stage)],
+                              cwd=stage,capture_output=True,text=True,encoding='utf-8',timeout=15)
+        self.assertTrue(result.stdout.strip(),'Isolated import must return a bounded diagnostic')
+        return result,json.loads(result.stdout)
+
+    def test_packaged_control_imports_without_checkout_or_enabled_executor(self):
+        result,report=self.packaged_control()
+        self.assertEqual(result.returncode,0,report)
+        self.assertTrue(report['passed'])
+        self.assertTrue(report['sourceExcerptMode'])
+        self.assertFalse(report['executorConfigured'])
+        self.assertEqual(report['outsideModules'],[])
+
+    def test_missing_packaged_note_service_cannot_fall_back_to_checkout(self):
+        result,report=self.packaged_control(omit_note_service=True)
+        self.assertEqual(result.returncode,1)
+        self.assertFalse(report['passed'])
+        self.assertEqual(report['errorClass'],'ModuleNotFoundError')
+        self.assertEqual(report['missingModule'],'backend.study.NoteWorkflowService')
 
     def test_native_missing_worker_and_feature(self):
         self.fixture();result=inventory(self.root,'native',{},False)

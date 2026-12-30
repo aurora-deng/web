@@ -36,6 +36,7 @@ RUNTIME_FILES = {
     "config/observability/dashboards": {".json"},
     "backend/application/storage/postgres/migrations": {".sql"},
     "backend/study/AccountWorkspace": {".py"},
+    "backend/study/NoteWorkflowService": {".py"},
     "backend/agent/tool_runtime": {".py"},
     "backend/agent/tools": {".py", ".md"},
     "backend/agent/skills": {".py", ".md"},
