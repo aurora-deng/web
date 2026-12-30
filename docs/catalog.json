@@ -1096,6 +1096,12 @@
       "kind": "document"
     },
     {
+      "path": "docs/function3/function382-all-feature-acceptance.md",
+      "title": "全功能验收范围与当前阻塞",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
       "path": "docs/function3/function382-centos-build-plan.md",
       "title": "CentOS 9 兼容构建与 Redis · 已批准执行方案",
       "category": "function3",
@@ -1104,6 +1110,12 @@
     {
       "path": "docs/function3/function382-execution.md",
       "title": "Function3.8.1接续实施账本 · 维护候选与单机视频优先",
+      "category": "function3",
+      "kind": "document"
+    },
+    {
+      "path": "docs/function3/function382-native-fleet-prerequisites.md",
+      "title": "Native / Fleet 托管依赖接续方案",
       "category": "function3",
       "kind": "document"
     },

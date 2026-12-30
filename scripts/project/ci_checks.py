@@ -84,6 +84,8 @@ def source_checks(report, observer_http):
         ('agentRoutes', 'tests/project/test_agent_control_routes.py'),
         ('controlStartup', 'tests/project/test_control_startup_config.py'),
         ('runtimeDelivery', 'tests/project/test_runtime_delivery.py'),
+        ('mcpProtocolBoundaries', 'tests/client/test_mcp_protocol_boundaries.py'),
+        ('mcpResponseBoundaries', 'tests/client/test_mcp_response_boundaries.py'),
         ('observerQueries', 'tests/project/test_observer_queries.py'),
         ('observerLayout', 'tests/project/test_observer_layout.py'),
         ('observabilityToolsLayout', 'tests/project/test_observability_tools_layout.py'),

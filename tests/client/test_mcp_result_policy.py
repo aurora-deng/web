@@ -24,6 +24,13 @@ class ResultPolicy(unittest.TestCase):
         value=importlib.util.module_from_spec(spec);spec.loader.exec_module(value)
         return value
 
+    def test_nonwindows_document_denial_never_loads_windows_adapter(self):
+        builtin=self.builtin()
+        with patch.object(sys,'platform','linux'),patch.object(builtin,'sibling_module') as load:
+            with self.assertRaisesRegex(ValueError,'Windows'):
+                builtin.run_documents({'name':'list_documents','arguments':{}})
+            load.assert_not_called()
+
     def test_browser_missing_registered_file_is_reported_by_real_stdio(self):
         messages=[{'jsonrpc':'2.0','id':1,'method':'initialize','params':{'protocolVersion':'2025-11-25'}},
                   {'jsonrpc':'2.0','method':'notifications/initialized'},

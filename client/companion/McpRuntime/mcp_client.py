@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import http.client
 import json
+import math
 import os
 from pathlib import Path
 import queue
@@ -36,6 +37,35 @@ class LegacyTransportRequired(McpError):
 
 def encode(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode('utf-8')
+
+
+def decode_message(raw):
+    def constant(_):
+        raise ValueError('Non-finite JSON value')
+    def unique(values):
+        result={}
+        for key,value in values:
+            if key in result:raise ValueError('Duplicate JSON member')
+            result[key]=value
+        return result
+    try:
+        encoded=raw.encode('utf-8') if isinstance(raw,str) else raw
+        if not isinstance(encoded,bytes) or len(encoded)>MAX_REPLY:
+            raise ValueError('JSON size limit')
+        value=json.loads(encoded.decode('utf-8'),object_pairs_hook=unique,parse_constant=constant)
+        pending=[(value,0)];remaining=131072
+        while pending:
+            item,depth=pending.pop();remaining-=1
+            if depth>64 or remaining<0:raise ValueError('JSON structure limit')
+            if isinstance(item,dict):
+                for key,child in item.items():
+                    key.encode('utf-8');pending.append((child,depth+1))
+            elif isinstance(item,list):pending.extend((child,depth+1) for child in item)
+            elif isinstance(item,str):item.encode('utf-8')
+            elif isinstance(item,float) and not math.isfinite(item):raise ValueError('Non-finite JSON value')
+        return value
+    except (ValueError,TypeError,UnicodeError,RecursionError):
+        raise McpError('MCP JSON 消息无效或超出结构限制。') from None
 
 
 def bounded_result(value):
@@ -115,14 +145,18 @@ class Stdio:
             raise McpError('本机 MCP 服务已退出。') from None
         if 'id' not in message:
             return None
+        deadline=time.monotonic()+TIMEOUT
         for _ in range(64):
+            remaining=deadline-time.monotonic()
+            if remaining<=0:
+                raise McpError('等待本机 MCP 服务超时。')
             try:
-                line = self.lines.get(timeout=TIMEOUT)
+                line = self.lines.get(timeout=remaining)
             except queue.Empty:
                 raise McpError('等待本机 MCP 服务超时。') from None
             if not line or len(line) > MAX_REPLY:
                 raise McpError('MCP 通道中断或消息过大。')
-            value = json.loads(line.decode('utf-8'))
+            value = decode_message(line)
             if isinstance(value, dict) and 'method' in value and 'id' in value:
                 self.process.stdin.write(encode({'jsonrpc':'2.0','id':value['id'],
                     'error':{'code':-32601,'message':'Client capability unavailable'}})+b'\n')
@@ -174,7 +208,7 @@ class EventStream:
                 payload = b'\n'.join(data)
                 data.clear()
                 if payload.strip():
-                    result = response(json.loads(payload.decode('utf-8')), request_id)
+                    result = response(decode_message(payload), request_id)
                     if result is not None:
                         return result
                 self.cursor = event_id
@@ -278,7 +312,7 @@ class Https:
                 data=res.read(MAX_REPLY+1)
                 if len(data)>MAX_REPLY:
                     raise McpError('远程 MCP 返回的数据过大。')
-                result=response(json.loads(data.decode('utf-8')),message['id'])
+                result=response(decode_message(data),message['id'])
                 if result is not None:
                     return result
             elif content_type=='text/event-stream':
@@ -355,7 +389,7 @@ class LegacyHttps(Https):
         try:
             for kind,data in self.events:
                 if kind=='message':
-                    message=json.loads(data)
+                    message=decode_message(data)
                     while not self.stopped.is_set():
                         try:self.messages.put(message,timeout=.1);break
                         except queue.Full:continue
@@ -492,7 +526,7 @@ def main():
     try:
         if source.stat().st_size>128*1024:
             raise McpError('MCP 请求过大。')
-        result=operate(json.loads(source.read_text(encoding='utf-8')))
+        result=operate(decode_message(source.read_bytes()))
         encoded=encode(result)
         if len(encoded)>MAX_RESULT:
             raise McpError('MCP 回执超过本机存储上限。')

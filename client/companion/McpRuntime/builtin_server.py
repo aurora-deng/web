@@ -5,6 +5,7 @@ import base64
 from contextlib import redirect_stdout
 import importlib.util
 import json
+import math
 from pathlib import Path
 import re
 import subprocess
@@ -12,6 +13,45 @@ import sys
 
 
 VERSIONS={'2025-11-25','2025-06-18','2025-03-26'}
+MAX_FRAME=65536
+MAX_JSON_DEPTH=32
+MAX_JSON_NODES=8192
+WINDOWS_DOCUMENT_REASON='本机资料库工具仅支持 Windows 桌面，当前运行环境不可用。'
+
+
+def decode_request(raw):
+    def constant(_):
+        raise ValueError('Non-finite JSON value')
+    def unique(values):
+        result={}
+        for key,value in values:
+            if key in result:
+                raise ValueError('Duplicate JSON member')
+            result[key]=value
+        return result
+    value=json.loads(raw.decode('utf-8'),object_pairs_hook=unique,parse_constant=constant)
+    pending=[(value,0)]
+    remaining=MAX_JSON_NODES
+    while pending:
+        item,depth=pending.pop()
+        remaining-=1
+        if depth>MAX_JSON_DEPTH or remaining<0:
+            raise ValueError('JSON structure limit')
+        if isinstance(item,dict):
+            for key,child in item.items():
+                key.encode('utf-8')
+                pending.append((child,depth+1))
+        elif isinstance(item,list):
+            pending.extend((child,depth+1) for child in item)
+        elif isinstance(item,str):
+            item.encode('utf-8')
+        elif isinstance(item,float) and not math.isfinite(item):
+            raise ValueError('Non-finite JSON value')
+    return value
+
+
+def request_id(value):
+    return (type(value) is int and abs(value)<=2**53-1) or (type(value) is str and len(value)<=256)
 POLYNOMIAL={
     'name':'polynomial','title':'MATLAB 多项式求根与绘图',
     'description':'使用本机 MATLAB Engine 计算实系数多项式的根与取样点，可返回 PNG 和同参数 .m 文件。',
@@ -181,6 +221,8 @@ def run_browser(params):
 
 
 def run_documents(params):
+    if sys.platform!='win32':
+        raise ValueError(WINDOWS_DOCUMENT_REASON)
     library = sibling_module('approved_documents')
     root = library.directory(sys.argv[2])
     arguments = params.get('arguments', {})
@@ -242,18 +284,27 @@ def main():
         return
     negotiated=False
     initialized=False
-    while raw:=sys.stdin.buffer.readline(65537):
-        if len(raw)>65536:
+    while raw:=sys.stdin.buffer.readline(MAX_FRAME+1):
+        if len(raw)>MAX_FRAME or not raw.endswith(b'\n'):
             return
         try:
-            request=json.loads(raw)
-        except (ValueError,UnicodeError):
-            return
-        if not isinstance(request,dict) or request.get('jsonrpc')!='2.0':
-            return
+            request=decode_request(raw)
+        except (ValueError,UnicodeError,RecursionError):
+            respond(None,error={'code':-32700,'message':'Parse error'})
+            continue
+        if (not isinstance(request,dict) or request.get('jsonrpc')!='2.0' or
+                not isinstance(request.get('method'),str) or not request['method'] or
+                ('id' in request and not request_id(request['id']))):
+            respond(None,error={'code':-32600,'message':'Invalid request'})
+            continue
         method=request.get('method')
         identifier=request.get('id')
         params=request.get('params',{})
+        # Notifications never dispatch a request-only method or receive a reply.
+        if 'id' not in request:
+            if method=='notifications/initialized' and negotiated and isinstance(params,dict):
+                initialized=True
+            continue
         if not isinstance(params,dict):
             respond(identifier,error={'code':-32602,'message':'Invalid params'})
         elif method=='initialize' and identifier is not None and not negotiated:
@@ -262,8 +313,6 @@ def main():
             respond(identifier,{'protocolVersion':version if isinstance(version,str) and version in VERSIONS else '2025-11-25',
                 'capabilities':{'tools':{'listChanged':False}},
                 'serverInfo':{'name':'nebula-'+sys.argv[1],'version':'1.0.0'}})
-        elif method=='notifications/initialized' and negotiated and identifier is None:
-            initialized=True
         elif method=='ping' and identifier is not None:
             respond(identifier,{})
         elif not initialized:
@@ -275,6 +324,8 @@ def main():
                 status=dependencies.get(item['name'])
                 if item['name'] == 'inspect_page':
                     ready, reason = browser_preconditions()
+                elif item['name'] in {'list_documents','read_document'} and sys.platform!='win32':
+                    ready, reason = False, WINDOWS_DOCUMENT_REASON
                 else:
                     try:
                         ready=not status or importlib.util.find_spec(status[0]) is not None
