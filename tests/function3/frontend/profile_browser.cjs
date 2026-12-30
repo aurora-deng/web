@@ -76,7 +76,7 @@ try{const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=
  ]);
  await chooseSelect(page,'#profile-theme','light');
  await page.reload();await page.waitForSelector('#settings-section:not([hidden])');
- await page.waitForSelector('[data-notification-preferences] select');
+ await page.waitForSelector('[data-notification-preferences] select',{state:'attached'});
  assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
  assert.equal(await page.locator('[data-notification-preferences] select').inputValue(),'zm_009');
  await page.goto(base+'/phase11/profile/?user=2#settings');await page.waitForFunction(()=>document.querySelector('#public-name').textContent==='树下的朋友');

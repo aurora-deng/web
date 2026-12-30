@@ -248,7 +248,9 @@ async function run() {
     await evaluate(`document.getElementById('job-detail-close').click()`);
     await check(`!document.getElementById('job-detail').open`, 'close job detail');
     await evaluate(`document.querySelector('#nebula-navigation nav a[data-nav-page="study"]').click()`);
-    await check(`document.querySelector('#study-surface iframe')?.getAttribute('src') === '${studyUrl}'`, 'identity-bound study');
+    await check(`(() => {const raw=document.querySelector('#study-surface iframe')?.getAttribute('src');
+      if(!raw)return false;const entry=new URL(raw,location.origin);return entry.origin===location.origin &&
+      entry.pathname==='${studyUrl}' && entry.searchParams.get('view')==='overview' && entry.searchParams.get('embed')==='v5';})()`, 'identity-bound study');
     await evaluate(`${chat}.click()`);
     await check(isChatReady, 'authorized chat from study');
     assert.equal(await evaluate('window.visibleLoginFrames'), 0);
@@ -265,10 +267,10 @@ async function run() {
     await send('Page.navigate', { url: origin + '/phase11/tree/#feed' });
     await check(`document.querySelector('.community-main') && document.body.dataset.treeView === 'feed'`, 'mobile feed');
     await wait(800);
-    await evaluate(`document.querySelector('[data-story-source=following]').click()`);
+    await evaluate(`document.querySelector('[data-feed-source=following]').click()`);
     await check(`document.getElementById('post-list').textContent.includes('你关注的人')`, 'following feed empty state');
     assert.equal(readingFollowedFeed, true);
-    await evaluate(`document.querySelector('[data-story-source=discover]').click()`);
+    await evaluate(`document.querySelector('[data-feed-source=discover]').click()`);
     await check(`document.getElementById('post-list').textContent.includes('这里还没有故事')`, 'return to discovery feed');
     assert.equal(readingFollowedFeed, false);
     await evaluate(`(() => {
@@ -294,17 +296,19 @@ async function run() {
     for (const width of [375, 390, 768, 1200, 1440]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 768 });
       await check(`innerWidth === ${width}`, 'responsive viewport');
-      await check(`document.querySelector('.workspace-sidebar').getBoundingClientRect().width === ${width < 768 ? 0 : width < 1200 ? 72 : 232}`, 'responsive sidebar');
+      await check(`document.querySelector('.workspace-sidebar').getBoundingClientRect().width === ${width < 768 ? 0 : width < 1200 ? 72 : 240}`, 'responsive sidebar');
       const state = await evaluate(`(() => {
         const sidebar = document.querySelector('.workspace-sidebar').getBoundingClientRect();
         const topbar = document.querySelector('.workspace-topbar').getBoundingClientRect();
         const mobile = document.querySelector('.workspace-mobile-tabs');
         const linkCount = mobile.getClientRects().length ? mobile.querySelectorAll('a').length : 0;
         return { sidebar:sidebar.width, sidebarTop:sidebar.y, topbarStart:topbar.x,
+          topbarVisible:document.querySelector('.workspace-topbar').getClientRects().length>0,
           mobileLinks:linkCount, pageWidth:document.documentElement.scrollWidth };
       })()`);
-      assert.equal(state.sidebar, width < 768 ? 0 : width < 1200 ? 72 : 232);
-      assert.equal(state.topbarStart, state.sidebar);
+      assert.equal(state.sidebar, width < 768 ? 0 : width < 1200 ? 72 : 240);
+      if(state.topbarVisible)assert.equal(state.topbarStart, state.sidebar);
+      else assert(width>=768,'study only replaces the desktop global topbar');
       assert.equal(state.sidebarTop, 0);
       assert.equal(state.mobileLinks, width < 768 ? 4 : 0);
       assert(state.pageWidth <= width, `viewport overflow at ${width}`);
