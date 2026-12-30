@@ -16,6 +16,7 @@ class UpstreamTransport final {
 public:
     explicit UpstreamTransport(ServerTrust trust,bool reuseHttp=true):trust_(std::move(trust)),http_(trust_,reuseHttp){}
     HttpPoolStatistics httpStatistics()const{return http_.statistics();}
+    void stopReads(){http_.stopReads();}
     const ServerTrust&trust()const noexcept{return trust_;}
     std::string origin()const;
     std::string cookie()const;

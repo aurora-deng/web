@@ -23,6 +23,8 @@ public:
         std::uint64_t identityEpoch);
     // 切换/吊销身份时清除空闲连接；已租出的旧连接返回时也不能入池。
     void invalidate(std::uint64_t identityEpoch);
+    // 退出时取消 GET/HEAD；不重放或取消可能已经提交的写请求。
+    void stopReads();
     HttpPoolStatistics statistics() const;
 private:
     struct Impl;

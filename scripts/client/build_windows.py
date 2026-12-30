@@ -130,7 +130,7 @@ if not args.build_only:
         result=subprocess.run([str(test),str(fixture)],cwd=output,check=True,capture_output=True,text=True,encoding='utf-8')
         report['tests'].append({'name':name,'passed':True,'seconds':time.monotonic()-start,'output':result.stdout.strip()})
         print(result.stdout.strip(),flush=True)
-    for name in ['tls_probe','http_pool_probe']:
+    for name in ['tls_probe','http_pool_probe','http_pool_cancellation_probe']:
         subprocess.run([compiler,*flags,f'tests/client/{name}.cpp',*objects,'-o',
             os.path.relpath(output/f'companion_{name}.exe',root),*libraries],cwd=root,check=True)
     print('Built TLS and HTTP pool diagnostics; no network connection or certificate trust performed',flush=True)

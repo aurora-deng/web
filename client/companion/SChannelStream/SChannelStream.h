@@ -27,6 +27,8 @@ public:
     SChannelStream(const SChannelStream&)=delete;SChannelStream&operator=(const SChannelStream&)=delete;
     executor_type get_executor()noexcept;
     void connect();
+    // 仅由短请求租约的取消回调调用；不从回调销毁流或改动 TLS 状态。
+    void cancelRead()noexcept;
     void close()noexcept;
     std::string lastFailure()const;
     boost::asio::ip::tcp::socket&socket()noexcept;

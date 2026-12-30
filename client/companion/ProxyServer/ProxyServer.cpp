@@ -113,7 +113,7 @@ struct ProxyServer::State:std::enable_shared_from_this<State>{
     void track(const std::shared_ptr<Closeable>&connection){std::erase_if(open,[](const auto&item){return item.expired();});open.push_back(connection);}
     void identityChanged(std::uint64_t previous){const auto current=upstream.session().epoch;if(current==previous)return;for(auto&weak:open)if(auto item=weak.lock();item&&item->stale(current))item->close();}
     void accept(tcp::acceptor&source);
-    void stop(){if(stopping.exchange(true))return;const std::weak_ptr<State>weak=shared_from_this();net::post(io,[weak]{if(auto s=weak.lock()){boost::system::error_code ignored;s->listener.close(ignored);s->listener6.close(ignored);for(auto&weak:s->open)if(auto item=weak.lock())item->close();}});}
+    void stop(){if(stopping.exchange(true))return;upstream.stopReads();const std::weak_ptr<State>weak=shared_from_this();net::post(io,[weak]{if(auto s=weak.lock()){boost::system::error_code ignored;s->listener.close(ignored);s->listener6.close(ignored);for(auto&weak:s->open)if(auto item=weak.lock())item->close();}});}
     void shutdown(){observe("proxy-work-drain");work.shutdown();observe("proxy-read-drain");reads.shutdown();observe("proxy-write-drain");writes.shutdown();observe("proxy-pools-stopped");}
 };
 namespace {

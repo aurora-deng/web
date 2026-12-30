@@ -11,6 +11,7 @@
 #include <wincrypt.h>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstring>
 #include <mutex>
 #include <stdexcept>
@@ -31,9 +32,14 @@ struct SChannelStream::Impl {
     std::size_t plainOffset{};std::mutex reader,writer;
     mutable std::mutex failureMutex;std::string failure;
     BoundedPool*reads{};BoundedPool*writes{};
+    std::atomic_bool readCancelled{};
+    // 取消线程只操作受此锁保护的原生句柄，避免与 Boost socket 的关闭/重建竞争。
+    std::mutex cancelMutex;SOCKET cancelSocket{INVALID_SOCKET};
     Impl(net::io_context&io,ServerTrust t):socket(io),trust(std::move(t)){}
-    ~Impl(){boost::system::error_code ignored;socket.close(ignored);if(hasContext)DeleteSecurityContext(&context);if(hasCredentials)FreeCredentialsHandle(&credentials);}
-    void receive(){if(encrypted.size()>=256*1024)throw std::runtime_error("TLS input buffer limit");std::array<unsigned char,16384>buffer;const auto n=socket.read_some(net::buffer(buffer));encrypted.insert(encrypted.end(),buffer.begin(),buffer.begin()+n);}
+    void checkCancelled()const{if(readCancelled.load())throw boost::system::system_error(net::error::operation_aborted);}
+    void closeSocket()noexcept{std::lock_guard lock(cancelMutex);cancelSocket=INVALID_SOCKET;boost::system::error_code ignored;socket.shutdown(tcp::socket::shutdown_both,ignored);socket.close(ignored);}
+    ~Impl(){closeSocket();if(hasContext)DeleteSecurityContext(&context);if(hasCredentials)FreeCredentialsHandle(&credentials);}
+    void receive(){checkCancelled();if(encrypted.size()>=256*1024)throw std::runtime_error("TLS input buffer limit");std::array<unsigned char,16384>buffer;const auto n=socket.read_some(net::buffer(buffer));encrypted.insert(encrypted.end(),buffer.begin(),buffer.begin()+n);}
     void verify(){
         PCCERT_CONTEXT certificate{};status(QueryContextAttributesW(&context,SECPKG_ATTR_REMOTE_CERT_CONTEXT,&certificate),"TLS peer certificate missing");
         struct CertificateGuard{PCCERT_CONTEXT value;~CertificateGuard(){CertFreeCertificateContext(value);}}guard{certificate};
@@ -75,6 +81,7 @@ struct SChannelStream::Impl {
         alpn->ProtocolLists[0].ProtoNegoExt=SecApplicationProtocolNegotiationExt_ALPN;alpn->ProtocolLists[0].ProtocolListSize=9;alpn->ProtocolLists[0].ProtocolList[0]=8;std::memcpy(alpn->ProtocolLists[0].ProtocolList+1,"http/1.1",8);
         SecBuffer alpnBuffer{static_cast<ULONG>(alpnBytes.size()),SECBUFFER_APPLICATION_PROTOCOLS,alpnBytes.data()};SecBufferDesc alpnInput{SECBUFFER_VERSION,1,&alpnBuffer};
         for(unsigned round=0;round<100;round++){
+            checkCancelled();
             SecBuffer input[2]{{static_cast<ULONG>(encrypted.size()),SECBUFFER_TOKEN,encrypted.data()},{0,SECBUFFER_EMPTY,nullptr}};
             SecBufferDesc in{SECBUFFER_VERSION,2,input};SecBuffer output{0,SECBUFFER_TOKEN,nullptr};SecBufferDesc out{SECBUFFER_VERSION,1,&output};ULONG attributes{};
             auto*incoming=pending?pending:&in;
@@ -104,13 +111,23 @@ tcp::socket&SChannelStream::socket()noexcept{return impl_->socket;}
 void SChannelStream::setAsyncPools(BoundedPool&reads,BoundedPool&writes){impl_->reads=&reads;impl_->writes=&writes;}
 bool SChannelStream::schedule(bool write,std::function<void()>operation){auto*pool=write?impl_->writes:impl_->reads;return pool&&pool->submit(std::move(operation));}
 void SChannelStream::connect(){
-    auto&i=*impl_;tcp::resolver resolver(i.socket.get_executor());auto endpoints=resolver.resolve(i.trust.connectHost.empty()?i.trust.host:i.trust.connectHost,std::to_string(i.trust.port));
+    auto&i=*impl_;i.checkCancelled();tcp::resolver resolver(i.socket.get_executor());auto endpoints=resolver.resolve(i.trust.connectHost.empty()?i.trust.host:i.trust.connectHost,std::to_string(i.trust.port));
     boost::system::error_code last=net::error::host_not_found;
     for(const auto&endpoint:endpoints){
-        boost::system::error_code ignored;i.socket.close(ignored);i.socket.open(endpoint.endpoint().protocol());i.socket.non_blocking(true);i.socket.connect(endpoint,last);
-        if(last==net::error::would_block||last==net::error::in_progress){WSAPOLLFD poll{i.socket.native_handle(),POLLOUT,0};
-            if(WSAPoll(&poll,1,5000)>0){int result=0;int size=sizeof(result);if(getsockopt(i.socket.native_handle(),SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&result),&size)==0)last=boost::system::error_code(result,boost::system::system_category());}
-            else last=net::error::timed_out;}
+        i.checkCancelled();
+        {std::lock_guard lock(i.cancelMutex);i.checkCancelled();i.cancelSocket=INVALID_SOCKET;boost::system::error_code ignored;i.socket.close(ignored);i.socket.open(endpoint.endpoint().protocol());i.cancelSocket=i.socket.native_handle();}
+        i.socket.non_blocking(true);i.checkCancelled();i.socket.connect(endpoint,last);
+        if(last==net::error::would_block||last==net::error::in_progress){
+            const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+            for(;;){
+                i.checkCancelled();const auto remaining=std::chrono::duration_cast<std::chrono::milliseconds>(deadline-std::chrono::steady_clock::now()).count();
+                if(remaining<=0){last=net::error::timed_out;break;}
+                WSAPOLLFD poll{i.socket.native_handle(),POLLOUT,0};const auto ready=WSAPoll(&poll,1,static_cast<int>(std::min<std::int64_t>(remaining,100)));
+                if(ready>0){int result=0;int size=sizeof(result);if(getsockopt(i.socket.native_handle(),SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&result),&size)==0)last=boost::system::error_code(result,boost::system::system_category());break;}
+                if(ready<0){last=boost::system::error_code(WSAGetLastError(),boost::system::system_category());break;}
+            }
+        }
+        i.checkCancelled();
         if(!last){i.socket.non_blocking(false);break;}
     }
     if(last)throw boost::system::system_error(last);
@@ -121,11 +138,12 @@ void SChannelStream::connect(){
     setsockopt(i.socket.native_handle(),SOL_SOCKET,SO_SNDTIMEO,reinterpret_cast<const char*>(&timeout),sizeof(timeout));
     i.handshake();
 }
-void SChannelStream::close()noexcept{boost::system::error_code ignored;impl_->socket.shutdown(tcp::socket::shutdown_both,ignored);impl_->socket.close(ignored);}
+void SChannelStream::cancelRead()noexcept{auto&i=*impl_;i.readCancelled.store(true);std::lock_guard lock(i.cancelMutex);if(i.cancelSocket!=INVALID_SOCKET)::shutdown(i.cancelSocket,SD_BOTH);}
+void SChannelStream::close()noexcept{impl_->closeSocket();}
 std::string SChannelStream::lastFailure()const{std::lock_guard lock(impl_->failureMutex);return impl_->failure;}
 std::size_t SChannelStream::read(void*data,std::size_t length,boost::system::error_code&ec){
     auto&i=*impl_;std::lock_guard lock(i.reader);ec.clear();
-    try{if(!i.validated)throw std::runtime_error("TLS not validated");
+    try{i.checkCancelled();if(!i.validated)throw std::runtime_error("TLS not validated");
         for(;;){if(i.plainOffset<i.plain.size()){const auto n=std::min(length,i.plain.size()-i.plainOffset);std::memcpy(data,i.plain.data()+i.plainOffset,n);i.plainOffset+=n;return n;}
             i.plain.clear();i.plainOffset=0;if(i.encrypted.empty())i.receive();
             SecBuffer buffers[4]{{static_cast<ULONG>(i.encrypted.size()),SECBUFFER_DATA,i.encrypted.data()},{0,SECBUFFER_EMPTY,nullptr},{0,SECBUFFER_EMPTY,nullptr},{0,SECBUFFER_EMPTY,nullptr}};
@@ -149,7 +167,7 @@ std::size_t SChannelStream::read(void*data,std::size_t length,boost::system::err
 }
 std::size_t SChannelStream::write(const void*data,std::size_t length,boost::system::error_code&ec){
     auto&i=*impl_;std::lock_guard lock(i.writer);ec.clear();
-    try{if(!i.validated)throw std::runtime_error("Application data blocked until TLS validation");
+    try{i.checkCancelled();if(!i.validated)throw std::runtime_error("Application data blocked until TLS validation");
         const auto n=std::min(length,static_cast<std::size_t>(i.sizes.cbMaximumMessage));std::vector<unsigned char>encoded(i.sizes.cbHeader+n+i.sizes.cbTrailer);
         std::memcpy(encoded.data()+i.sizes.cbHeader,data,n);
         SecBuffer buffers[4]{{i.sizes.cbHeader,SECBUFFER_STREAM_HEADER,encoded.data()},{static_cast<ULONG>(n),SECBUFFER_DATA,encoded.data()+i.sizes.cbHeader},{i.sizes.cbTrailer,SECBUFFER_STREAM_TRAILER,encoded.data()+i.sizes.cbHeader+n},{0,SECBUFFER_EMPTY,nullptr}};

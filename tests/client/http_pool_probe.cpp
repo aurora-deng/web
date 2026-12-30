@@ -7,8 +7,9 @@ using namespace nebula::client;
 namespace http=boost::beast::http;
 void check(bool value,const char* message){if(!value)throw std::runtime_error(message);}
 int main(int argc,char** argv){try{
-    if(argc!=2)throw std::runtime_error("confirmed certificate SHA256 required; use only isolated TLS fixture on 18444");
-    ServerTrust trust{"192.168.239.135",18444,argv[1]};trust.connectHost="127.0.0.1";
+    if(argc!=4)throw std::runtime_error("usage: http_pool_probe confirmed-sha256 certificate-host owned-loopback-port");
+    const auto port=std::stoul(argv[3]);if(port==0||port>65535)throw std::runtime_error("invalid fixture port");
+    ServerTrust trust{argv[2],static_cast<unsigned short>(port),argv[1]};trust.connectHost="127.0.0.1";
     HttpConnectionPool pool(trust);
     auto call=[&](std::string path,http::verb verb=http::verb::get,std::uint64_t epoch=0){
         http::request<http::string_body> request{verb,path,11};request.set(http::field::host,trust.host);request.body()="fixture";request.prepare_payload();

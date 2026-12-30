@@ -40,6 +40,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/client/verify_desktop.py build-client/delivery/nebula-windows-x64.zip --revision $env:GITHUB_SHA --extract build-client/fresh-extraction --report build-client/delivery/windows-extraction.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify real loopback TLS pool cancellation and write isolation
+        shell: pwsh
+        run: |
+          python tests/client/http_pool_local_e2e.py --build build-client/hosted-candidate --output build-client/delivery/windows-http-pool.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Require timely shutdown when the owned loopback upstream stalls
         shell: pwsh
         run: |
