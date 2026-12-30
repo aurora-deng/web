@@ -39,7 +39,21 @@ struct SChannelStream::Impl {
     void checkCancelled()const{if(readCancelled.load())throw boost::system::system_error(net::error::operation_aborted);}
     void closeSocket()noexcept{std::lock_guard lock(cancelMutex);cancelSocket=INVALID_SOCKET;boost::system::error_code ignored;socket.shutdown(tcp::socket::shutdown_both,ignored);socket.close(ignored);}
     ~Impl(){closeSocket();if(hasContext)DeleteSecurityContext(&context);if(hasCredentials)FreeCredentialsHandle(&credentials);}
-    void receive(){checkCancelled();if(encrypted.size()>=256*1024)throw std::runtime_error("TLS input buffer limit");std::array<unsigned char,16384>buffer;const auto n=socket.read_some(net::buffer(buffer));encrypted.insert(encrypted.end(),buffer.begin(),buffer.begin()+n);}
+    void receive(){
+        checkCancelled();if(encrypted.size()>=256*1024)throw std::runtime_error("TLS input buffer limit");
+        // Windows 的 shutdown 并不保证唤醒另一个线程已开始的阻塞 recv。
+        // 唯一读取者先等可读，再读已有字节；原每次读取期限不变，取消最多等待一个轮询片段。
+        const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(std::clamp<std::int64_t>(trust.readTimeout.count(),1000,60000));
+        for(;;){
+            checkCancelled();const auto remaining=std::chrono::duration_cast<std::chrono::milliseconds>(deadline-std::chrono::steady_clock::now()).count();
+            if(remaining<=0)throw boost::system::system_error(net::error::timed_out);
+            WSAPOLLFD poll{socket.native_handle(),POLLRDNORM,0};
+            const auto ready=WSAPoll(&poll,1,static_cast<int>(std::min<std::int64_t>(remaining,100)));
+            checkCancelled();
+            if(ready<0)throw boost::system::system_error(boost::system::error_code(WSAGetLastError(),boost::system::system_category()));
+            if(ready>0){std::array<unsigned char,16384>buffer;const auto n=socket.read_some(net::buffer(buffer));encrypted.insert(encrypted.end(),buffer.begin(),buffer.begin()+n);return;}
+        }
+    }
     void verify(){
         PCCERT_CONTEXT certificate{};status(QueryContextAttributesW(&context,SECPKG_ATTR_REMOTE_CERT_CONTEXT,&certificate),"TLS peer certificate missing");
         struct CertificateGuard{PCCERT_CONTEXT value;~CertificateGuard(){CertFreeCertificateContext(value);}}guard{certificate};

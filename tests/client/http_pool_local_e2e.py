@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import http.server
 import json
+import re
 from pathlib import Path
 import shutil
 import ssl
@@ -82,7 +83,17 @@ def main():
                                ('http_pool_cancellation_probe',[digest,str(server.server_port)])]:
             binary=args.build/('companion_'+name+'.exe')
             result=subprocess.run([str(binary.resolve()),*arguments],capture_output=True,text=True,timeout=60)
-            if result.returncode:raise RuntimeError('Owned TLS pool probe failed: '+name)
+            if result.returncode:
+                report['failedProbe']=name
+                # Only this probe's fixed assertion labels, never TLS/body/command output.
+                labels=[line[10:] for line in result.stderr.splitlines() if line.startswith('contract: ')]
+                if labels:report['failedContract']=labels[0][:180]
+                phases=[line[7:] for line in result.stderr.splitlines() if line.startswith('phase: ')]
+                if phases and phases[0] in ('setup','cancel-get','cancel-head','write-warmup','write-active','write-count','write-after-stop'):
+                    report['failedPhase']=phases[0]
+                metrics=re.search(r'^cancel-metrics: ([01]) ([01]) ([01]) ([0-9]{1,6})$',result.stderr,re.M)
+                if metrics:report['cancelMetrics']=dict(zip(('entered','cancelled','unexpected','elapsedMs'),map(int,metrics.groups())))
+                raise RuntimeError('Owned TLS pool probe failed: '+name)
             value=json.loads(result.stdout)
             if value.get('passed') is not True:raise RuntimeError('Owned TLS pool probe did not pass')
             report['tests'].append({'name':name,'binarySha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'result':value})
