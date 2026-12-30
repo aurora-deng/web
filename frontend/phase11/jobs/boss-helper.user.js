@@ -168,8 +168,8 @@ if(typeof module!=='undefined'&&module.exports)module.exports=createResumeReader
 
 /* Local matcher. No network access; imported text is data, never executable instructions. */
 function createMatcher() {
-  const R=typeof createResumeProfile==='function'?createResumeProfile():require('./resume-profile.js?v=a57629ead48a5ad2');
-  const Patrol=typeof createPatrolMatcher==='function'?createPatrolMatcher():require('./patrol.js?v=a57629ead48a5ad2');
+  const R=typeof createResumeProfile==='function'?createResumeProfile():require('./resume-profile.js?v=1474e7a552157b3a');
+  const Patrol=typeof createPatrolMatcher==='function'?createPatrolMatcher():require('./patrol.js?v=1474e7a552157b3a');
   const DEFAULT = {
     name: '', school: '', graduation: null, education: '',
     cities: [], months: 6, days: 5, arrivalDays: 7, minDailySalary: 0, target: 20,

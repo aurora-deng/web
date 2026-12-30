@@ -1,18 +1,18 @@
-import { mountAssistantInspector } from '../AssistantPanel/AssistantInspector.js?v=a57629ead48a5ad2';
-import { webAiApi } from '../../ai/WebAiApi/WebAiApi.js?v=a57629ead48a5ad2';
-import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=a57629ead48a5ad2';
-import { defaultOllamaEndpoint, discoverOllamaModels, modelConnection, openModelConnection, requestOwnModel, resetModelConnection, restoreModelMode, setModelConnection } from '../ModelConnection/ModelConnection.js?v=a57629ead48a5ad2';
-import { modelConnectionValue,readModelRegistry } from '../ModelConnection/ModelRegistryClient.js?v=a57629ead48a5ad2';
-import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=a57629ead48a5ad2';
-import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=a57629ead48a5ad2';
-import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=a57629ead48a5ad2';
-import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=a57629ead48a5ad2';
-import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=a57629ead48a5ad2';
-import { WebAssistantHistory } from './WebAssistantHistory.js?v=a57629ead48a5ad2';
-import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=a57629ead48a5ad2';
-import { icon } from '../DesignSystem/Icon.js?v=a57629ead48a5ad2';
-import { VoiceInput } from '../VoiceInput/VoiceInput.js?v=a57629ead48a5ad2';
-import {readAssistantPolicy,saveAssistantPolicy,policyMenu,renderPolicyButtons,policyMessages,canWrite} from '../AssistantPanel/AssistantPolicy.js?v=a57629ead48a5ad2';
+import { mountAssistantInspector } from '../AssistantPanel/AssistantInspector.js?v=1474e7a552157b3a';
+import { webAiApi } from '../../ai/WebAiApi/WebAiApi.js?v=1474e7a552157b3a';
+import { BusinessApi } from '../BusinessApi/BusinessApi.js?v=1474e7a552157b3a';
+import { defaultOllamaEndpoint, discoverOllamaModels, modelConnection, openModelConnection, requestOwnModel, resetModelConnection, restoreModelMode, setModelConnection } from '../ModelConnection/ModelConnection.js?v=1474e7a552157b3a';
+import { modelConnectionValue,readModelRegistry } from '../ModelConnection/ModelRegistryClient.js?v=1474e7a552157b3a';
+import { xiaoYanAvatar } from '../XiaoYan/XiaoYan.js?v=1474e7a552157b3a';
+import { PersonalAgent } from '../PersonalAgent/PersonalAgent.js?v=1474e7a552157b3a';
+import { openPreferenceSettings } from '../PersonalAgent/PreferenceSettings.js?v=1474e7a552157b3a';
+import { assistantInference } from '../PersonalAgent/AssistantInference.js?v=1474e7a552157b3a';
+import { runAgentTurn } from '../PersonalAgent/AgentTurnDag.js?v=1474e7a552157b3a';
+import { WebAssistantHistory } from './WebAssistantHistory.js?v=1474e7a552157b3a';
+import { delegationTask, openBrowserAiDelegation } from '../BrowserAiDelegation/BrowserAiDelegation.js?v=1474e7a552157b3a';
+import { icon } from '../DesignSystem/Icon.js?v=1474e7a552157b3a';
+import { VoiceInput } from '../VoiceInput/VoiceInput.js?v=1474e7a552157b3a';
+import {readAssistantPolicy,saveAssistantPolicy,policyMenu,renderPolicyButtons,policyMessages,canWrite} from '../AssistantPanel/AssistantPolicy.js?v=1474e7a552157b3a';
 
 const make = (tag, content, className) => {
   const element = document.createElement(tag);
@@ -193,7 +193,7 @@ export class WebAssistantPanel {
   async openSkillMenu() {
     const host=make('section');this.showPopover([host]);const life=this.toolPickerLife=new AbortController();
     try{
-      const {toolPicker,openToolDialog}=await import('../ToolCatalog/ToolPicker.js?v=a57629ead48a5ad2');
+      const {toolPicker,openToolDialog}=await import('../ToolCatalog/ToolPicker.js?v=1474e7a552157b3a');
       if(life.signal.aborted)return;
       await toolPicker(host,{signal:life.signal,allowWrite:canWrite(this.policy),onChoose:(spec,catalog)=>{
         if(spec.effect!=='read'&&!canWrite(this.policy)){this.status.textContent='当前为只读，请先切换到逐次确认。';return;}

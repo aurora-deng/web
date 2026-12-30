@@ -3,10 +3,16 @@ const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(__dirname,'../../..');
 let role='administrator',writes=[],modelState='candidate';
+// Silent PCM validates the player without a model, voice sample or recording.
+const wave=Buffer.alloc(44+3200);wave.write('RIFF');wave.writeUInt32LE(wave.length-8,4);
+wave.write('WAVEfmt ',8);wave.writeUInt32LE(16,16);wave.writeUInt16LE(1,20);wave.writeUInt16LE(1,22);
+wave.writeUInt32LE(16000,24);wave.writeUInt32LE(32000,28);wave.writeUInt16LE(2,32);wave.writeUInt16LE(16,34);
+wave.write('data',36);wave.writeUInt32LE(3200,40);
 const categories=[{id:'1',name:'生活',active:true},{id:'2',name:'学习',active:true}];
 const posts=Array.from({length:24},(_,i)=>({id:String(24-i),authorId:'2',authorName:i%2?'小满':'测试用户',body:['今天的小确幸：终于读懂了那段代码。','在树下，留住一段平凡又闪亮的日常。','晚风温柔，生活也在慢慢变好。'][i%3],categoryId:'1',mood:'平静',tags:['日常'],media:[],createdAt:Date.now()-i*60000,likes:String(i),repliers:'2',liked:false}));
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://localhost');const json=(value,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(value));};
+ if(url.pathname==='/preview.wav'){res.writeHead(200,{'Content-Type':'audio/wav'});return res.end(wave);}
  if(url.pathname==='/events'){res.writeHead(200,{'Content-Type':'text/event-stream'});res.write(': ready\n\n');return;}
  if(req.method==='POST'){let body='';for await(const chunk of req)body+=chunk;const fields=JSON.parse(body||'{}');writes.push({path:url.pathname,fields,csrf:req.headers['x-csrf-token']});
   if(url.pathname==='/api/activities')return json({...posts[0],id:'25',body:fields.body},201);
@@ -21,7 +27,8 @@ const server=http.createServer(async(req,res)=>{
  if(url.pathname.startsWith('/health/'))return json({status:'ok'});
  if(url.pathname==='/metrics'){res.writeHead(200,{'Content-Type':'text/plain'});return res.end('webserver_connections_active 12\n');}
  if(url.pathname==='/api/tree/categories'||url.pathname==='/api/admin/tree/categories')return json(categories);
- if(url.pathname==='/api/tree/posts')return json({posts,total:'100000',next:'1'});
+ if(url.pathname==='/api/tree/posts')return json({posts:posts.map(post=>({...post,treeChannel:true,visibility:'members',version:'1'})),total:'100000',next:'1'});
+ if(url.pathname==='/api/wishes/rank')return json([]);
  if(url.pathname==='/api/tree/ranking')return json({version:'1',settledAt:Date.now(),entries:posts.slice(0,10).map((p,i)=>({postId:p.id,score:30-i}))});
  if(url.pathname==='/api/me/notification-settings')return json({sound:false,voice:'zf_001'});
  if(url.pathname==='/api/announcements')return json([]);
@@ -40,15 +47,16 @@ const server=http.createServer(async(req,res)=>{
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
  const browser=await chromium.launch({executablePath:process.env.CHAT_TEST_BROWSER,headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  try{const page=await browser.newPage({viewport:{width:1600,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(base+'/phase11/tree/');await page.waitForSelector('.post-card',{state:'attached'});assert.equal(await page.locator('.post-card').count(),24);
-  await page.waitForFunction(()=>document.querySelector('#scene canvas')||document.body.classList.contains('list-mode'));
-  assert.equal(await page.locator('#scene canvas').count(),1,'real WebGL scene must render');
-  await page.waitForTimeout(700);assert.equal(await page.locator('#nebula-navigation nav a').count(),3);await page.screenshot({path:path.join(root,'build-function3/tree-desktop.png'),fullPage:true});
+  await page.goto(base+'/phase11/tree/#tree');await page.waitForSelector('.post-card',{state:'attached'});assert.equal(await page.locator('.post-card').count(),24);
+  await page.waitForSelector('[data-tree-scene] canvas');
+  assert.equal(await page.locator('[data-tree-scene] canvas').count(),1,'real WebGL scene must render');
+  assert.equal(await page.locator('[data-tree-cards] .tree-plaquepin').count(),24,'public stories must stay attached to their hanging cards');
+  assert(await page.locator('#nebula-navigation [data-nav-page=jobs]').count());await page.screenshot({path:path.join(root,'build-function3/tree-desktop.png'),fullPage:true});
   await page.locator('#show-publish').click();await page.locator('[name=body]').fill('一枚来自浏览器回归测试的果实');await page.locator('#record-voice').click();await page.waitForFunction(()=>document.querySelector('#record-state').textContent.length>0);
   // 不授予真实麦克风权限，文字发布仍可以正常完成。
   await page.locator('[name=publicConfirmed]').check();await page.locator('#publish-submit').click();await page.waitForFunction(()=>!document.querySelector('#publish-dialog').open).catch(async error=>{console.error({status:await page.locator('#publish-status').textContent(),errors,invalid:await page.locator(':invalid').evaluateAll(items=>items.map(n=>({name:n.name,message:n.validationMessage})))});throw error;});
   const write=writes.find(w=>w.path==='/api/activities');assert.equal(write.csrf,'synthetic-csrf');assert.ok(write.fields.requestId);assert.equal(write.fields.body,'一枚来自浏览器回归测试的果实');
-  await page.locator('[data-tree-tab=feed]').first().click();await page.screenshot({path:path.join(root,'build-function3/tree-feed.png'),fullPage:false});await page.locator('#post-list .post-body').first().click();await page.waitForSelector('#post-dialog[open]');assert.equal(await page.locator('.reply').count(),1);await page.screenshot({path:path.join(root,'build-function3/tree-comments.png'),fullPage:false});
+  await page.locator('[data-tree-tab=feed]').first().click();await page.screenshot({path:path.join(root,'build-function3/tree-feed.png'),fullPage:false});await page.locator('#post-list .story-title-button').first().click();await page.waitForSelector('#post-dialog[open]');assert.equal(await page.locator('.reply').count(),1);await page.screenshot({path:path.join(root,'build-function3/tree-comments.png'),fullPage:false});
   await page.locator('.reply-tools button').first().click();await page.locator('#reply-body').fill('这是一条有明确回复对象的评论');await page.locator('#reply-form button[type=submit]').click();await page.waitForFunction(()=>!document.querySelector('#reply-target').hidden===false);assert.equal(writes.find(w=>w.path.endsWith('/replies')).fields.parentReplyId,'1');
   await page.locator('#post-detail .detail-actions button').filter({hasText:'举报'}).click();await page.locator('#report-dialog input[value=垃圾广告]').check();await page.locator('#report-dialog textarea').fill('回归验证');await page.locator('#report-form button[type=submit]').click();await page.waitForFunction(()=>!document.querySelector('#report-dialog').open);assert.ok(writes.some(w=>w.path.endsWith('/reports')&&w.fields.reason==='垃圾广告：回归验证'));
   await page.locator('[data-close=post-dialog]').click();
@@ -67,7 +75,7 @@ const server=http.createServer(async(req,res)=>{
   await page.locator('[data-view=runtime]').click();await page.waitForFunction(()=>document.querySelector('#content').textContent.includes('webserver_connections_active'));
   await page.locator('[data-view=speech]').click();await page.getByRole('button',{name:'试听预置音色'}).first().click();await page.waitForSelector('#content audio');assert.equal(writes.filter(w=>w.path==='/api/admin/speech/preview').length,1);
   role='moderator';await page.reload();await page.waitForFunction(()=>document.querySelector('[data-view=users]').hidden);assert.ok(await page.locator('[data-view=models]').isHidden());
-  role='user';await page.reload();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('没有站点管理权限'));assert.equal(await page.locator('#content button').count(),0);
+  role='user';await page.reload();await page.waitForFunction(()=>document.querySelector('#admin-access-message').textContent.includes('没有站点管理权限'));assert.equal(await page.locator('#content button').count(),0);assert(await page.locator('#admin-console').isHidden());
   assert.deepEqual(errors,[]);console.log('Tree WebGL/list/mobile, publish/CSRF, detail, 10k virtual DOM and admin UI smoke passed');
  }finally{await browser.close();server.closeAllConnections();await new Promise(r=>server.close(r));}
 })().catch(error=>{console.error(error);process.exitCode=1;server.closeAllConnections();server.close();});

@@ -1,4 +1,4 @@
-import { treeCard } from '../../wishes/TreeCard/TreeCard.js?v=a57629ead48a5ad2';
+import { treeCard } from '../../wishes/TreeCard/TreeCard.js?v=1474e7a552157b3a';
 
 export const defaultAppearance=Object.freeze({shape:'original', finish:'blossom', plaque:'rectangle'});
 
@@ -41,7 +41,7 @@ export function mountTreeViewport(root) {
     enabled=visible;
     displayMode();
     if (!enabled || loading) return loading;
-    loading=import('../TreeScene/TreeScene.js?v=a57629ead48a5ad2').then(({TreeScene})=>{
+    loading=import('../TreeScene/TreeScene.js?v=1474e7a552157b3a').then(({TreeScene})=>{
       if (disposed) return;
       scene=new TreeScene(host);
       scene.update([],108,[]);

@@ -13,7 +13,7 @@ jobs:
     name: Provisioned Linux fleet and Observer
     runs-on: ubuntu-24.04
     environment: isolated-ci
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       FLEET_PREFIX: ${{ vars.WEB_CI_FLEET_PREFIX }}
       FLEET_BUILD: build/ci-fleet-${{ github.run_id }}-${{ github.run_attempt }}
@@ -21,20 +21,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Fail promptly on missing gRPC dependencies without installing
+      - name: Install only reviewed ephemeral-runner Fleet prerequisites
+        run: python3 scripts/project/hosted_fleet.py --install-approved
+      - name: Fail promptly if any required real gRPC adapter is still missing
         run: python3 scripts/project/hosted_preflight.py --lane fleet --output build-function3/fleet-preflight.json
       - name: Verify gRPC processes, receipt loss and Observer views
         shell: bash
         run: |
           args=()
           if [[ -n "$FLEET_PREFIX" ]]; then args+=(--prefix "$FLEET_PREFIX"); fi
-          python3 scripts/project/cpp_systems.py --build-dir "$FLEET_BUILD" --with-grpc "${args[@]}"
+          python3 scripts/project/ci_resource_guard.py python3 scripts/project/cpp_systems.py --build-dir "$FLEET_BUILD" --with-grpc "${args[@]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: fleet-grpc-${{ github.run_attempt }}
           path: |
             build-function3/fleet-preflight.json
+            build-function3/hosted-fleet-dependencies.json
             ${{ env.FLEET_BUILD }}/cpp-systems-evidence.json
             ${{ env.FLEET_BUILD }}/ctest.xml
             ${{ env.FLEET_BUILD }}/Testing/Temporary/LastTest.log

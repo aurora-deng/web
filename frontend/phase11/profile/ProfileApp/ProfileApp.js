@@ -1,19 +1,19 @@
-import { wishesApi } from '../../wishes/WishesApi/WishesApi.js?v=a57629ead48a5ad2';
-import { enhanceSelect } from '../../shared/DesignSystem/Dropdown.js?v=a57629ead48a5ad2';
-import { contactsApi } from '../../contacts/ContactsApi/ContactsApi.js?v=a57629ead48a5ad2';
-import { chatApi } from '../../chat/ChatApi/ChatApi.js?v=a57629ead48a5ad2';
-import { treeApi } from "../../tree/TreeApi/TreeApi.js?v=a57629ead48a5ad2";
-import { profilesApi } from "../ProfilesApi/ProfilesApi.js?v=a57629ead48a5ad2";
-import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=a57629ead48a5ad2";
-import { mountProfileSettings } from '../ProfileSettings/ProfileSettings.js?v=a57629ead48a5ad2';
-import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=a57629ead48a5ad2';
-import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=a57629ead48a5ad2';
-import { ActivityPublisher } from '../../shared/ActivityPublisher/ActivityPublisher.js?v=a57629ead48a5ad2';
-import { ActivityDetail } from '../../shared/ActivityDetail/ActivityDetail.js?v=a57629ead48a5ad2';
-import { AnnouncementPlayer } from '../../shared/AnnouncementPlayer/AnnouncementPlayer.js?v=a57629ead48a5ad2';
-import { formatShortDateTime } from '../../shared/TimeFormat/TimeFormat.js?v=a57629ead48a5ad2';
-import { ServerRefresh } from '../../shared/ServerRefresh/ServerRefresh.js?v=a57629ead48a5ad2';
-import { ProfileReference } from '../ProfileReference/ProfileReference.js?v=a57629ead48a5ad2';
+import { wishesApi } from '../../wishes/WishesApi/WishesApi.js?v=1474e7a552157b3a';
+import { enhanceSelect } from '../../shared/DesignSystem/Dropdown.js?v=1474e7a552157b3a';
+import { contactsApi } from '../../contacts/ContactsApi/ContactsApi.js?v=1474e7a552157b3a';
+import { chatApi } from '../../chat/ChatApi/ChatApi.js?v=1474e7a552157b3a';
+import { treeApi } from "../../tree/TreeApi/TreeApi.js?v=1474e7a552157b3a";
+import { profilesApi } from "../ProfilesApi/ProfilesApi.js?v=1474e7a552157b3a";
+import { activitiesApi } from "../../activities/ActivitiesApi/ActivitiesApi.js?v=1474e7a552157b3a";
+import { mountProfileSettings } from '../ProfileSettings/ProfileSettings.js?v=1474e7a552157b3a';
+import { mountNavigation } from '../../shared/AppNavigation/AppNavigation.js?v=1474e7a552157b3a';
+import { BusinessApi } from '../../shared/BusinessApi/BusinessApi.js?v=1474e7a552157b3a';
+import { ActivityPublisher } from '../../shared/ActivityPublisher/ActivityPublisher.js?v=1474e7a552157b3a';
+import { ActivityDetail } from '../../shared/ActivityDetail/ActivityDetail.js?v=1474e7a552157b3a';
+import { AnnouncementPlayer } from '../../shared/AnnouncementPlayer/AnnouncementPlayer.js?v=1474e7a552157b3a';
+import { formatShortDateTime } from '../../shared/TimeFormat/TimeFormat.js?v=1474e7a552157b3a';
+import { ServerRefresh } from '../../shared/ServerRefresh/ServerRefresh.js?v=1474e7a552157b3a';
+import { ProfileReference } from '../ProfileReference/ProfileReference.js?v=1474e7a552157b3a';
 mountNavigation('profile');
 const $=s=>document.querySelector(s),api=new BusinessApi();
 const state={owner:'',self:false,channel:'all',section:'timeline',before:'0',rows:[],audience:''};
@@ -73,7 +73,9 @@ document.querySelectorAll('[data-section]').forEach(button => button.onclick = (
   showSection(button.dataset.section);
   const url = new URL(location.href);
   const next = state.section === 'settings' ? '#settings' : '';
-  if (url.hash !== next) { url.hash = next; history.replaceState(null, '', url); }
+  if (url.pathname === '/me/settings') url.pathname = '/me';
+  url.hash = next;
+  if (url.href !== location.href) history.replaceState(null, '', url);
   load().catch(error);
 });
 window.addEventListener('hashchange', () => {
@@ -133,7 +135,8 @@ async function loadRelationship(profile) {
   }
 }
 
-const settingsHash = () => ['#settings','#wish-privacy'].includes(location.hash);
+const settingsHash = () => location.pathname === '/me/settings'
+  || ['#settings','#wish-privacy'].includes(location.hash);
 const wishPolicy = $('#wish-privacy-form');
 const refreshWishAudience = enhanceSelect(wishPolicy.elements.audience,'许愿树可见范围');
 function displayWishPolicy(policy) {

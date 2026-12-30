@@ -14,7 +14,7 @@ export function commonCatalogWorkspace(rows){
   return {jobs,queues:{},platform:'boss',summary:{submitted:jobs.filter(job=>job.activity.submission==='evidenced').length,replied:0,review:jobs.filter(job=>job.activity.needsReview).length},source:'plugin'};
 }
 export function mountNativeJobSync({accept,status}){
-  const bridge=globalThis.chrome?.webview;if(!bridge){status('桌面版可直接同步插件岗位；网页版可导入备份。');return {sync(){}};}
+  const bridge=globalThis.chrome?.webview;if(!bridge){status('桌面版可直接同步插件岗位；网页版可导入备份。');return {sync(){},manual(){}};}
   const pending=new Map();let session='',owner='',revision='',running=false,again=false,timer,closed=false,automatic=true,modeEpoch=0;
   function rejectPending(){for(const entry of pending.values()){clearTimeout(entry.timeout);entry.reject(Error('浏览器会话已变化，保留上次记录'));}pending.clear();}
   const queue=()=>{if(!automatic)return;clearTimeout(timer);timer=setTimeout(sync,250);};

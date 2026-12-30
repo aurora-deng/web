@@ -3,12 +3,12 @@
   "path": "frontend/phase11/asset-manifest.json",
   "baseCommit": "861d4dd008bd2c043ea0f7f0be1508c06abcb09d",
   "migrationSha256": "8ea0e64c3fc857a2fd5549f97eeea8f87e8218ea837823c2626821811880c045",
-  "implementationSha256": "017742cdccba9300a5310aaea98a09be7f3cadd0c4ec70cfffd63e33bac4aa26",
-  "version": "a57629ead48a5ad2",
+  "implementationSha256": "4cd22b00aeb3f174c0d849ea8754b8d581c55a90acde96e00cf23eca5958bb2d",
+  "version": "1474e7a552157b3a",
   "nativeFiles": 273,
-  "reason": "资料摘录持久化工作流面板版本同步；保留原始迁移证据。",
+  "reason": "网页版岗位导入缺件处理与个人设置正式路径修复；只同步资源版本，保留原始迁移证据。",
   "previousRelease": {
-    "version": "4af1763e8245ea0e",
-    "implementationSha256": "513849940fe2bf5a2e883a64637dfdf39c121b8b0102fa6b29fca2d672d5d657"
+    "version": "a57629ead48a5ad2",
+    "implementationSha256": "017742cdccba9300a5310aaea98a09be7f3cadd0c4ec70cfffd63e33bac4aa26"
   }
 }

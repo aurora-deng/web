@@ -1,4 +1,4 @@
-import { adminApi } from '../AdminApi/AdminApi.js?v=a57629ead48a5ad2';
+import { adminApi } from '../AdminApi/AdminApi.js?v=1474e7a552157b3a';
 
 const moderationViews = Object.freeze(['reports', 'audits', 'categories']);
 const administratorViews = Object.freeze(['users', 'reports', 'audits', 'messaging', 'categories', 'runtime', 'speech', 'models', 'training']);

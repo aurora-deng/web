@@ -42,8 +42,9 @@ const server=http.createServer(async(req,res)=>{
  if(url.pathname==='/api/activities')return json(posts);
  if(url.pathname==='/api/activities/favorites')return json({items:[],nextCursor:'0'});
  if(url.pathname.startsWith('/api/'))return json([]);
- const relative=url.pathname==='/phase11/profile/'?'profile/index.html':url.pathname.slice('/phase11/'.length),file=path.join(root,'frontend/phase11',relative);
- if(!url.pathname.startsWith('/phase11/')||!fs.existsSync(file)){res.writeHead(404);return res.end();}
+ const canonical=['/me','/me/settings'].includes(url.pathname);
+ const relative=canonical||url.pathname==='/phase11/profile/'?'profile/index.html':url.pathname.slice('/phase11/'.length),file=path.join(root,'frontend/phase11',relative);
+ if(!canonical&&!url.pathname.startsWith('/phase11/')||!fs.existsSync(file)){res.writeHead(404);return res.end();}
  res.writeHead(200,{'Content-Type':file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});fs.createReadStream(file).pipe(res);
 });
 (async()=>{await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base=`http://127.0.0.1:${server.address().port}`;const browser=await chromium.launch({headless:true,executablePath:process.env.CHAT_TEST_BROWSER});
@@ -79,8 +80,13 @@ try{const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=
  await page.waitForSelector('[data-notification-preferences] select',{state:'attached'});
  assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
  assert.equal(await page.locator('[data-notification-preferences] select').inputValue(),'zm_009');
+ await page.goto(base+'/me/settings');await page.waitForSelector('#settings-section:not([hidden])');
+ await page.locator('[data-section=timeline]').click();await page.reload();await page.waitForSelector('#timeline-section:not([hidden])');
+ assert.equal(new URL(page.url()).pathname,'/me');assert.equal(new URL(page.url()).hash,'');
  await page.goto(base+'/phase11/profile/?user=2#settings');await page.waitForFunction(()=>document.querySelector('#public-name').textContent==='树下的朋友');
  assert.equal(await page.locator('#settings-tab').isVisible(),false);
  assert.equal(await page.locator('#profile-edit-form').isVisible(),false);assert.equal(await page.locator('#publish-activity').isVisible(),false);assert.equal(await page.locator('#favorites-tab').isVisible(),false);
+ await page.goto(base+'/me/settings?user=2');await page.waitForFunction(()=>document.querySelector('#public-name').textContent==='树下的朋友');
+ assert.equal(await page.locator('#settings-section').isVisible(),false);assert.equal(await page.locator('#timeline-section').isVisible(),true);
  assert.deepEqual(errors,[]);console.log('PASS profile three viewports, publication, own settings, avatar upload, persisted voice/theme and visitor boundaries');
 }finally{await browser.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}})().catch(error=>{console.error(error);process.exitCode=1;server.closeAllConnections();server.close();});

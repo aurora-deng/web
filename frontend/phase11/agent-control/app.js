@@ -267,7 +267,7 @@ function mountNoteWorkflow(){
     await guard(signal);
     try{return await api(path,body,signal);}finally{await guard(signal);}
   };
-  import('../shared/AgentRuntime/NoteWorkflowPanel.js?v=a57629ead48a5ad2').then(({mountNoteWorkflowPanel})=>{
+  import('../shared/AgentRuntime/NoteWorkflowPanel.js?v=1474e7a552157b3a').then(({mountNoteWorkflowPanel})=>{
     if(!access||String(access.id)!==owner)return;
     notePanel=mountNoteWorkflowPanel($('control-workspace'),{
       isCurrent:()=>!!access&&String(access.id)===owner,
@@ -288,7 +288,7 @@ if (access && globalThis.NebulaWorkflowCanvas && $("workflow-canvas-root")) {
       if (output) output.textContent = JSON.stringify(definition, null, 2);
     },
   });
-  import('../shared/AgentRuntime/VisualWorkflowPanel.js?v=a57629ead48a5ad2').then(({mountVisualWorkflowPanel})=>{
+  import('../shared/AgentRuntime/VisualWorkflowPanel.js?v=1474e7a552157b3a').then(({mountVisualWorkflowPanel})=>{
     if(!access||String(access.id)!==owner)return;
     mountVisualWorkflowPanel($("workflow-canvas-root").parentElement,{owner,definition:()=>canvas.getDefinition(),setDefinition:value=>canvas.setDefinition(value),onState:event=>canvas.setNodeState(event.nodeId,event.state),skills:()=>catalog,
       invokeSkill:async(spec,parameters,signal)=>{const verified=await api('access',undefined,signal);if(String(verified.id)!==owner)throw Error('账号已变化');return api('invoke',{skillId:spec.name,version:spec.version,parameters},signal);}});

@@ -1,4 +1,4 @@
-import {loadToolCatalog,toolHref} from './ToolCatalog.js?v=a57629ead48a5ad2';
+import {loadToolCatalog,toolHref} from './ToolCatalog.js?v=1474e7a552157b3a';
 
 /** This chooser only opens a detail. It cannot grant permissions or invoke a tool. */
 export async function toolPicker(host,{signal,onChoose,allowWrite=true}={}){
@@ -27,7 +27,7 @@ export function openToolDialog(spec,catalog,{onResult}={}){
   window.addEventListener('nebula:user',()=>dialog.close(),{signal:life.signal});
   window.addEventListener('pagehide',()=>dialog.close(),{signal:life.signal,once:true});
   document.body.append(dialog);dialog.showModal();
-  import('./ToolDetail.js?v=a57629ead48a5ad2').then(({mountToolDetail})=>{
+  import('./ToolDetail.js?v=1474e7a552157b3a').then(({mountToolDetail})=>{
     if(!life.signal.aborted)return mountToolDetail(host,spec,{catalog,signal:life.signal,onResult});
   }).catch(error=>{if(!life.signal.aborted)host.textContent=error.message;});
   return dialog;

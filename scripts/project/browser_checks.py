@@ -17,6 +17,7 @@ SUITES = (
     ('resume-pdf', 'resume_pdf_browser.cjs'),
     ('web-ai-extension', 'ai_browser_extension.cjs'),
     ('reference-ui', 'ui_v5_browser.cjs'),
+    ('profile-routes', 'profile_routes_browser.cjs'),
 )
 
 

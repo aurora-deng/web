@@ -1,6 +1,6 @@
 # Native / Fleet 托管依赖接续方案
 
-状态：**待用户明确批准新依赖，尚未安装**。全部安装限于一次性 GitHub Ubuntu 24.04 x64 Runner。Windows 与原 VM 不安装 SDK，不改系统、代理、防火墙或原数据库；不下载模型、用户声音样本或视频素材。
+状态：**第一阶段已按用户对具体两项方案的继续指令接续；安装与真实进程结果以本轮托管报告为准**。全部安装限于一次性 GitHub Ubuntu 24.04 x64 Runner。Windows 与原 VM 不安装 SDK，不改系统、代理、防火墙或原数据库；不下载模型、用户声音样本或视频素材。第二阶段 Native SDK 尚未准入。
 
 ## 第一阶段：Fleet gRPC
 
@@ -13,6 +13,8 @@
 - 保留依赖身份、编译与测试的脱敏报告 7 天；SDK、编译产物和合成测试环境随 Runner 回收。没有用户内容或真实凭据。
 
 官方资料：[gRPC 开发包](https://packages.ubuntu.com/noble/libgrpc%2B%2B-dev)、[gRPC 编译器插件](https://packages.ubuntu.com/noble/protobuf-compiler-grpc)、[Protobuf 开发包](https://packages.ubuntu.com/da/noble/libprotobuf-dev)。具体 amd64 可安装版本最终由签名索引验证，网页说明不替代安装验证。
+
+实现入口为 `scripts/project/hosted_fleet.py --install-approved`，仅接受 Ubuntu 24.04 x64 的一次性 GitHub 托管环境。它在作业内创建 Ubuntu 官方签名源的独立索引与缓存，不修改系统软件源；固定十个主包及对应运行库版本，拒绝无关包、删除、额外架构和无关升级。下载前记录实际事务及压缩/安装大小，冻结全部版本，下载后按签名元数据摘要逐包核对，安装使用 `--no-download`；事务漂移就停止。元数据缓存计入 64 MiB 检查，安装增量上界 256 MiB，构建复用既有 8 GiB 进程组保护与 30 分钟作业上限。十项离线安装边界测试已通过，不代表托管安装或 gRPC 进程已通过。
 
 ## 第二阶段：Native SDK（独立准入）
 

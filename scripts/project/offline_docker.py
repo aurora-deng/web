@@ -69,14 +69,36 @@ def stage_context(release, context):
 @contextmanager
 def container(image, libraries, args, *, command_args=(), env=None):
     name = "nebula-release-" + secrets.token_hex(6)
-    command("run", "--pull=never", "--detach", "--name", name,
-            "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
-            "--memory=384m", "--pids-limit=128", "--volume", f"{libraries}:/runtime:ro,Z",
-            *args, image, *command_args, env=env)
+    failure = None
     try:
+        # A failed run can leave a created container behind. Enter the cleanup
+        # scope before starting, and identify ownership even on that error path.
+        command("run", "--pull=never", "--detach", "--name", name,
+                "--label", "org.nebula.validation-owner=" + name,
+                "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+                "--memory=384m", "--pids-limit=128", "--volume", f"{libraries}:/runtime:ro,Z",
+                *args, image, *command_args, env=env)
         yield name
+    except BaseException as error:
+        failure = error
+        raise
     finally:
-        command("rm", "--force", name, timeout=12)
+        try:
+            identity = command("inspect", "--format", '{{.Id}} {{ index .Config.Labels "org.nebula.validation-owner" }}',
+                               name, timeout=5).split()
+            if (len(identity) != 2 or not re.fullmatch(r"[a-f0-9]{64}", identity[0])
+                    or identity[1] != name):
+                raise RuntimeError("Container cleanup refused: validation ownership mismatch")
+            # Remove the inspected immutable ID, not a name which could have
+            # been reassigned to an unrelated container after inspection.
+            command("rm", "--force", identity[0], timeout=12)
+        except Exception:
+            if failure is None:
+                raise
+            # Keep the primary verification/startup failure. Never include
+            # daemon output or environment values in the secondary diagnostic.
+            if hasattr(failure, "add_note"):
+                failure.add_note("Docker validation cleanup was not confirmed; original failure preserved.")
 
 
 def verify_web(image, release, libraries, postgres, work, manifest):

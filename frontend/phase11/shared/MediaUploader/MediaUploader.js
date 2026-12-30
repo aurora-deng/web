@@ -1,6 +1,6 @@
-import { treeApi } from "../../tree/TreeApi/TreeApi.js?v=a57629ead48a5ad2";
-import { filesApi } from "../../files/FilesApi/FilesApi.js?v=a57629ead48a5ad2";
-import { uploadCapabilities } from '../UploadCapabilities/UploadCapabilities.js?v=a57629ead48a5ad2';
+import { treeApi } from "../../tree/TreeApi/TreeApi.js?v=1474e7a552157b3a";
+import { filesApi } from "../../files/FilesApi/FilesApi.js?v=1474e7a552157b3a";
+import { uploadCapabilities } from '../UploadCapabilities/UploadCapabilities.js?v=1474e7a552157b3a';
 /** 业务媒体复用原上传/校验协议；WeakMap 保留同一 File 的成功结果以便幂等重试。 */
 export class MediaUploader {
   constructor(api) { this.api=api;this.uploads=new WeakMap(); }
