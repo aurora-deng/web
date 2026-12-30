@@ -188,6 +188,30 @@ def export_images(destination, images):
                 raise RuntimeError("Docker image save failed")
 
 
+@contextmanager
+def verification_report(destination):
+    report = {"passed": False, "stage": "initialization", "verifiedCapabilities": [],
+              "nativeWorkersVerified": False}
+    failure = None
+    try:
+        yield report
+    except BaseException as error:
+        failure = error
+        report["passed"] = False
+        report["failure"] = {"kind": type(error).__name__,
+                             "cleanupUnconfirmed": any("cleanup was not confirmed" in note
+                                                       for note in getattr(error, "__notes__", ()))}
+        raise
+    finally:
+        try:
+            (destination / "delivery-verification.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+        except Exception:
+            if failure is None:
+                raise
+            if hasattr(failure, "add_note"):
+                failure.add_note("Docker verification report could not be saved; original failure preserved.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path, help="Verified Linux ZIP including the Fleet binaries")
@@ -199,33 +223,40 @@ def main():
     images = {name: f"nebula-{name}:{args.tag}" for name in ("web", "fleet")}
     require(os.getuid() != 0, "Use a normal Linux account with access to Docker and a disposable PostgreSQL")
     args.output.mkdir(parents=True, exist_ok=False)
-    with tempfile.TemporaryDirectory(prefix="nebula-offline-") as directory:
+    with verification_report(args.output) as report, tempfile.TemporaryDirectory(prefix="nebula-offline-") as directory:
         work = Path(directory)
         release = work / "release"
         context = work / "context"
         libraries = {name: work / f"runtime-{name}" for name in images}
+        report["stage"] = "verify-runtime"
         manifest = extract_payload(args.archive.resolve(), release)
+        report["revision"] = manifest["revision"]
         require(FLEET_PROGRAMS.keys() <= manifest["files"].keys(), "Linux release must include the tested Fleet programs")
+        report["stage"] = "stage-libraries"
         library_report = {name: prepare(release, path, name) for name, path in libraries.items()}
         stage_context(release, context)
         ids = {}
         for name, image in images.items():
+            report["stage"] = "build-" + name
             command("build", "--network=none", "--pull=false", "--target", name, "--tag", image,
                     "--build-arg", f"NEBULA_REVISION={manifest['revision']}", str(context), timeout=200)
             ids[name] = command("image", "inspect", "--format", "{{.Id}}", image)
+        report["stage"] = "verify-web"
         web = verify_web(images["web"], release, libraries["web"], args.postgres_prefix.resolve(), work, manifest)
+        report["stage"] = "verify-fleet"
         fleet = verify_fleet(images["fleet"], libraries["fleet"])
-        artifact = args.output / "nebula-function3.6-docker-images-linux-amd64.tar.gz"
+        artifact = args.output / ("nebula-" + args.tag + "-docker-images-linux-amd64.tar.gz")
+        report["stage"] = "export-and-reload"
         export_images(artifact, images.values())
         command("image", "load", "--input", str(artifact.resolve()), timeout=180)
         for name, image in images.items():
             require(command("image", "inspect", "--format", "{{.Id}}", image) == ids[name], "Image export changed")
-        report = {"revision": manifest["revision"], "platform": "linux/amd64", "buildNetwork": "none",
+        report.update({"passed": True, "stage": "complete", "revision": manifest["revision"], "platform": "linux/amd64", "buildNetwork": "none",
+                  "verifiedCapabilities": ["business", "fleet-grpc"], "nativeWorkersVerified": False,
                   "externalDependenciesDownloaded": False, "imageTags": images, "imageIds": ids,
                   "loadedArchive": True, "web": web, "fleet": fleet, "runtimeMount": library_report,
-                  "dockerArchiveSha256": checksum(artifact), "runtimeZipSha256": checksum(args.archive)}
-        (args.output / "delivery-verification.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
-        print(json.dumps({"images": images, "release": manifest["revision"], "web": True, "fleet": True}))
+                  "dockerArchiveSha256": checksum(artifact), "runtimeZipSha256": checksum(args.archive)})
+    print(json.dumps({"images": images, "release": manifest["revision"], "web": True, "fleet": True}))
 
 
 if __name__ == "__main__":

@@ -15,12 +15,21 @@ jobs:
     env:
       CI_BUILD: build/ci-business-${{ github.run_id }}-${{ github.run_attempt }}
       CI_DELIVERY: build/ci-delivery-${{ github.run_id }}-${{ github.run_attempt }}
+      CI_FLEET_BUILD: build/ci-delivery-fleet-${{ github.run_id }}-${{ github.run_attempt }}
+      VALIDATE_FLEET_DOCKER: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.run_fleet == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install only reviewed ephemeral-runner prerequisites
         run: python3 scripts/project/hosted_business.py --install-approved
+      - name: Build matching Fleet programs for the requested offline Docker validation
+        if: env.VALIDATE_FLEET_DOCKER == 'true'
+        shell: bash
+        run: |
+          python3 scripts/project/hosted_fleet.py --install-approved
+          printf 'NEBULA_CI_BASELINE_FREE=%s\n' "$NEBULA_CI_BASELINE_FREE" >> "$GITHUB_ENV"
+          python3 scripts/project/ci_resource_guard.py python3 scripts/project/cpp_systems.py --build-dir "$CI_FLEET_BUILD" --with-grpc
       - name: Clean Release build, real business and OTLP regression
         shell: bash
         run: |
@@ -37,6 +46,9 @@ jobs:
           name: business-evidence-${{ github.run_attempt }}
           path: |
             build-function3/hosted-business-preflight.json
+            build-function3/hosted-fleet-dependencies.json
+            ${{ env.CI_FLEET_BUILD }}/cpp-systems-evidence.json
+            ${{ env.CI_FLEET_BUILD }}/ctest.xml
             ${{ env.CI_BUILD }}/reproduction.json
             ${{ env.CI_BUILD }}/ctest.xml
             ${{ env.CI_BUILD }}/chat-calls/report.json
@@ -44,11 +56,29 @@ jobs:
       - name: Package and smoke-test the extracted runtime
         shell: bash
         run: |
+          fleet_args=()
+          if [[ "$VALIDATE_FLEET_DOCKER" == 'true' ]]; then fleet_args+=(--fleet-build "$CI_FLEET_BUILD"); fi
           python3 scripts/project/ci_resource_guard.py python3 scripts/project/package_release.py --revision "$GITHUB_SHA" package \
-            --build "$CI_BUILD" --output "$CI_DELIVERY"
+            --build "$CI_BUILD" --output "$CI_DELIVERY" "${fleet_args[@]}"
           (cd "$CI_DELIVERY" && sha256sum --check SHA256SUMS)
           python3 scripts/project/ci_resource_guard.py python3 scripts/project/package_release.py --revision "$GITHUB_SHA" verify \
             "$CI_DELIVERY"/nebula-linux-*.tar.gz --postgres-prefix "$PG_PREFIX"
+      - name: Run the verified Web and Fleet programs in owned offline Docker containers
+        if: env.VALIDATE_FLEET_DOCKER == 'true'
+        shell: bash
+        run: |
+          python3 scripts/project/ci_resource_guard.py python3 scripts/project/offline_docker.py \
+            "$CI_DELIVERY"/nebula-linux-*.tar.gz --postgres-prefix "$PG_PREFIX" \
+            --output "$CI_DELIVERY/docker" --tag "function382-${GITHUB_SHA:0:12}-${GITHUB_RUN_ATTEMPT}"
+          (cd "$CI_DELIVERY/docker" && sha256sum *.tar.gz > SHA256SUMS && sha256sum --check SHA256SUMS)
+      - name: Retain numeric Docker success or failure evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && env.VALIDATE_FLEET_DOCKER == 'true'
+        with:
+          name: docker-evidence-${{ github.run_attempt }}
+          path: ${{ env.CI_DELIVERY }}/docker/delivery-verification.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload NEBULA delivery artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -1,5 +1,7 @@
 """Docker failure paths use command doubles; no engine, container or network is used."""
 from pathlib import Path
+import json
+import tempfile
 import sys
 import unittest
 from unittest.mock import patch
@@ -102,6 +104,59 @@ class DockerCleanup(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'synthetic remove failure'):
             with self.instance():
                 pass
+
+    def stage_fixture(self, release):
+        for folder in ('frontend/phase11','static'):
+            (release/folder).mkdir(parents=True)
+        for name in ('webserver','LICENSE',*docker.FLEET_PROGRAMS):
+            file=release/name;file.parent.mkdir(parents=True,exist_ok=True);file.write_bytes(b'fixture only')
+
+    def test_staging_refuses_each_missing_fleet_binary_without_running_docker(self):
+        for missing in docker.FLEET_PROGRAMS:
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as folder:
+                root=Path(folder);release=root/'release';self.stage_fixture(release)
+                (release/missing).unlink()
+                with self.assertRaises(FileNotFoundError):docker.stage_context(release,root/'context')
+        self.assertEqual(self.calls,[])
+
+    def test_staging_does_not_copy_unrelated_release_root_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);release=root/'release';self.stage_fixture(release)
+            (release/'fixture-private.txt').write_text('synthetic private data')
+            docker.stage_context(release,root/'context')
+            copied={p.relative_to(root/'context').as_posix() for p in (root/'context').rglob('*') if p.is_file()}
+            self.assertEqual(copied,{'Dockerfile','app/webserver','app/LICENSE','fleet/LICENSE',
+                                   *('fleet/'+Path(name).name for name in docker.FLEET_PROGRAMS)})
+        self.assertEqual(self.calls,[])
+
+    def test_failure_report_preserves_stage_without_raw_error_or_credentials(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);original=RuntimeError('synthetic private credential must not be copied')
+            with self.assertRaises(RuntimeError) as caught:
+                with docker.verification_report(root) as report:
+                    report['stage']='verify-fleet'
+                    raise original
+            self.assertIs(caught.exception,original)
+            text=(root/'delivery-verification.json').read_text()
+            saved=json.loads(text)
+            self.assertFalse(saved['passed']);self.assertEqual(saved['stage'],'verify-fleet')
+            self.assertEqual(saved['failure'],{'kind':'RuntimeError','cleanupUnconfirmed':False})
+            self.assertNotIn('private credential',text)
+            self.assertEqual(saved['verifiedCapabilities'],[])
+
+    def test_report_write_error_does_not_hide_primary_failure(self):
+        original=ValueError('synthetic primary error')
+        with patch.object(Path,'write_text',side_effect=OSError('synthetic disk failure')):
+            with self.assertRaises(ValueError) as caught:
+                with docker.verification_report(Path('fixture')):
+                    raise original
+        self.assertIs(caught.exception,original)
+
+    def test_report_write_error_after_success_still_fails(self):
+        with patch.object(Path,'write_text',side_effect=OSError('synthetic disk failure')):
+            with self.assertRaises(OSError):
+                with docker.verification_report(Path('fixture')) as report:
+                    report['passed']=True
 
 
 if __name__ == '__main__':
