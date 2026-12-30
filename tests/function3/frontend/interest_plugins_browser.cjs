@@ -6,7 +6,10 @@ const server=http.createServer(async(req,res)=>{try{
  if(u.pathname==='/interest'){res.setHeader('Content-Type','text/html');res.end(`<!doctype html><meta charset=utf-8><title>Synthetic interest</title><link rel=stylesheet href=/phase11/interest/InterestWorkspace.css><aside class=community-sidebar><nav><button id=plaza>广场</button></nav></aside><main class=community-main id=plaza-content>合成广场</main><script type=module>import {mountInterestWorkspace} from '/phase11/interest/InterestWorkspace.js';window.fixture=mountInterestWorkspace({account:new URLSearchParams(location.search).get('account')||'1',site:new URLSearchParams(location.search).get('site')||'origin'});document.querySelector('#plaza').onclick=()=>dispatchEvent(new Event('nebula:tree-view'));</script>`);return;}
  if(!u.pathname.startsWith('/phase11/interest/'))throw Error();const file=path.resolve(root,'frontend',u.pathname.slice(1));if(!file.startsWith(path.resolve(root,'frontend/phase11/interest')+path.sep))throw Error();res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':'text/css');res.end(await fs.readFile(file));
  }catch{res.writeHead(404);res.end();}});
-(async()=>{const checks=[];await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port,out=await fs.mkdtemp(path.resolve('build-client/function381-browser/interest-ui-'));let browser;
+(async()=>{const checks=[];const artifacts=path.join(root,'build-client/function381-browser');
+ await fs.mkdir(artifacts,{recursive:true});const out=await fs.mkdtemp(path.join(artifacts,'interest-ui-'));
+ await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+ const base='http://127.0.0.1:'+server.address().port;let browser;
  try{
   browser=await launch(path.join(out,'profile'),'about:blank');const ev=source=>browser.evaluate(source);
   await browser.command('Page.navigate',{url:base+'/interest'});await until(()=>ev('!!window.fixture'),'plugin workspace');

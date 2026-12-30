@@ -12,7 +12,10 @@ const server=http.createServer(async(req,res)=>{try{
   }
   if(!url.pathname.startsWith('/phase11/'))throw Error();const file=path.resolve(root,'frontend',url.pathname.slice(1));if(!file.startsWith(path.resolve(root,'frontend/phase11')+path.sep))throw Error();const data=await fs.readFile(file);res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':'text/css');res.end(data);
 }catch{res.writeHead(404);res.end();}});
-(async()=>{let browser;const checks=[];await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+server.address().port,out=await fs.mkdtemp(path.join(root,'build-client/function381-browser/workflow-ui-'));
+(async()=>{let browser;const checks=[];const artifacts=path.join(root,'build-client/function381-browser');
+ await fs.mkdir(artifacts,{recursive:true});const out=await fs.mkdtemp(path.join(artifacts,'workflow-ui-'));
+ await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+ const base='http://127.0.0.1:'+server.address().port;
  try{
   browser=await launch(out,base+'/career');const ev=source=>browser.evaluate(source),click=text=>ev(`[...document.querySelectorAll('#runtime button')].find(x=>x.textContent===${JSON.stringify(text)}).click()`);await until(()=>ev('!!window.fixture'),'workflow mount');assert.equal(await ev('__posts.length'),0);checks.push('mounting the execution panel never starts browsing or polling');
   await click('运行只读流程');await until(()=>ev("document.querySelector('#runtime [role=status]').textContent.includes('只读流程完成')"),'completed reads');assert.deepEqual(await ev('__posts.map(row=>row.action)'),['browser_info','login_status','collect_jobs']);assert.equal(await ev("document.querySelectorAll('#runtime img').length"),0);assert(await ev("document.querySelector('.workflow-call-tree').textContent.includes('native.read')"));checks.push('actual UI executes only the three readonly native commands in order');checks.push('node results render as inert text and function timings form a parented call tree');
@@ -25,4 +28,4 @@ const server=http.createServer(async(req,res)=>{try{
   await ev("document.querySelector('#runtime select').value='embody'");await click('使用所选模板');await ev("(()=>{const d=fixtureCanvas.getDefinition();d.nodes[0].parameters={frameState:'clear',approved:true};fixtureCanvas.setDefinition(d)})()");await click('运行只读流程');await until(()=>ev("document.querySelector('#runtime [role=status]').textContent.includes('只读流程完成')"),'edited coordination');assert(await ev("document.querySelector('#runtime pre').textContent.includes('proposal')"));assert.equal(await ev('__posts.length'),0);checks.push('editing coordination parameters changes the proposal result without a native or robot command');
   assert.deepEqual(browser.exceptions,[]);const report={passed:true,checks,artifact:out,externalNetwork:false,realSends:0};await fs.writeFile(path.join(out,'report.json'),JSON.stringify(report));console.log(JSON.stringify(report));
  }catch(error){await fs.writeFile(path.join(out,'report.json'),JSON.stringify({passed:false,checks,error:error.message,exceptions:browser?.exceptions}));throw error;}finally{await browser?.close();server.closeAllConnections();server.close();}
-})().catch(error=>{console.error(error.stack);process.exitCode=1;});
+})().catch(error=>{console.error(error.stack);process.exitCode=1;server.closeAllConnections();server.close();});
