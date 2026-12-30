@@ -20,6 +20,9 @@ public:
     ProxyServer(ProxyServerConfig config,UpstreamTransport&upstream,LocalAssistantHandler local);
     ~ProxyServer();
     void run();void stop();
+    // Configure before run(); optional validation diagnostics contain only fixed phases.
+    void setShutdownObserver(std::function<void(const char*)> observer);
+    void observeShutdown(const char* phase)const noexcept;
     std::string launchUrl()const;
     unsigned short port()const;
     BrowserIdentity browserIdentity()const;

@@ -11,6 +11,7 @@
 #include <array>
 #include <iostream>
 #include <mutex>
+#include <memory>
 #include <thread>
 #include <fstream>
 #include "client/storage/WindowsProtection/WindowsProtection.h"
@@ -73,13 +74,23 @@ int wmain(int argc,wchar_t**argv){SetConsoleOutputCP(CP_UTF8);try{
     ProxyServerConfig config{localPort,std::filesystem::path(args.at(L"--frontend"))};config.autoPort=!args.contains(L"--port");
     config.deviceId=runtime.deviceId();
     ProxyServer proxy(config,upstream,[&](const auto&request,const auto&identity){return assistant.handle(request,identity);});
+    if(args.contains(L"--stop-file")){
+        const auto mutex=std::make_shared<std::mutex>();const auto sequence=std::make_shared<unsigned>(0);
+        const auto path=root/L"shutdown-status.json";
+        proxy.setShutdownObserver([mutex,sequence,path](const char* phase){
+            const std::string value(phase);
+            if(value.empty()||value.size()>48||value.find_first_not_of("abcdefghijklmnopqrstuvwxyz-")!=std::string::npos)return;
+            std::lock_guard lock(*mutex);std::ofstream out(path,std::ios::binary|std::ios::trunc);
+            out<<"{\"schema\":1,\"pid\":"<<GetCurrentProcessId()<<",\"sequence\":"<<++*sequence<<",\"phase\":\""<<value<<"\"}";
+        });
+    }
     ConsoleHandler handler(proxy);runtime.running(proxy.port());
     if(runtime.previousUncleanExit())std::cout<<"上次运行未正常退出，已恢复本机入口。\n";
     // 引导凭据只写入启动终端，浏览器读取后从地址栏移除；不写日志文件。
     const bool tray=args.contains(L"--ui")&&args.at(L"--ui")==L"tray";
     if(!tray&&!desktop)std::cout<<"Nebula 本机入口（仅监听127.0.0.1和::1）：\n"<<proxy.launchUrl()<<std::endl;
-    std::jthread stopWatcher;if(args.contains(L"--stop-file")){const std::filesystem::path file(args.at(L"--stop-file"));stopWatcher=std::jthread([&proxy,file](std::stop_token stop){while(!stop.stop_requested()){if(std::filesystem::exists(file)){proxy.stop();return;}std::this_thread::sleep_for(std::chrono::milliseconds(200));}});}
+    std::jthread stopWatcher;if(args.contains(L"--stop-file")){const std::filesystem::path file(args.at(L"--stop-file"));stopWatcher=std::jthread([&proxy,file](std::stop_token stop){while(!stop.stop_requested()){if(std::filesystem::exists(file)){proxy.observeShutdown("stop-requested");proxy.stop();return;}std::this_thread::sleep_for(std::chrono::milliseconds(200));}});}
     if(desktop)runDesktopShell(proxy,root,*instance);
     else if(tray)runTrayShell(proxy,runtime.previousUncleanExit());else proxy.run();
-    stopWatcher.request_stop();assistant.stop();runtime.stopped();std::cout<<"本机入口已安全退出。\n";return 0;
+    proxy.observeShutdown("desktop-loop-returned");stopWatcher.request_stop();proxy.observeShutdown("assistant-drain");assistant.stop();runtime.stopped();proxy.observeShutdown("runtime-stopped");std::cout<<"本机入口已安全退出。\n";return 0;
 }catch(const std::exception&e){std::cerr<<"客户端启动失败："<<e.what()<<'\n';return 1;}}

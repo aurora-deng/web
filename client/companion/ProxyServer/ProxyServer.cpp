@@ -54,6 +54,8 @@ struct ProxyServer::State:std::enable_shared_from_this<State>{
     BoundedPool work{4,24},reads{8,8},writes{2,16};
     std::atomic<std::size_t>connections{},streams{},bodyBytes{};std::atomic_bool stopping{};
     std::vector<std::weak_ptr<Closeable>>open;
+    std::function<void(const char*)> shutdownObserver;
+    void observe(const char* phase)const noexcept{try{if(shutdownObserver)shutdownObserver(phase);}catch(...){}}
     std::map<std::string,std::pair<std::filesystem::path,std::string>>assets;
     State(ProxyServerConfig c,UpstreamTransport&u,LocalAssistantHandler l):listener(io),listener6(io),config(std::move(c)),upstream(u),local(std::move(l)),policy(bindLoopback(listener,listener6,config)),siteScope(sha256(u.origin())){
         if(!config.port||!config.connections||config.connections>32||!config.streams||config.streams>8)throw std::runtime_error("Invalid loopback limits");
@@ -112,7 +114,7 @@ struct ProxyServer::State:std::enable_shared_from_this<State>{
     void identityChanged(std::uint64_t previous){const auto current=upstream.session().epoch;if(current==previous)return;for(auto&weak:open)if(auto item=weak.lock();item&&item->stale(current))item->close();}
     void accept(tcp::acceptor&source);
     void stop(){if(stopping.exchange(true))return;const std::weak_ptr<State>weak=shared_from_this();net::post(io,[weak]{if(auto s=weak.lock()){boost::system::error_code ignored;s->listener.close(ignored);s->listener6.close(ignored);for(auto&weak:s->open)if(auto item=weak.lock())item->close();}});}
-    void shutdown(){work.shutdown();reads.shutdown();writes.shutdown();}
+    void shutdown(){observe("proxy-work-drain");work.shutdown();observe("proxy-read-drain");reads.shutdown();observe("proxy-write-drain");writes.shutdown();observe("proxy-pools-stopped");}
 };
 namespace {
 class HttpClient:public Closeable,public std::enable_shared_from_this<HttpClient>{
@@ -234,8 +236,10 @@ void ProxyServer::State::accept(tcp::acceptor&source){
 }
 ProxyServer::ProxyServer(ProxyServerConfig config,UpstreamTransport&upstream,LocalAssistantHandler local):state_(std::make_shared<State>(std::move(config),upstream,std::move(local))){state_->accept(state_->listener);state_->accept(state_->listener6);}
 ProxyServer::~ProxyServer(){stop();if(state_){state_->io.poll();state_->shutdown();}}
-void ProxyServer::run(){state_->io.run();state_->shutdown();}
+void ProxyServer::run(){state_->io.run();state_->observe("proxy-io-stopped");state_->shutdown();}
 void ProxyServer::stop(){if(state_)state_->stop();}
+void ProxyServer::setShutdownObserver(std::function<void(const char*)> observer){state_->shutdownObserver=std::move(observer);}
+void ProxyServer::observeShutdown(const char* phase)const noexcept{if(state_)state_->observe(phase);}
 std::string ProxyServer::launchUrl()const{return state_->policy.origin()+"/phase11/#companion="+state_->policy.launchToken();}
 unsigned short ProxyServer::port()const{return state_->config.port;}
 BrowserIdentity ProxyServer::browserIdentity()const{const auto session=state_->upstream.session();return {state_->siteScope,session.account,session.epoch};}

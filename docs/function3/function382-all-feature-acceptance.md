@@ -90,3 +90,11 @@ Native 前检缺少 gRPC、Protobuf、libsodium、libcurl、ONNX/Sherpa/RocketMQ
 提交 `33c03233d07badea2d1259a1f34fcba465b54c3a` 已推送 `Function3.8.1`。本机完整源码 98 组与同步后浏览器 11 组通过；[托管运行 52732841484](https://github.com/aurora-deng/web/actions/runs/52732841484) 最终为 12 个成功、2 个 Native 关卡未选。Fleet 安装及真实 C++ gRPC 20 项测试、两平台源码、浏览器、Windows 便携包、Linux 业务包和 CentOS 9/Redis 均通过。Windows 原生 MCP 为 103 项断言，实际验证 Office 两工具及资料列表/读取两工具、正常退出；这些不是桌面界面或真实音视频通过证据。Linux CTest 注册 132 项，实际通过 131 项、Redis 跳过 1 项，Redis 由独立 CentOS 作业验证。Fleet 实际依赖归档 13,846,220 字节，安装大小上界 81,674,240 字节，签名索引缓存 47,222,987 字节，总量在批准预算内。没有在 Windows 或原 VM 安装。
 
 为兑现用户要求的 Docker 实跑，继续复用已批准的业务与 Fleet 依赖：手动选择 Fleet 时，Linux 业务作业在同一源码、同一临时机器构建并验证 Web 和四个 Fleet 程序，再形成含 Fleet 证据的运行包；从通过校验的包构建 `FROM scratch` 镜像并启动受限容器，验证 HTTP/WebSocket/SSE、合成业务及 Fleet 回执/去重/提案，导出镜像、重新加载并比较镜像身份。总时长和空间沿用 30 分钟、8 GiB，编译并发为 2。成功或失败均保留阶段报告，报告不复制原始错误正文；没有测试报告就不能通过。运行记录明确仅声明 `business`、`fleet-grpc`，Native Worker、真实模型及物理设备不包含在这份 Docker 通过声明中。新增暂存和失败报告回归合计 13 项本机通过，尚不能作为真实 Docker 已成功的证据。
+
+## Docker 实跑结果与 Windows 退出回归
+
+[运行 52735237026](https://github.com/aurora-deng/web/actions/runs/52735237026) 对应远端源码 `5cecef810a30c2c5a875737a16326e9a0204ea57`，本地 `f3e4d83f` 的 30 个根树条目逐项一致。该轮实际完成 Web/Fleet 容器构建、业务及 Fleet 验证、镜像导出与重新加载，Docker 专项和 Linux 业务成功。CentOS、Fleet、源码与浏览器继续通过；Windows 隔离桌面退出超过原 8 秒截止时间，导致整轮验收失败，未用前一轮 Windows 成功结果关闭它。
+
+机器人凭据最初被误判为没有传递；复核确认原脚本已通过 `docker exec --env` 单独传入。撤回重复配置，并增加凭据按角色/执行阶段以环境名称传递、原值不进入参数或结果的回归。本机 Docker 回归现为 14 项通过；错误初始断言不计为产品缺陷。
+
+为定位 Windows 超时，只有显式自动验收的 `--stop-file` 模式才写退出诊断，内容为进程编号、顺序号和固定阶段，覆盖代理事件循环、三类队列、窗口关闭及助手释放。测试保持原 8 秒截止时间，读取时限定大小、进程身份和阶段枚举；超时报告不复制原始命令、路径或任意文件正文。托管桌面验收增加到 10 轮、每轮两个隔离实例；本机诊断读取 7 项回归通过。诊断不等于已修复退出根因，实际新二进制和重复退出结果另记。

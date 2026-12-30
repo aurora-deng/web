@@ -11,6 +11,9 @@ import tempfile
 import time
 
 ROOT=Path(__file__).resolve().parents[2]
+SHUTDOWN_PHASES={'stop-requested','proxy-io-stopped','proxy-work-drain','proxy-read-drain',
+    'proxy-write-drain','proxy-pools-stopped','desktop-close-begin','desktop-primary-close',
+    'desktop-close-complete','desktop-loop-returned','assistant-drain','runtime-stopped'}
 
 
 def wait_state(path,child):
@@ -28,11 +31,35 @@ def wait_state(path,child):
     raise RuntimeError('Synthetic Companion readiness timed out')
 
 
+def wait_shutdown(child, directory, seconds, report, scope):
+    started=time.monotonic()
+    try:
+        child.wait(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        snapshot={'scope':scope,'pid':child.pid,'seconds':seconds,'phase':'unavailable',
+                  'processAlive':child.poll() is None}
+        try:
+            with (directory/'shutdown-status.json').open(encoding='utf-8') as stream:raw=stream.read(4097)
+            if len(raw)>4096:raise ValueError('oversized snapshot')
+            value=json.loads(raw)
+            if (type(value.get('schema')) is int and value['schema']==1 and value.get('pid')==child.pid
+                    and type(value.get('sequence')) is int and 0<value['sequence']<10000
+                    and isinstance(value.get('phase'),str) and value['phase'] in SHUTDOWN_PHASES):
+                snapshot['phase']=value['phase'];snapshot['sequence']=value['sequence']
+        except (OSError,ValueError,TypeError,AttributeError):pass
+        report['shutdownTimeout']=snapshot
+        raise RuntimeError('Owned desktop shutdown deadline exceeded; phase='+snapshot['phase']) from None
+    report.setdefault('shutdownSamples',[]).append({'scope':scope,'pid':child.pid,
+        'milliseconds':round((time.monotonic()-started)*1000,3),'cleanExit':child.returncode==0})
+
+
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--binary',type=Path,required=True)
     parser.add_argument('--frontend',type=Path,default=ROOT/'frontend/phase11',help='Use the exact frozen candidate frontend when provided')
     parser.add_argument('--desktop-window',action='store_true',help='Use the existing Runtime with a disposable WebView profile')
+    parser.add_argument('--shutdown-cycles',type=int,default=1,help='Repeat one pair of isolated desktop starts/stops, from 1 to 10')
     parser.add_argument('--output',type=Path,required=True);args=parser.parse_args()
+    if not 1<=args.shutdown_cycles<=10:parser.error('shutdown cycles must be between 1 and 10')
     expected_version=re.search(r'#define NEBULA_CLIENT_VERSION "([^"]+)"', (ROOT/'client/companion/ClientVersion/ClientVersion.h').read_text(encoding='utf-8'))[1]
     binary=args.binary.resolve();base=ROOT/'build-client/process-smoke';base.mkdir(parents=True,exist_ok=True)
     run=Path(tempfile.mkdtemp(prefix='synthetic-',dir=base));children=[]
@@ -208,32 +235,34 @@ def main():
                     except (FileNotFoundError,PermissionError,json.JSONDecodeError):pass
                     time.sleep(.05)
                 raise RuntimeError('Isolated desktop readiness deadline')
-            for index in range(2):
-                private=run/('isolated-'+str(index));privateStop=run/('isolated-stop-'+str(index))
-                owned=start(private,privateStop,('--ui','desktop','--desktop-scope','profile'))
-                value=wait_state(private/'runtime.json',owned);wait_profile(private,owned)
-                isolated.append((private,owned,privateStop,value))
-                checked(not re.search('companion=',(run/f'process-{len(children)-1}.txt').read_text(encoding='utf-8')),
-                        'isolatedDesktopBootstrapNotPrinted:'+str(index))
-            checked(len({desktopState['pid'],*(v['pid'] for _,_,_,v in isolated)})==3,
-                    'explicitProfilesCoexistWithOrdinaryDesktop')
-            checked(len({desktopState['port'],*(v['port'] for _,_,_,v in isolated)})==3,
-                    'explicitProfilesHaveIndependentLoopbackPorts')
-            for private,owned,privateStop,value in isolated:
-                # Windows case aliases must activate the same profile, not try
-                # opening a second runtime on the already locked data directory.
-                alias=Path(str(private).upper())
-                repeat=subprocess.run(command(alias,run/'isolated-unused-stop',
-                    ('--ui','desktop','--desktop-scope','profile')),capture_output=True,timeout=10,
-                    creationflags=subprocess.CREATE_NO_WINDOW)
-                checked(repeat.returncode==0 and owned.poll() is None and
-                        json.loads((private/'runtime.json').read_text(encoding='utf-8'))['pid']==value['pid'],
-                        'sameProfileCaseAliasActivatesExisting:'+private.name)
-                privateStop.touch();owned.wait(timeout=8)
-                checked(owned.returncode==0,'isolatedDesktopStopsCleanly:'+private.name)
+            for cycle in range(args.shutdown_cycles):
+                isolated=[]
+                for index in range(2):
+                    label=str(cycle)+'-'+str(index)
+                    private=run/('isolated-'+label);privateStop=run/('isolated-stop-'+label)
+                    owned=start(private,privateStop,('--ui','desktop','--desktop-scope','profile'))
+                    value=wait_state(private/'runtime.json',owned);wait_profile(private,owned)
+                    isolated.append((private,owned,privateStop,value))
+                    checked(not re.search('companion=',(run/f'process-{len(children)-1}.txt').read_text(encoding='utf-8')),
+                            'isolatedDesktopBootstrapNotPrinted:'+label)
+                checked(len({desktopState['pid'],*(v['pid'] for _,_,_,v in isolated)})==3,
+                        'explicitProfilesCoexistWithOrdinaryDesktop')
+                checked(len({desktopState['port'],*(v['port'] for _,_,_,v in isolated)})==3,
+                        'explicitProfilesHaveIndependentLoopbackPorts')
+                for private,owned,privateStop,value in isolated:
+                    # Case aliases activate the same profile and preserve its lock.
+                    alias=Path(str(private).upper())
+                    repeat=subprocess.run(command(alias,run/'isolated-unused-stop',
+                        ('--ui','desktop','--desktop-scope','profile')),capture_output=True,timeout=10,
+                        creationflags=subprocess.CREATE_NO_WINDOW)
+                    checked(repeat.returncode==0 and owned.poll() is None and
+                            json.loads((private/'runtime.json').read_text(encoding='utf-8'))['pid']==value['pid'],
+                            'sameProfileCaseAliasActivatesExisting:'+private.name)
+                    privateStop.touch();wait_shutdown(owned,private,8,report,'isolated-profile')
+                    checked(owned.returncode==0,'isolatedDesktopStopsCleanly:'+private.name)
             checked(desktop.poll() is None and json.loads((desktopRoot/'runtime.json').read_text())['pid']==desktopState['pid'],
                     'ordinaryDesktopUnaffectedByIsolatedProfiles')
-            desktopStop.touch();desktop.wait(timeout=8)
+            desktopStop.touch();wait_shutdown(desktop,desktopRoot,8,report,'ordinary-desktop')
             checked(desktop.returncode==0,'desktopWindowStopsCleanly')
         for sock in sockets:sock.close()
         logs=b''.join(p.read_bytes() for p in (root/'logs').glob('*.jsonl'))

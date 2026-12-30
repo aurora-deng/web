@@ -256,7 +256,7 @@ def main():
                   "externalDependenciesDownloaded": False, "imageTags": images, "imageIds": ids,
                   "loadedArchive": True, "web": web, "fleet": fleet, "runtimeMount": library_report,
                   "dockerArchiveSha256": checksum(artifact), "runtimeZipSha256": checksum(args.archive)})
-    print(json.dumps({"images": images, "release": manifest["revision"], "web": True, "fleet": True}))
+    print(json.dumps(report, sort_keys=True))
 
 
 if __name__ == "__main__":

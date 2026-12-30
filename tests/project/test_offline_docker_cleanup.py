@@ -1,5 +1,6 @@
 """Docker failure paths use command doubles; no engine, container or network is used."""
 from pathlib import Path
+from contextlib import contextmanager
 import json
 import tempfile
 import sys
@@ -157,6 +158,35 @@ class DockerCleanup(unittest.TestCase):
             with self.assertRaises(OSError):
                 with docker.verification_report(Path('fixture')) as report:
                     report['passed']=True
+
+    def test_fleet_robot_and_operator_credentials_are_scoped_by_reference(self):
+        captured={};executions=[];operator='a'*48;robot='b'*48
+        @contextmanager
+        def fake_container(image,libraries,args,**kwargs):
+            captured.update(args=args,**kwargs)
+            yield 'fixture-container'
+        def fake_command(*args,**kwargs):
+            executions.append((args,kwargs))
+            if args[0]=='logs':return 'READY 127.0.0.1:12345'
+            if 'nebula_fleet_agent' in ' '.join(args):return json.dumps({'proposal':{'skillId':'fleet.propose_sim_reschedule'}})
+            if 'agent-smoke' in args:return json.dumps({'phase':'queued'})
+            if '--detach' in args:return ''
+            return json.dumps({'phase':'succeeded','outcome':'arrived','epoch':7,'traceId':'fixture-trace'})
+        with patch.object(docker,'container',fake_container),patch.object(docker,'command',side_effect=fake_command), \
+                patch.object(docker.secrets,'token_hex',side_effect=[operator,robot]):
+            result=docker.verify_fleet('fixture-image',Path('fixture-libraries'))
+        env_names={captured['args'][i+1] for i,value in enumerate(captured['args']) if value=='--env'}
+        self.assertEqual(env_names,{'NEBULA_FLEET_OPERATOR_TOKEN','DEMO_EDGE_KEY'})
+        self.assertEqual(captured['env']['NEBULA_FLEET_OPERATOR_TOKEN'],operator)
+        self.assertEqual(captured['env']['NEBULA_FLEET_ROBOT_TOKEN'],robot)
+        self.assertEqual(captured['env']['DEMO_EDGE_KEY'],robot)
+        edge,options=next((args,kwargs) for args,kwargs in executions if '/app/nebula_fleet_edge' in args)
+        self.assertEqual(edge[:4],('exec','--detach','--env','NEBULA_FLEET_ROBOT_TOKEN'))
+        self.assertEqual(options['env']['NEBULA_FLEET_ROBOT_TOKEN'],robot)
+        self.assertNotIn(operator,repr(edge));self.assertNotIn(robot,repr(edge))
+        self.assertNotIn(operator,repr(captured['args']))
+        self.assertNotIn(robot,repr(captured['args']))
+        self.assertNotIn(operator,json.dumps(result));self.assertNotIn(robot,json.dumps(result))
 
 
 if __name__ == '__main__':

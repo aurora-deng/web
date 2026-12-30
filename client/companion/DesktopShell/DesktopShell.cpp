@@ -60,7 +60,7 @@ struct Desktop:std::enable_shared_from_this<Desktop> {
     void fail(const wchar_t* message,const char* state){error=message;status(state);InvalidateRect(window,nullptr,TRUE);}
     void show(){ShowWindow(window,SW_RESTORE);SetForegroundWindow(window);auto*active=careerActive?careerController.value:controller.value;if(active)active->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);status("activated");}
     void resize(){RECT r{};GetClientRect(window,&r);if(controller.value)controller->put_Bounds(r);if(careerController.value)careerController->put_Bounds(r);if(browser)browser->resize();}
-    void close(){if(closing)return;closing=true;browser.reset();releaseCareer();if(view.value){view->remove_NavigationStarting(navigation);view->remove_NavigationCompleted(completion);view->remove_NewWindowRequested(newWindow);view->remove_WebMessageReceived(webMessage);}if(controller.value)controller->Close();view.reset();scaling.reset();controller.reset();environment.reset();}
+    void close(){if(closing)return;closing=true;proxy.observeShutdown("desktop-close-begin");browser.reset();releaseCareer();if(view.value){view->remove_NavigationStarting(navigation);view->remove_NavigationCompleted(completion);view->remove_NewWindowRequested(newWindow);view->remove_WebMessageReceived(webMessage);}proxy.observeShutdown("desktop-primary-close");if(controller.value)controller->Close();view.reset();scaling.reset();controller.reset();environment.reset();proxy.observeShutdown("desktop-close-complete");}
     bool local(const std::wstring& uri)const{return uri.starts_with(origin+L"/");}
     #include "CareerWorkspace.ipp"
     void attach(ICoreWebView2Controller* created) {
