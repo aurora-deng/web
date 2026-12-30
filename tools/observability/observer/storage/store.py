@@ -1,10 +1,11 @@
 """SQLite storage for bounded, deduplicated development telemetry."""
 from contextlib import closing, contextmanager
+from collections import deque
 import hashlib
 import json
 from pathlib import Path
 import sqlite3
-from threading import Lock
+from threading import Condition
 import time
 
 from tools.observability.observer.contracts.events import Invalid, identifier, utc_ns, validate
@@ -15,6 +16,45 @@ WEEK_SECONDS = 7 * DAY_SECONDS
 HISTORICAL_STEP = 300
 DENSE_METRIC_SECONDS = 6 * 3600
 SQLITE_WAIT_SECONDS = 1
+
+
+class WriteGate:
+    """FIFO admission: a busy writer cannot repeatedly overtake queued edits."""
+    def __init__(self, maximum_waiters=128):
+        self._condition = Condition()
+        self._waiting = deque()
+        self._held = False
+        self._maximum_waiters = maximum_waiters
+
+    def acquire(self, timeout):
+        deadline = time.monotonic() + timeout
+        ticket = object()
+        with self._condition:
+            if len(self._waiting) >= self._maximum_waiters:
+                return False
+            self._waiting.append(ticket)
+            try:
+                while self._held or self._waiting[0] is not ticket:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        return False
+                    self._condition.wait(remaining)
+                    if time.monotonic() >= deadline:
+                        return False
+                self._waiting.popleft()
+                self._held = True
+                return True
+            finally:
+                if ticket in self._waiting:
+                    self._waiting.remove(ticket)
+                    self._condition.notify_all()
+
+    def release(self):
+        with self._condition:
+            if not self._held:
+                raise RuntimeError('write gate is not held')
+            self._held = False
+            self._condition.notify_all()
 
 
 class Conflict(Exception):
@@ -38,7 +78,7 @@ class Store:
         self.retention = retention_days * DAY
         self.retention_seconds = retention_days * DAY_SECONDS
         self.max_bytes = max_bytes
-        self._write_lock = Lock()
+        self._write_lock = WriteGate()
         with self.connect() as db:
             db.execute("PRAGMA journal_mode=DELETE")
             db.executescript("""

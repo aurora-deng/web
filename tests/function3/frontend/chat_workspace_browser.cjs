@@ -1,4 +1,5 @@
 const {assertPalette}=require('./palette_assertions.cjs');
+const {chooseSelect}=require('./dropdown_helpers.cjs');
 /* 浏览器测试使用真实前端 + 可控协议替身，专门制造 ACK 丢失和断线。
  * 它不替代真实服务器/数据库黑盒测试，也不下载浏览器或第三方依赖。
  * 设置 PLAYWRIGHT_MODULE 与 CHAT_TEST_BROWSER 指向已经安装的工具。
@@ -80,7 +81,8 @@ const server = http.createServer((req, res) => {
  page.on('pageerror',e=>errors.push(e.stack));
  await page.routeWebSocket('**/ws',socket=>socket.onMessage(()=>{}));
  try{
-  await page.goto(origin+'/phase11/');await page.locator('#conversation-list button').first().click();
+  await page.goto(origin+'/phase11/');
+  await page.locator('#conversation-list button').filter({hasText:'可靠性测试群'}).click();
   await page.waitForSelector('[data-message-id="431"]');
   for(let i=0;i<4;i++)await page.locator('.history-load-button').click();
   await page.waitForFunction(()=>document.querySelector('.history-load-button')?.textContent==='已到最早消息');
@@ -90,7 +92,9 @@ const server = http.createServer((req, res) => {
   for(const size of [{width:1440,height:900},{width:1920,height:1080},{width:390,height:844}]){
    await page.setViewportSize(size);
    for(const theme of ['dark','light']){
-    await page.evaluate(t=>{document.documentElement.dataset.theme=t;},theme);await page.waitForTimeout(80);
+    await page.evaluate(t=>{document.documentElement.dataset.theme=t;},theme);
+    await page.waitForFunction(()=>document.getAnimations().filter(a=>a instanceof CSSTransition)
+      .every(animation=>animation.playState!=='running'),null,{timeout:1500});
     const b=await page.evaluate(()=>{const box=s=>{const r=document.querySelector(s).getBoundingClientRect();return{top:r.top,bottom:r.bottom,height:r.height};};return{pane:box('.conversation-pane'),list:box('#message-list'),input:box('#message-form'),width:document.documentElement.scrollWidth};});
     assert(Math.abs(b.pane.bottom-b.input.bottom)<2);assert(b.list.height>200);assert(b.width<=size.width+2);
     (report.palette??=[]).push({size,theme,pairs:await assertPalette(page,['#conversation-title','.conversation-copy strong','.composer .send-button','.private-friend-entry strong','.composer textarea'])});
@@ -98,13 +102,13 @@ const server = http.createServer((req, res) => {
    }report.viewports.push(size);
   }
   await page.setViewportSize({width:1440,height:900});
-  await page.locator('#show-friends').click();await page.locator('#friend-request-form .user-picker input').fill('bo');
+  await page.locator('#show-requests').click();await page.locator('#friend-request-form .user-picker input').fill('bo');
   await page.getByRole('button',{name:'Bob @bob · 好友',exact:true}).click();assert.equal(await page.locator('#friend-request-form [name=receiverId]').inputValue(),'2');
   await page.locator('#friend-dialog [data-close-dialog]').click();
   await page.locator('#toggle-details').click();await page.locator('#conversation-muted').check();
   await page.waitForFunction(()=>!document.querySelector('#conversation-muted').disabled);assert(muted);assert.equal(writes.length,1);
   await page.locator('#close-details').click();
-  await page.locator('#search-messages').click();await page.locator('#search-form [name=scope]').selectOption('all');
+  await page.locator('#search-messages').click();await chooseSelect(page,'#search-form [name=scope]','all');
   await page.locator('#search-form [name=query]').fill('消息');await page.locator('#search-form [type=submit]').click();
   await page.waitForFunction(()=>document.querySelectorAll('#search-results li').length===2);await page.locator('#search-more').click();
   await page.waitForFunction(()=>document.querySelectorAll('#search-results li').length===4);

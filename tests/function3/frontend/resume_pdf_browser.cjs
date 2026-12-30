@@ -75,7 +75,7 @@ async function main() {
   await new Promise(resolve => service.listen(0,'127.0.0.1',resolve));
   let browser;
   try {
-    browser = await launch(path.join(run,'profile'),'http://127.0.0.1:'+service.address().port+'/phase11/jobs/');
+    browser = await launch(path.join(run,'profile'),'http://127.0.0.1:'+service.address().port+'/phase11/jobs/',{privateMode:false});
     await browser.command('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:download});
     await until(() => requested.has('/api/ai/private/models'),'job workspace initialized');
     const {root:document} = await browser.command('DOM.getDocument');

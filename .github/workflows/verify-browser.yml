@@ -8,14 +8,14 @@ permissions:
 
 jobs:
   browser:
-    name: WebRTC audio and video in Edge
+    name: Browser features and synthetic media in Edge
     runs-on: windows-2025
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Verify consent, media and teardown with synthetic devices
+      - name: Verify frontend workflows, consent and teardown with synthetic devices
         run: python scripts/project/browser_checks.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()

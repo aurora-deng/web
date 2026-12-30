@@ -2,6 +2,7 @@
  * Permission enforcement is separately exercised by activities_blackbox.py. */
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const{chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {chooseSelect}=require('./dropdown_helpers.cjs');
 const root=path.resolve(__dirname,'../../..');let writes=[],posts=[],uploadedBytes=0;
 let notification={sound:false,voice:'zf_001'};
 const avatar=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2v8AAAAASUVORK5CYII=','base64');
@@ -48,11 +49,12 @@ const server=http.createServer(async(req,res)=>{
 (async()=>{await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base=`http://127.0.0.1:${server.address().port}`;const browser=await chromium.launch({headless:true,executablePath:process.env.CHAT_TEST_BROWSER});
 try{const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(base+'/phase11/profile/');await page.waitForFunction(()=>document.querySelector('#public-name').textContent==='小满');
  await page.locator('#publish-activity').click();assert.equal(await page.locator('[name=destination]').inputValue(),'profile');assert.equal(await page.locator('[name=visibility]').inputValue(),'friends');
- await page.locator('#profile-publish-form [name=body]').fill('这个日常只分享给好友。');await page.locator('#profile-publish-form [type=submit]').click();await page.waitForFunction(()=>!document.querySelector('#profile-publish-dialog').open);assert.equal(writes[0].data.visibility,'friends');assert.equal(writes[0].csrf,'profile-test-csrf');
- await page.locator('#publish-activity').click();await page.locator('[name=destination]').selectOption('both');await page.locator('[name=categoryId]').selectOption('1');await page.locator('#profile-publish-form [name=body]').fill('这条同时挂到树上。');const count=writes.length;await page.locator('#profile-publish-form [type=submit]').click();assert.equal(writes.length,count,'public confirmation must not be bypassed');
- await page.locator('[name=publicConfirmed]').check();await page.locator('#profile-publish-form [type=submit]').click();await page.waitForFunction(()=>!document.querySelector('#profile-publish-dialog').open);
+ await page.locator('#profile-publish-form [name=body]').fill('这个日常只分享给好友。');await page.locator('#profile-publish-form [type=submit]').click();await page.waitForFunction(()=>document.querySelector('#profile-publish-status').textContent==='已发布'&&!document.querySelector('#profile-publish-form [type=submit]').disabled&&document.querySelector('#profile-publish-form [name=body]').value==='');assert.equal(writes[0].data.visibility,'friends');assert.equal(writes[0].csrf,'profile-test-csrf');
+ await page.locator('#publish-activity').click();await chooseSelect(page,'[name=destination]','both');await chooseSelect(page,'[name=visibility]','members');await chooseSelect(page,'[name=categoryId]','1');await page.locator('#profile-publish-form [name=body]').fill('这条同时挂到树上。');const count=writes.length;await page.locator('#profile-publish-form [type=submit]').click();assert.equal(writes.length,count,'public confirmation must not be bypassed');
+ await page.locator('[name=publicConfirmed]').check();await page.locator('#profile-publish-form [type=submit]').click();await page.waitForFunction(()=>!document.querySelector('#profile-publish-form [type=submit]').disabled&&document.querySelector('#profile-publish-form [name=body]').value==='');
  assert.equal(writes.at(-1).data.publicConfirmed,'true');assert.equal(writes.at(-1).data.destination,'both');
- await page.locator('#publish-activity').click();assert.equal(await page.locator('[name=publicConfirmed]').isChecked(),false);await page.locator('[data-close-publisher]').first().click();
+ await page.waitForFunction(()=>document.querySelector('#profile-publish-form [name=body]').value==='');
+ await page.locator('#publish-activity').click();assert.equal(await page.locator('[name=publicConfirmed]').isChecked(),false);assert(await page.locator('.v5-profile-publish').isVisible());
  for(const size of[{width:1440,height:900},{width:1920,height:1080},{width:390,height:844}]){await page.setViewportSize(size);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:path.join(root,`build-function3/profile-${size.width}.png`)});}
  await page.locator('[data-section=information]').click();assert.equal(await page.locator('#profile-edit-form').isVisible(),false);
  await page.locator('[data-section=settings]').click();
@@ -70,9 +72,9 @@ try{const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=
  assert.equal(uploadedBytes,avatar.length);
  await Promise.all([
   page.waitForResponse(response=>response.url().endsWith('/api/me/notification-settings')&&response.request().method()==='PATCH'),
-  page.locator('[data-notification-preferences] select').selectOption('zm_009'),
+   chooseSelect(page,'[data-notification-preferences] select','zm_009'),
  ]);
- await page.locator('#profile-theme').selectOption('light');
+ await chooseSelect(page,'#profile-theme','light');
  await page.reload();await page.waitForSelector('#settings-section:not([hidden])');
  await page.waitForSelector('[data-notification-preferences] select');
  assert.equal(await page.locator('html').getAttribute('data-theme'),'light');

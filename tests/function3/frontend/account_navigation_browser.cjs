@@ -88,7 +88,9 @@ async function run() {
   const studyUrl = '/api/study/' + scope + '/';
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost');
-    const route = url.pathname;
+    const route = ({'/chat':'/phase11/','/community':'/phase11/tree/',
+      '/me':'/phase11/profile/','/assistant':'/phase11/assistant/',
+      '/study':'/phase11/study/','/career':'/phase11/jobs/','/tools':'/phase11/tools/'})[url.pathname] || url.pathname;
     const json = (status, data) => {
       response.writeHead(status, { 'Content-Type': 'application/json' });
       response.end(JSON.stringify(data));
@@ -162,11 +164,11 @@ async function run() {
     const chat = `document.querySelector('#nebula-navigation .workspace-top-messages')`;
     await check(`${chat}?.getAttribute('aria-label') === '消息' && document.body.dataset.treeView === 'feed'`, 'chat link');
     assert(await evaluate(`document.querySelector('.workspace-desktop [data-nav-page=tree]').textContent.includes('广场')`));
-    await check(`document.querySelector('.workspace-sidebar').getBoundingClientRect().width === 232`, 'desktop sidebar');
+    await check(`document.querySelector('.workspace-sidebar').getBoundingClientRect().width === 240`, 'desktop sidebar');
     await evaluate(`document.querySelector('[data-action=sidebar]').click()`);
     await check(`document.querySelector('.workspace-sidebar').getBoundingClientRect().width === 72`, 'collapsed desktop sidebar');
     await evaluate(`document.querySelector('[data-action=sidebar]').click()`);
-    await check(`document.querySelector('.workspace-sidebar').getBoundingClientRect().width === 232`, 'expanded desktop sidebar');
+    await check(`document.querySelector('.workspace-sidebar').getBoundingClientRect().width === 240`, 'expanded desktop sidebar');
     await check(`document.querySelector('.workspace-account')?.title==='个人主页'`, 'desktop account ready');
     await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {key:'k', ctrlKey:true, bubbles:true, cancelable:true}))`);
     await check(`document.querySelector('.workspace-search-preview:not([hidden])')?.textContent.includes('系统开发')`, 'desktop hot topic preview');
@@ -177,7 +179,8 @@ async function run() {
         document.body.dispatchEvent(new WheelEvent('wheel', { deltaY: 110, bubbles: true, cancelable: true }));
       }
       return document.querySelector('.community-main').getAnimations().some(animation =>
-        animation.effect.getKeyframes().some(frame => frame.filter === 'blur(6px)'));
+        animation.playState === 'running' && animation.effect.getKeyframes().some(frame =>
+          Number(frame.opacity) >= .88 && Number(frame.opacity) < 1));
     })()`;
     const animating = await evaluate(turn);
     assert.equal(animating, true, JSON.stringify(await evaluate(`({view:document.body.dataset.treeView,
@@ -185,7 +188,7 @@ async function run() {
       dialog:Boolean(document.querySelector('dialog[open]')), active:getComputedStyle(document.querySelector('.community-main')).display})`)));
     await check(`document.body.dataset.treeView === 'rank' && !document.querySelector('.community-main').hasAttribute('aria-busy')`, 'wheel transition');
     await evaluate(`${chat}.click()`);
-    const isChatReady = `location.pathname === '/phase11/' && document.getElementById('chat-panel')?.hidden === false`;
+    const isChatReady = `['/phase11/','/chat'].includes(location.pathname) && document.getElementById('chat-panel')?.hidden === false`;
     await check(isChatReady, 'authorized chat');
     assert.equal(await evaluate('window.visibleLoginFrames'), 0);
     await evaluate(`document.querySelector('[data-action=settings]').click()`);
@@ -196,7 +199,7 @@ async function run() {
     await check(`document.querySelector('[data-message-privacy] [role=status]').textContent.includes('已保存')`, 'write direct message privacy');
     assert.equal(audience, 'followers');
     await evaluate('history.back()');
-    await check(`!document.querySelector('.workspace-drawer').open && location.pathname === '/phase11/'`, 'back closes drawer');
+    await check(`!document.querySelector('.workspace-drawer').open && ['/phase11/','/chat'].includes(location.pathname)`, 'back closes drawer');
     await evaluate(`document.getElementById('show-friends').click()`);
     await check(`document.getElementById('follow-status').textContent.includes('还没有')`, 'empty follows');
     await evaluate(`document.querySelector('#follow-form input').value = '9'; document.getElementById('follow-form').requestSubmit()`);
@@ -234,7 +237,9 @@ async function run() {
       input.files=transfer.files;
       input.dispatchEvent(new Event('change'));
     })()`);
-    await check(`document.getElementById('jobs-import-status').textContent.startsWith('已在本页读取')`, 'parse fixture job backup');
+    await check(`/^(已在本页读取|导入失败)/.test(document.getElementById('jobs-import-status').textContent)`, 'parse fixture job backup');
+    const importStatus = await evaluate(`document.getElementById('jobs-import-status').textContent`);
+    assert(importStatus.startsWith('已在本页读取'), importStatus);
     assert.equal(await evaluate(`document.getElementById('jobs-list').querySelectorAll('article').length`), 2);
     await evaluate(`(() => {const filter=document.getElementById('jobs-salary-filter'); filter.value='day'; filter.dispatchEvent(new Event('change'));})()`);
     await check(`document.getElementById('jobs-list').querySelectorAll('article').length===1 && document.getElementById('jobs-list').textContent.includes('系统实习')`, 'comparison only within salary unit');
@@ -242,7 +247,7 @@ async function run() {
     await check(`document.getElementById('job-detail').open && document.getElementById('job-detail-description').textContent==='系统调试与单元测试'`, 'job detail opens with imported content');
     await evaluate(`document.getElementById('job-detail-close').click()`);
     await check(`!document.getElementById('job-detail').open`, 'close job detail');
-    await evaluate(`document.querySelector('#nebula-navigation nav a[href="/phase11/study/"]').click()`);
+    await evaluate(`document.querySelector('#nebula-navigation nav a[data-nav-page="study"]').click()`);
     await check(`document.querySelector('#study-surface iframe')?.getAttribute('src') === '${studyUrl}'`, 'identity-bound study');
     await evaluate(`${chat}.click()`);
     await check(isChatReady, 'authorized chat from study');

@@ -35,7 +35,7 @@ from tools.observability.observer.analysis.projection import agent_summary, devi
 from tools.observability.observer.http.server import ObserverServer
 from tools.observability.observer.metrics.service_levels import capture_counters, report
 from tools.observability.observer.sources.sources import BackendError, NoTrace, PANELS, Sources
-from tools.observability.observer.storage.store import Conflict, Store, WEEK_SECONDS
+from tools.observability.observer.storage.store import Conflict, Store, WEEK_SECONDS, WriteGate
 from tools.observability.observer.configuration.workspace import provision_files
 from tools.observability.laboratory.scenarios import agent, dag, device, span
 
@@ -60,6 +60,85 @@ class ExternalFixture:
 
 
 class LocalMetricContract(unittest.TestCase):
+    def wait_for_writers(self, gate, count):
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            with gate._condition:
+                if len(gate._waiting) == count:
+                    return
+            time.sleep(.005)
+        self.fail('writers did not join the admission queue')
+
+    def test_writer_cannot_overtake_already_queued_edits(self):
+        gate = WriteGate()
+        self.assertTrue(gate.acquire(timeout=0))
+        allow = threading.Event()
+        order = []
+        def edit(index):
+            if not gate.acquire(timeout=2):
+                raise AssertionError('queued edit was starved')
+            try:
+                order.append(index)
+                self.assertTrue(allow.wait(2))
+            finally:
+                gate.release()
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            futures = []
+            try:
+                for index in range(3):
+                    futures.append(pool.submit(edit, index))
+                    self.wait_for_writers(gate, index + 1)
+            finally:
+                gate.release()
+            try:
+                # The previous owner must not repeatedly steal admission,
+                # regardless of when Windows schedules a waiting thread.
+                stolen = gate.acquire(timeout=0)
+                if stolen:
+                    gate.release()
+                self.assertFalse(stolen)
+            finally:
+                allow.set()
+            for future in futures:
+                future.result(timeout=3)
+        self.assertEqual(order, [0, 1, 2])
+
+    def test_writer_timeout_and_full_queue_do_not_block_the_next_edit(self):
+        gate = WriteGate(maximum_waiters=2)
+        self.assertTrue(gate.acquire(timeout=0))
+        def edit(timeout):
+            admitted = gate.acquire(timeout=timeout)
+            if admitted:
+                gate.release()
+            return admitted
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            try:
+                first = pool.submit(edit, .15)
+                self.wait_for_writers(gate, 1)
+                second = pool.submit(edit, 2)
+                self.wait_for_writers(gate, 2)
+                self.assertFalse(gate.acquire(timeout=0))
+                self.assertFalse(first.result(timeout=1))
+                self.wait_for_writers(gate, 1)
+            finally:
+                gate.release()
+            self.assertTrue(second.result(timeout=3))
+        self.assertTrue(gate.acquire(timeout=0))
+        gate.release()
+
+    def test_expired_writer_is_not_admitted_by_a_late_wakeup(self):
+        gate = WriteGate()
+        self.assertTrue(gate.acquire(timeout=0))
+        now = [0.0]
+        def delayed_wakeup(_):
+            gate._held = False
+            now[0] = 2.0
+        with patch('tools.observability.observer.storage.store.time.monotonic', side_effect=lambda: now[0]), \
+                patch.object(gate._condition, 'wait', side_effect=delayed_wakeup):
+            self.assertFalse(gate.acquire(timeout=1))
+        self.assertTrue(gate.acquire(timeout=0))
+        gate.release()
+
     def test_sqlite_write_gate_bounds_wait_without_blocking_readers(self):
         with tempfile.TemporaryDirectory() as directory:
             store = Store(Path(directory) / "observer.sqlite")

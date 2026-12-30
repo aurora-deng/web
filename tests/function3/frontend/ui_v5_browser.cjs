@@ -32,7 +32,7 @@ const server=http.createServer(async(req,res)=>{
     if(url.pathname.endsWith('/members'))return json([{userId:'1',role:'member',username:me.username,displayName:me.displayName},{userId:'2',role:'member',username:friend.username,displayName:friend.displayName}]);
     if(url.pathname==='/api/conversations/7/messages')return json([{id:'1',sequence:'1',conversationId:'7',senderId:'2',clientMessageId:'seed',body:'合成消息',state:'active',createdAt:now,attachments:[{fileId:'77',name:'合成文件.txt',url:'/api/files/77'}]}]);
     if(url.pathname==='/api/ai/web/models')return json([{accountId:'10',name:'合成模型甲',runtime:'fixture'},{accountId:'11',name:'合成模型乙',runtime:'fixture'}]);
-    if(url.pathname==='/api/ai/web/generations'&&req.method==='POST'){generationBodies.push(JSON.parse(body));return json({id:JSON.parse(body).requestId,state:'queued'},202);}
+    if(url.pathname==='/api/ai/web/generations'&&req.method==='POST'){generationBodies.push(JSON.parse(body));return json({id:JSON.parse(body).requestId,state:'queued',pieces:[],next:0},202);}
     if(url.pathname.startsWith('/api/ai/web/generations/'))return json({state:'completed',pieces:['合成的模型回答'],next:1});
     if(url.pathname==='/api/profiles/1')return json({...me,self:true,audience:'self',stats:{following:'2',followers:'3',activities:'1',stories:'0',publicWishes:'0'}});
     if(url.pathname==='/api/profiles/2')return json({...friend,self:false,friendship:true,audience:'friends',stats:{following:'1',followers:'1',activities:'0',stories:'0',publicWishes:'0'}});

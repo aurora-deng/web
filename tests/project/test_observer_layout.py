@@ -40,6 +40,30 @@ def catalog_before_followup(text):
     return original
 
 
+def store_before_fifo_followup(text):
+    """Verify the bounded FIFO fix separately, retaining the original move AST."""
+    text = text.replace('\r\n', '\n')
+    record = json.loads((ROOT / 'docs/architecture/observer-write-fifo-review.json').read_text(encoding='utf-8'))
+    if (record['schema'] != 'reviewed-observer-write-fifo-v1' or
+            migration.semantic_digest(text) != record['implementationSemanticSha256']):
+        raise AssertionError('Observer write admission differs from reviewed fix')
+    gates = [node for node in ast.parse(text).body if isinstance(node, ast.ClassDef) and node.name == 'WriteGate']
+    if len(gates) != 1:
+        raise AssertionError('Unexpected write gate definition')
+    gate = gates[0]
+    lines = text.splitlines(keepends=True)
+    original = ''.join(lines[:gate.lineno-1] + lines[gate.end_lineno:])
+    for new, old in [('from collections import deque\n', ''),
+                     ('from threading import Condition', 'from threading import Lock'),
+                     ('self._write_lock = WriteGate()', 'self._write_lock = Lock()')]:
+        if original.count(new) != 1:
+            raise AssertionError('Unexpected write admission change')
+        original = original.replace(new, old)
+    if migration.semantic_digest(original) != record['previousSemanticSha256']:
+        raise AssertionError('FIFO fix changed unrelated storage behavior')
+    return original
+
+
 class ObserverLayout(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -60,6 +84,8 @@ class ObserverLayout(unittest.TestCase):
                 text = (ROOT / name).read_bytes().decode('utf-8')
                 if name == 'tools/observability/observer/contracts/operation_catalog.py':
                     text = catalog_before_followup(text)
+                if name == 'tools/observability/observer/storage/store.py':
+                    text = store_before_fifo_followup(text)
                 if name == 'tools/observability/observer/http/server.py':
                     # The later v5 asset registrations are exercised by the real
                     # Observer browser fixture. Keep all other move AST frozen.
@@ -76,6 +102,14 @@ class ObserverLayout(unittest.TestCase):
                     self.assertEqual(text.count(addition), 1)
                     text = text.replace(addition, '')
                 self.assertEqual(migration.semantic_digest(text), expected)
+
+    def test_fifo_review_rejects_unrelated_durability_and_timeout_changes(self):
+        text = (ROOT / 'tools/observability/observer/storage/store.py').read_text(encoding='utf-8')
+        for changed in (text.replace('synchronous=FULL', 'synchronous=OFF'),
+                        text.replace('SQLITE_WAIT_SECONDS = 1', 'SQLITE_WAIT_SECONDS = 10'),
+                        text + '\nraise RuntimeError("unexpected change")\n'):
+            with self.subTest(change=changed[-40:]), self.assertRaises(AssertionError):
+                store_before_fifo_followup(changed)
 
     def test_catalog_followup_rejects_unknown_paths_and_behavior_changes(self):
         text = (ROOT / 'tools/observability/observer/contracts/operation_catalog.py').read_bytes().decode('utf-8')

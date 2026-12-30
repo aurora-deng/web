@@ -1,0 +1,20 @@
+{
+  "schema": "reviewed-observer-write-fifo-v1",
+  "path": "tools/observability/observer/storage/store.py",
+  "previousSemanticSha256": "d6306ec73ec89eb1cdafd91ab6dd38d50ca57dd6fdeccf2c2eaa71936066a57a",
+  "implementationSemanticSha256": "3d4f570c1bd2f873fd6dbcc7bd6d5258ade5858a613f271ae9c357f7da790ede",
+  "change": "按先后顺序准入写入，防止连续日志写入反复抢占配置编辑；队列最多128，超时移除等待者。",
+  "unchanged": [
+    "1秒准入上限",
+    "SQLite FULL持久化",
+    "提交与关闭期间持续持锁",
+    "只读连接不排队",
+    "旧迁移摘要"
+  ],
+  "regressions": [
+    "tests/project/test_observability.py:LocalMetricContract.test_writer_cannot_overtake_already_queued_edits",
+    "tests/project/test_observability.py:LocalMetricContract.test_writer_timeout_and_full_queue_do_not_block_the_next_edit",
+    "tests/project/test_observability.py:ObserverContract.test_concurrent_alert_edits_with_diagnostic_writes_preserve_revisions"
+  ],
+  "evidence": "GitHub Actions 52681817014 / job 163037479677，写锁等待处返回503；修复后的运行单独登记。"
+}
