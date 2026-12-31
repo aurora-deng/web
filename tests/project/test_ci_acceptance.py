@@ -66,6 +66,13 @@ class Acceptance(unittest.TestCase):
         self.results['native']['result'] = 'success'
         self.assertFalse(self.check()['passed'])
 
+    def test_browser_or_public_page_selection_requires_the_actual_windows_lane(self):
+        for selected in ('run_mcp_inspection', 'run_public_page_once'):
+            self.results['windows-desktop']['result'] = 'skipped'
+            self.assertFalse(self.check('workflow_dispatch', {selected: True})['passed'])
+            self.results['windows-desktop']['result'] = 'success'
+            self.assertTrue(self.check('workflow_dispatch', {selected: True})['passed'])
+
     def test_invalid_event_and_input_types_are_rejected(self):
         self.assertFalse(self.check('pull_request_target')['passed'])
         self.assertFalse(self.check('workflow_dispatch', {'run_native': 'false'})['passed'])

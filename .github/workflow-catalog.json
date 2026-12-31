@@ -25,7 +25,9 @@
         "run_native": "boolean",
         "run_fleet": "boolean",
         "run_windows": "boolean",
-        "run_centos": "boolean"
+        "run_centos": "boolean",
+        "run_mcp_inspection": "boolean",
+        "run_public_page_once": "boolean"
       },
       "requires": [],
       "summaryJob": "acceptance"
@@ -140,7 +142,9 @@
         "source"
       ],
       "requestInputs": [
-        "run_windows"
+        "run_windows",
+        "run_mcp_inspection",
+        "run_public_page_once"
       ]
     },
     {

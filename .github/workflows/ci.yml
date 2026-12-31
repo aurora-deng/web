@@ -26,6 +26,14 @@ on:
         description: 'Build compatible CentOS 9 business runtime and verify owned Redis and fresh extraction'
         type: boolean
         default: false
+      run_mcp_inspection:
+        description: 'Acquire the reviewed task-only Playwright SDK and inspect the isolated Windows candidate'
+        type: boolean
+        default: false
+      run_public_page_once:
+        description: 'Explicit one-shot read of the approved Python JSON document and robots.txt'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -65,7 +73,7 @@ jobs:
 
   windows-desktop:
     needs: source
-    if: github.event_name == 'workflow_dispatch' && inputs.run_windows
+    if: github.event_name == 'workflow_dispatch' && (inputs.run_windows || inputs.run_mcp_inspection || inputs.run_public_page_once)
     uses: ./.github/workflows/verify-windows-desktop.yml
 
   centos-environment:

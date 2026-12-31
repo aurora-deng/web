@@ -22,6 +22,10 @@ jobs:
           persist-credentials: false
       - name: Acquire the approved fixed SDK archives in this ephemeral runner only
         run: python scripts/project/hosted_windows.py --acquire-approved
+      - name: Acquire the explicitly selected inspection SDK without installing a browser
+        if: github.event.inputs.run_mcp_inspection == 'true'
+        timeout-minutes: 5
+        run: python scripts/project/hosted_inspection.py --acquire-approved
       - name: Preflight compiler and verified SDK files without runtime installation
         shell: pwsh
         run: |
@@ -58,7 +62,17 @@ jobs:
       - name: Verify native MCP authority and document roundtrips
         shell: pwsh
         run: |
-          python tests/client/mcp_desktop_e2e.py --binary build-client/fresh-extraction/nebula_companion.exe --frontend build-client/fresh-extraction/frontend/phase11 --build-receipt build-client/hosted-candidate/build-receipt.json --revision $env:GITHUB_SHA --lifecycle --documents --output build-client/delivery/windows-mcp.json
+          $inspectionArgs = @()
+          if ('${{ github.event.inputs.run_mcp_inspection }}' -eq 'true') {
+            $inspectionArgs = @('--inspection-module', $env:NEBULA_CI_INSPECTION_MODULE)
+          }
+          python tests/client/mcp_desktop_e2e.py --binary build-client/fresh-extraction/nebula_companion.exe --frontend build-client/fresh-extraction/frontend/phase11 --build-receipt build-client/hosted-candidate/build-receipt.json --revision $env:GITHUB_SHA --lifecycle --documents --output build-client/delivery/windows-mcp.json @inspectionArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Read only the explicitly selected Python JSON page once without retaining its body
+        if: github.event.inputs.run_public_page_once == 'true'
+        shell: pwsh
+        run: |
+          python tests/client/mcp_public_page_e2e.py --builtin build-client/fresh-extraction/mcp-runtime/builtin_server.py --ack-python-json-page --output build-client/delivery/windows-public-page.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
@@ -66,6 +80,7 @@ jobs:
           name: windows-desktop-${{ github.run_attempt }}
           path: |
             build-client/hosted-dependencies.json
+            build-client/hosted-inspection-sdk.json
             build-client/hosted-preflight.json
             build-client/hosted-candidate/build-receipt.json
             build-client/delivery/

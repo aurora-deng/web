@@ -53,6 +53,7 @@ def source_checks(report, observer_http):
         ('releaseCandidate', 'tests/project/test_release_candidate.py'),
         ('hostedPreflight', 'tests/project/test_hosted_preflight.py'),
         ('hostedWindows', 'tests/project/test_hosted_windows.py'),
+        ('hostedInspection', 'tests/project/test_hosted_inspection.py'),
         ('hostedCentos', 'tests/project/test_hosted_centos.py'),
         ('offlineDockerCleanup', 'tests/project/test_offline_docker_cleanup.py'),
         ('hostedFleet', 'tests/project/test_hosted_fleet.py'),
