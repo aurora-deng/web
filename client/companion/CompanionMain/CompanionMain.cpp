@@ -70,10 +70,13 @@ int wmain(int argc,wchar_t**argv){SetConsoleOutputCP(CP_UTF8);try{
     if(args.contains(L"--python")) mcp.python=args.at(L"--python");
     if(args.contains(L"--mcp-config")) mcp.registry=args.at(L"--mcp-config");
     if(!ocrScript.empty()) mcp.runtimeDirectory=ocrScript.parent_path()/L"mcp-runtime";
-    LocalAssistantService assistant(root/L"accounts",upstream,std::move(importer),ocrScript,std::move(mcp));
+    // 先绑定实际端口，再装配工具目标；assistant 比 proxy 后析构，回调不会悬空。
+    std::unique_ptr<LocalAssistantService> assistant;
     ProxyServerConfig config{localPort,std::filesystem::path(args.at(L"--frontend"))};config.autoPort=!args.contains(L"--port");
     config.deviceId=runtime.deviceId();
-    ProxyServer proxy(config,upstream,[&](const auto&request,const auto&identity){return assistant.handle(request,identity);});
+    ProxyServer proxy(config,upstream,[&](const auto&request,const auto&identity){return assistant?assistant->handle(request,identity):localJson(503,{{"message","本机助手尚未就绪。"}});});
+    mcp.inspectionOrigin="http://localhost:"+std::to_string(proxy.port());
+    assistant=std::make_unique<LocalAssistantService>(root/L"accounts",upstream,std::move(importer),ocrScript,std::move(mcp));
     if(args.contains(L"--stop-file")){
         const auto mutex=std::make_shared<std::mutex>();const auto sequence=std::make_shared<unsigned>(0);
         const auto path=root/L"shutdown-status.json";
@@ -92,5 +95,5 @@ int wmain(int argc,wchar_t**argv){SetConsoleOutputCP(CP_UTF8);try{
     std::jthread stopWatcher;if(args.contains(L"--stop-file")){const std::filesystem::path file(args.at(L"--stop-file"));stopWatcher=std::jthread([&proxy,file](std::stop_token stop){while(!stop.stop_requested()){if(std::filesystem::exists(file)){proxy.observeShutdown("stop-requested");proxy.stop();return;}std::this_thread::sleep_for(std::chrono::milliseconds(200));}});}
     if(desktop)runDesktopShell(proxy,root,*instance);
     else if(tray)runTrayShell(proxy,runtime.previousUncleanExit());else proxy.run();
-    proxy.observeShutdown("desktop-loop-returned");stopWatcher.request_stop();proxy.observeShutdown("assistant-drain");assistant.stop();runtime.stopped();proxy.observeShutdown("runtime-stopped");std::cout<<"本机入口已安全退出。\n";return 0;
+    proxy.observeShutdown("desktop-loop-returned");stopWatcher.request_stop();proxy.observeShutdown("assistant-drain");assistant->stop();runtime.stopped();proxy.observeShutdown("runtime-stopped");std::cout<<"本机入口已安全退出。\n";return 0;
 }catch(const std::exception&e){std::cerr<<"客户端启动失败："<<e.what()<<'\n';return 1;}}

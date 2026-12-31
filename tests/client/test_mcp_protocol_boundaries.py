@@ -71,7 +71,7 @@ class ProtocolBoundaries(unittest.TestCase):
 
     def exchange(self,frames,adapter='office',terminated=True,force_linux=False):
         arguments=([str(self.documents)] if adapter=='documents' else
-                   [str(self.root/name) for name in ('missing-node.exe','missing-pw.cjs','missing-edge.exe')]
+                   [*[str(self.root/name) for name in ('missing-node.exe','missing-pw.cjs','missing-edge.exe')],'http://localhost:37127']
                    if adapter=='browser-inspection' else [])
         raw=b'\n'.join(frame if type(frame) is bytes else json.dumps(frame,ensure_ascii=True,allow_nan=False).encode()
                        for frame in frames)+(b'\n' if terminated else b'')
