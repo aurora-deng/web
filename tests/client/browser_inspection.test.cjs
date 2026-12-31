@@ -1,9 +1,22 @@
 /* Pure inspection policy contracts. No SDK, browser, network or user profile is opened. */
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {inspectionOrigin,approvedRequest,inspect}=require('../../client/companion/McpRuntime/browser_inspect.cjs');
+const {inspectionOrigin,approvedRequest,inspect,boundedText}=require('../../client/companion/McpRuntime/browser_inspect.cjs');
 const origin='http://localhost:37127';
 const request=(url,type='document',method='GET')=>({url:()=>url,resourceType:()=>type,method:()=>method});
+
+test('bounded metadata preserves emoji and remains valid UTF-8 even for malformed page strings',()=>{
+  const edge='x'.repeat(159)+'😀';
+  assert.notEqual(edge.slice(0,160),Buffer.from(edge.slice(0,160)).toString('utf8'));
+  assert.equal(boundedText(edge,160),edge);
+  for(const input of [edge,'😀'.repeat(200),'a\ud800b\udfff','x'.repeat(100000)]){
+    const value=boundedText(input,160);
+    assert.ok([...value].length<=160);
+    assert.equal(Buffer.from(value).toString('utf8'),value);
+    assert.equal(/[\uD800-\uDFFF]/u.test(value),false);
+  }
+  assert.equal(boundedText('a\ud800b',40),'a\ufffdb');
+});
 
 test('only canonical native loopback origins with usable ports are accepted',()=>{
   for(const port of [1024,18090,37127,65535])assert.equal(inspectionOrigin('http://localhost:'+port),true);

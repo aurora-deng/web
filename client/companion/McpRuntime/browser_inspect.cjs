@@ -19,6 +19,18 @@ function approvedRequest(origin, pathname, request) {
   return url.origin===origin && !url.username && !url.password && (isPage||isAsset);
 }
 
+function boundedText(value,limit){
+  let result='',count=0;
+  // Iterate only the bounded prefix. Do not split astral characters or copy a
+  // whole hostile title into an intermediate array; replace orphan surrogates.
+  for(const point of String(value)){
+    if(count++>=limit)break;
+    const code=point.codePointAt(0);
+    result+=code>=0xd800&&code<=0xdfff?'\ufffd':point;
+  }
+  return result;
+}
+
 async function inspect(library, executable, pathname, origin) {
   if (!inspectionOrigin(origin) || typeof pathname!=='string' || pathname.length>200 || !allowedPage.test(pathname))
     throw new Error('Current client inspection target is not bound');
@@ -57,8 +69,8 @@ async function inspect(library, executable, pathname, origin) {
       await cdp.send('Accessibility.enable');
       const {nodes}=await cdp.send('Accessibility.getFullAXTree',{depth:5});
       const items=nodes.filter(node=>!node.ignored&&typeof node.name?.value==='string'&&node.name.value.trim())
-        .slice(0,40).map(node=>({role:String(node.role?.value||'').slice(0,40),label:node.name.value.slice(0,160)}));
-      return {path:pathname,status:response.status(),title:(await page.title()).slice(0,160),items};
+        .slice(0,40).map(node=>({role:boundedText(node.role?.value||'',40),label:boundedText(node.name.value,160)}));
+      return {path:pathname,status:response.status(),title:boundedText(await page.title(),160),items};
     } finally { await cdp.detach(); }
   } finally { await browser.close(); }
 }
@@ -67,4 +79,4 @@ if (require.main===module) inspect(...process.argv.slice(2)).then(result=>proces
   // The return channel carries only bounded page metadata, never browser logs.
   process.exitCode=1;
 });
-module.exports={inspect,inspectionOrigin,approvedRequest};
+module.exports={inspect,inspectionOrigin,approvedRequest,boundedText};
