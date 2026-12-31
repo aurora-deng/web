@@ -64,6 +64,41 @@ def store_before_fifo_followup(text):
     return original
 
 
+def diagnostics_before_drain_followup(text):
+    """Reverse only the recorded drain repair, keeping the original move digest."""
+    text = text.replace('\r\n', '\n')
+    record = json.loads((ROOT / 'docs/architecture/observer-diagnostic-close-review.json').read_text(encoding='utf-8'))
+    if (record['schema'] != 'reviewed-observer-diagnostic-close-v1' or
+            migration.semantic_digest(text) != record['implementationSemanticSha256']):
+        raise AssertionError('Diagnostic shutdown differs from reviewed fix')
+    changes = [
+        ('        self.admission = threading.Lock()\n', ''),
+        ('        with self.admission:\n'
+         '            if self.done.is_set():\n'
+         '                self.dropped += 1\n'
+         '                return\n'
+         '            try:\n'
+         '                self.queue.put_nowait(row)\n'
+         '            except queue.Full:\n'
+         '                self.dropped += 1\n',
+         '        try:\n'
+         '            self.queue.put_nowait(row)\n'
+         '        except queue.Full:\n'
+         '            self.dropped += 1\n'),
+        ('        with self.admission:\n'
+         '            self.done.set()\n'
+         '        self.worker.join()\n',
+         '        self.done.set()\n'
+         '        self.worker.join(timeout=2)\n')]
+    for new, old in changes:
+        if text.count(new) != 1:
+            raise AssertionError('Unexpected diagnostic shutdown change')
+        text = text.replace(new, old)
+    if migration.semantic_digest(text) != record['previousSemanticSha256']:
+        raise AssertionError('Diagnostic shutdown fix changed unrelated logging behavior')
+    return text
+
+
 class ObserverLayout(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -86,6 +121,8 @@ class ObserverLayout(unittest.TestCase):
                     text = catalog_before_followup(text)
                 if name == 'tools/observability/observer/storage/store.py':
                     text = store_before_fifo_followup(text)
+                if name == 'tools/observability/observer/logs/structured_logging.py':
+                    text = diagnostics_before_drain_followup(text)
                 if name == 'tools/observability/observer/http/server.py':
                     # The later v5 asset registrations are exercised by the real
                     # Observer browser fixture. Keep all other move AST frozen.
@@ -110,6 +147,15 @@ class ObserverLayout(unittest.TestCase):
                         text + '\nraise RuntimeError("unexpected change")\n'):
             with self.subTest(change=changed[-40:]), self.assertRaises(AssertionError):
                 store_before_fifo_followup(changed)
+
+    def test_diagnostic_drain_review_rejects_unrelated_queue_and_file_policy_changes(self):
+        text = (ROOT / 'tools/observability/observer/logs/structured_logging.py').read_text(encoding='utf-8')
+        for changed in (text.replace('capacity=512','capacity=1024'),
+                        text.replace('8*1024**2','64*1024**2'),
+                        text.replace('while len(batch)<64:','while len(batch)<128:'),
+                        text+'\nraise RuntimeError("unexpected change")\n'):
+            with self.subTest(change=changed[-40:]), self.assertRaises(AssertionError):
+                diagnostics_before_drain_followup(changed)
 
     def test_catalog_followup_rejects_unknown_paths_and_behavior_changes(self):
         text = (ROOT / 'tools/observability/observer/contracts/operation_catalog.py').read_bytes().decode('utf-8')

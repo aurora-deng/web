@@ -1,0 +1,13 @@
+{
+  "schema": "reviewed-observer-diagnostic-close-v1",
+  "path": "tools/observability/observer/logs/structured_logging.py",
+  "previousSemanticSha256": "de1a22f3a278509302c1fa416ae893c998ab26f4fa8094ac1f671d1c5005b598",
+  "implementationSemanticSha256": "efa51bf9f00d5ba2c50b40769e32f9c745f334a4d62455d2beb54d71f55df5d1",
+  "change": "停止接收与提交入队共用短锁；关闭时等待有限队列与当前写入实际结束，防止返回后仍占用数据库。",
+  "unchanged": ["有界非阻塞入队", "写入批次上限64", "日志内容脱敏", "既有文件配额", "SQLite截止时间与FULL持久化", "旧迁移摘要"],
+  "regressions": [
+    "tests/project/test_observability.py:ObserverContract.test_diagnostic_close_drains_current_write_before_reporting_closed",
+    "tests/project/test_observability.py:ObserverContract.test_diagnostic_queue_is_bounded_and_does_not_wait_for_storage"
+  ],
+  "evidence": "GitHub Actions 52976098217 / job 164023624313，Windows临时库占用；确定性关闭用例先失败，修复后本机55项通过。"
+}
