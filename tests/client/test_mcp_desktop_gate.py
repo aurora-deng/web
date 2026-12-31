@@ -18,6 +18,8 @@ sys.path.insert(0, str(ROOT / 'tests/client'))
 import mcp_desktop_e2e as gate
 import mcp_lifecycle_fixture as lifecycle
 import mcp_document_fixture as documents
+import mcp_inspection_fixture as inspection
+import mcp_public_page_e2e as public_page
 from desktop_identity import CONTRACTS
 
 
@@ -47,6 +49,34 @@ class McpCandidateGate(unittest.TestCase):
         return {'nebula_companion.exe': self.binary.read_bytes(),
                 'frontend/phase11/asset-manifest.json': b'{"version":"fixture"}',
                 'browser-runtime/RecruitmentExtension/manifest.json': b'{"version":"fixture"}'}
+
+    def test_browser_sdk_path_is_bound_to_the_task_directory_before_program_discovery(self):
+        with patch.object(inspection.shutil, 'which') as which:
+            with self.assertRaises(ValueError): inspection.configuration(self.root / 'unreviewed-sdk.js')
+        which.assert_not_called()
+
+    def test_public_page_summary_keeps_only_counts_and_digest(self):
+        secret_fixture = 'SYNTHETIC_PUBLIC_BODY_DO_NOT_RETAIN'
+        receipt = {'result': {'structuredContent': {'source_url': public_page.URL, 'text': secret_fixture,
+                   'policy': {'robots_checked': True, 'training_approved': False}}}}
+        result = public_page.summarize(receipt)
+        self.assertTrue(result['passed'])
+        self.assertEqual(result['textCharacters'], len(secret_fixture))
+        self.assertNotIn(secret_fixture, json.dumps(result))
+        self.assertFalse(result['bodyRetained'])
+
+    def test_public_page_summary_refuses_failed_or_unapproved_receipts(self):
+        for value in ({'result': {'isError': True}}, {'result': {'structuredContent': {'source_url': 'https://unapproved.invalid'}}},
+                      {'error': {'message': 'synthetic-only'}}):
+            with self.assertRaises(ValueError): public_page.summarize(value)
+
+    def test_public_page_failure_category_never_copies_arbitrary_error_text(self):
+        for text, expected in [('页面状态 403，未采集或重试', {'kind': 'page-http-failure', 'httpStatus': 403}),
+                               ('无法确认 robots.txt 规则', {'kind': 'robots-not-approved'}),
+                               ('synthetic-private-diagnostic', {'kind': 'tool-execution-failure'})]:
+            result = public_page.failure_category({'result': {'isError': True, 'content': [{'type': 'text', 'text': text}]}})
+            self.assertEqual(result, expected)
+            self.assertNotIn(text, json.dumps(result))
 
     def write_receipt(self):
         self.receipt.write_text(json.dumps(self.data), encoding='utf-8')

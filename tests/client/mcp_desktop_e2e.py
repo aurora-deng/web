@@ -80,6 +80,7 @@ def main():
     parser.add_argument('--revision', required=True, help='Full source revision from the reviewed build receipt')
     parser.add_argument('--lifecycle', action='store_true', help='Owned cancellation, deadline and uncertain-write fixture')
     parser.add_argument('--documents', action='store_true', help='Read only four newly generated synthetic documents')
+    parser.add_argument('--inspection-module', type=Path, help='Explicitly acquired task-owned Playwright module')
     parser.add_argument('--document-fixture-root', type=Path,
                         help='Visible fixture subdirectory inside the current workspace for hidden checkouts')
     parser.add_argument('--output', type=Path)
@@ -152,6 +153,7 @@ def main():
 
     def checked(condition, name):
         if not condition:
+            report['failedCheck'] = name
             raise RuntimeError(name)
         report['checks'].append(name)
 
@@ -334,6 +336,18 @@ def main():
             report['documents'] = {'syntheticOnly': True, 'fileTypes': ['txt', 'md', 'docx', 'xlsx'],
                                    'documentsRead': 4, 'outsideDirectoryDenied': True,
                                    'lineEndingsVerified': ['LF', 'CRLF']}
+        if args.inspection_module:
+            import mcp_inspection_fixture as inspection
+            report['inspectionFixtureSha256'] = hashlib.sha256(Path(inspection.__file__).read_bytes()).hexdigest()
+            report['inspectionBoundarySha256'] = hashlib.sha256((ROOT / 'tests/client/browser_inspection_runtime.cjs').read_bytes()).hexdigest()
+            programs = inspection.configuration(args.inspection_module)
+            registry = run / 'owned-inspection-registry.json'
+            registry.write_text(json.dumps({'servers': [], 'browserInspection': programs}), encoding='utf-8')
+            session = start(True, registry)
+            login(session)
+            report['inspection'] = inspection.run_checks(session, checked, programs)
+            stop_current()
+            verified_tools.append('browser-inspection:inspect_page')
         report['passed'] = True
     except Exception as error:
         report['error'] = type(error).__name__
