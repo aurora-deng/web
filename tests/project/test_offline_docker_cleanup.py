@@ -205,7 +205,7 @@ class DockerCleanup(unittest.TestCase):
         self.assertNotIn('http://localhost',captured['args'])
 
     def test_fleet_robot_and_operator_credentials_are_scoped_by_reference(self):
-        captured={};executions=[];operator='a'*48;robot='b'*48
+        captured={};executions=[];operator='a'*48;robot='b'*48;rpc_calls=[];boundary={}
         @contextmanager
         def fake_container(image,libraries,args,**kwargs):
             captured.update(args=args,**kwargs)
@@ -217,9 +217,19 @@ class DockerCleanup(unittest.TestCase):
             if 'agent-smoke' in args:return json.dumps({'phase':'queued'})
             if '--detach' in args:return ''
             return json.dumps({'phase':'succeeded','outcome':'arrived','epoch':7,'traceId':'fixture-trace'})
+        def fake_rpc(args,**kwargs):
+            value=kwargs['env']['NEBULA_FLEET_OPERATOR_TOKEN']
+            self.assertEqual(len(value),48)
+            self.assertNotIn(value,repr(args))
+            if not rpc_calls:self.assertNotEqual(value,operator)
+            else:self.assertEqual(value,operator)
+            status=(16,3,3)[len(rpc_calls)];rpc_calls.append(status)
+            return type('Result',(),{'returncode':2,'stderr':f'rpc_status={status}\n'})()
         with patch.object(docker,'container',fake_container),patch.object(docker,'command',side_effect=fake_command), \
-                patch.object(docker.secrets,'token_hex',side_effect=[operator,robot]):
-            result=docker.verify_fleet('fixture-image',Path('fixture-libraries'))
+                patch.object(docker.secrets,'token_hex',side_effect=[operator,robot]), \
+                patch.object(docker.subprocess,'run',side_effect=fake_rpc):
+            result=docker.verify_fleet('fixture-image',Path('fixture-libraries'),boundary)
+        self.assertEqual(rpc_calls,[16,3,3]);self.assertTrue(boundary['passed'])
         env_names={captured['args'][i+1] for i,value in enumerate(captured['args']) if value=='--env'}
         self.assertEqual(env_names,{'NEBULA_FLEET_OPERATOR_TOKEN','DEMO_EDGE_KEY'})
         self.assertEqual(captured['env']['NEBULA_FLEET_OPERATOR_TOKEN'],operator)

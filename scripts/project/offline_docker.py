@@ -244,8 +244,10 @@ def verify_fleet(image, libraries, boundary_report=None):
                 "Fleet Agent could not plan from queued evidence")
         if boundary_report is not None:
             boundary_report.update(passed=False, checks=[])
+            # 保持合法格式/长度但保证不匹配，让用例抵达真实 RPC 身份检查。
+            wrong_operator = ('0' if operator[0] != '0' else '1') + operator[1:]
             for label, options, override, expected in (
-                    ('operator-authentication', ('status', 'release-smoke'), {'NEBULA_FLEET_OPERATOR_TOKEN':'invalid-synthetic-token'}, 16),
+                    ('operator-authentication', ('status', 'release-smoke'), {'NEBULA_FLEET_OPERATOR_TOKEN':wrong_operator}, 16),
                     ('invalid-task-id', ('status', '../invalid'), {}, 3),
                     ('invalid-list-cursor', ('list', '2', '../invalid'), {}, 3)):
                 owned_env = {**env, **override}
