@@ -34,21 +34,28 @@ def run_checks(session, checked, programs):
     preview = {'server': server, 'tool': tool, 'arguments': {'path': '/tools'}}
     session.call('POST', PREFIX + '/preview', preview, expected=400)
     checked(True, 'real_browser_requires_explicit_grant')
-    session.call('POST', PREFIX + '/authorize', {'server': server, 'tool': tool, 'confirmed': True, 'mode': 'once'})
-    for path in ('http://localhost:18090/tools', 'https://unapproved.invalid/tools'):
-        session.call('POST', PREFIX + '/preview',
-                     {**preview, 'arguments': {'path': path, 'origin': path}}, expected=400)
+
+    def execute(arguments, expected_state):
+        session.call('POST', PREFIX + '/authorize', {'server': server, 'tool': tool, 'confirmed': True, 'mode': 'once'})
+        # A preview is an inert review draft, not tool execution or a JSON-schema
+        # validator. The confirmed tool must reject overrides before loading SDKs.
+        draft = session.call('POST', PREFIX + '/preview', {**preview, 'arguments': arguments})
+        confirm = {'id': draft['id'], 'digest': draft['digest']}
+        session.call('POST', PREFIX + '/confirm', confirm, expected=202)
+        deadline = time.monotonic() + 35
+        receipt = {}
+        while time.monotonic() < deadline:
+            receipt = session.call('GET', PREFIX + '/tasks/' + draft['id'])
+            if receipt['state'] not in ('running', 'queued'): break
+            time.sleep(.05)
+        checked(receipt.get('state') == expected_state, 'real_browser_native_task_' + expected_state)
+        return confirm, receipt
+
+    for target in ('http://localhost:18090', 'https://unapproved.invalid'):
+        _, denied = execute({'path': '/tools', 'origin': target}, 'failed')
+        checked(denied['result'].get('isError') is True, 'real_browser_override_is_rejected_by_tool_before_sdk_load')
     checked(True, 'real_browser_caller_cannot_override_native_origin')
-    draft = session.call('POST', PREFIX + '/preview', preview)
-    confirm = {'id': draft['id'], 'digest': draft['digest']}
-    session.call('POST', PREFIX + '/confirm', confirm, expected=202)
-    deadline = time.monotonic() + 35
-    while time.monotonic() < deadline:
-        receipt = session.call('GET', PREFIX + '/tasks/' + draft['id'])
-        if receipt['state'] not in ('running', 'queued'):
-            break
-        time.sleep(.05)
-    checked(receipt['state'] == 'completed', 'real_browser_native_task_completed')
+    confirm, receipt = execute({'path': '/tools'}, 'completed')
     value = receipt['result']['structuredContent']
     checked(value.get('path') == '/tools' and value.get('status') == 200 and
             isinstance(value.get('title'), str) and 0 < len(value['title']) <= 160 and
