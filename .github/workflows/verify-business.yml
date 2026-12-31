@@ -76,7 +76,12 @@ jobs:
         if: always() && env.VALIDATE_FLEET_DOCKER == 'true'
         with:
           name: docker-evidence-${{ github.run_attempt }}
-          path: ${{ env.CI_DELIVERY }}/docker/delivery-verification.json
+          # 下载或构建前置失败时，保留其阶段报告；不把“容器尚未运行”误记为回执丢失。
+          path: |
+            ${{ env.CI_DELIVERY }}/docker/delivery-verification.json
+            build-function3/hosted-business-preflight.json
+            build-function3/hosted-fleet-dependencies.json
+            ${{ env.CI_FLEET_BUILD }}/cpp-systems-evidence.json
           if-no-files-found: error
           retention-days: 7
       - name: Upload NEBULA delivery artifact
