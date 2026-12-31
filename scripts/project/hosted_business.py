@@ -15,7 +15,17 @@ ROOT = Path(__file__).resolve().parents[2]
 EXPECTED = {'libsodium-dev', 'libgtest-dev', 'libcurl4-openssl-dev', 'libnghttp2-dev'}
 HTTP2_SNAPSHOT = 'https://snapshot.ubuntu.com/ubuntu/20260703T000000Z/'
 CURL_SOURCE = 'https://security.ubuntu.com/ubuntu/'
+CURL_ARCHIVE_MIRROR = 'https://archive.ubuntu.com/ubuntu/'
 CURL_PACKAGES = {'libcurl4-openssl-dev', 'libcurl4t64', 'curl', 'libcurl3t64-gnutls'}
+
+
+class NoArchiveRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, message, headers, new_url):
+        return None
+
+
+def open_curl_archive(url, timeout):
+    return urllib.request.build_opener(NoArchiveRedirect()).open(url, timeout=timeout)
 
 
 def load_lock(path):
@@ -76,7 +86,7 @@ def archived_http2(lock, destination, run, opener=urllib.request.urlopen):
     return {'source': HTTP2_SNAPSHOT + filename, 'sha256': digest, 'bytes': size}
 
 
-def archived_curl(lock, cache, run, opener=urllib.request.urlopen, checkpoint=lambda stage: None):
+def archived_curl(lock, cache, run, opener=open_curl_archive, checkpoint=lambda stage: None):
     """Verify official signed metadata in job-owned lists, retaining the other approved indexes."""
     security = lock['curlSecurity']
     version = security['version']
@@ -124,8 +134,19 @@ def archived_curl(lock, cache, run, opener=urllib.request.urlopen, checkpoint=la
             raise RuntimeError('curl archive differs from reviewed and signed APT metadata')
         url = CURL_SOURCE + filename
         checkpoint('curl-download/' + package)
-        with opener(url, timeout=30) as response:
-            if response.geturl() != url:
+        source=url;primary_status=None
+        try:
+            response=opener(url, timeout=30)
+        except urllib.error.HTTPError as error:
+            # 同一 Ubuntu 发布物的官方主归档，不更换索引、版本、摘要或认证方式。
+            # 认证失败、限流、重定向、TLS 与摘要错误均不触发此回退。
+            if error.code not in (403,404) or error.geturl()!=url:raise
+            primary_status=error.code;error.close()
+            source=CURL_ARCHIVE_MIRROR+filename
+            checkpoint('curl-download-mirror/' + package)
+            response=opener(source, timeout=30)
+        with response:
+            if response.geturl() != source:
                 raise RuntimeError('Unexpected curl archive redirect')
             data = response.read(row['bytes'] + 1)
         checkpoint('curl-digest/' + package)
@@ -133,8 +154,10 @@ def archived_curl(lock, cache, run, opener=urllib.request.urlopen, checkpoint=la
             raise RuntimeError('curl archive download differs from its reviewed digest')
         target = cache / filename.rsplit('/', 1)[1]
         target.write_bytes(data)
-        result.append({'package': package, 'version': version, 'source': url,
-                       'sha256': row['sha256'], 'bytes': row['bytes']})
+        receipt={'package': package, 'version': version, 'source': source,
+                 'sha256': row['sha256'], 'bytes': row['bytes']}
+        if primary_status is not None:receipt['primaryHttpStatus']=primary_status
+        result.append(receipt)
     return result
 
 
