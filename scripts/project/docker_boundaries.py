@@ -135,6 +135,7 @@ def run(port, browser, report, resources, save=lambda: None):
         return {'status': status}
 
     for label, data in malformed_cases():
+        report['phase'] = 'wire-checks'
         case('http-' + label, lambda data=data: reject_wire(data))
 
     def fragmented():
@@ -155,6 +156,7 @@ def run(port, browser, report, resources, save=lambda: None):
     case('http-fragmented-valid', fragmented)
     case('http-pipeline-valid-after-rejections', pipeline)
 
+    report['phase'] = 'account-fixture'; save()
     owner, other = (browser.BrowserClient('127.0.0.1', port) for _ in range(2))
     for client in (owner, other):
         client.register_and_login('docker_boundary_' + secrets.token_hex(8), secrets.token_urlsafe(24))
@@ -167,6 +169,7 @@ def run(port, browser, report, resources, save=lambda: None):
         require(status == expected, status)
         return value
 
+    report['phase'] = 'business-checks'; save()
     post = expect('POST', '/api/tree/posts', base, 201)
     post_path = '/api/tree/posts/' + str(post['id'])
     case('authentication-required-read', lambda: (expect('GET', '/api/me', None, 401, client=None), None)[1])
@@ -232,6 +235,7 @@ def run(port, browser, report, resources, save=lambda: None):
             ws, _ = owner.open_websocket(); ws.close()
             sse, _ = owner.open_sse(); sse.close()
             time.sleep(.04)
+    report['phase'] = 'resource-baseline'; save()
     churn(2)
     baseline = resources()
     def resource_cycles():
@@ -243,6 +247,7 @@ def run(port, browser, report, resources, save=lambda: None):
         require(after['fds'] <= baseline['fds'] + 2)
         return {'cycles':10,'partialBodyDisconnects':10,'webSocketDisconnects':10,'sseDisconnects':10,
                 'fdBefore':baseline['fds'],'fdAfter':after['fds'],'threadsBefore':baseline['threads'],'threadsAfter':after['threads']}
+    report['phase'] = 'resource-checks'; save()
     case('websocket-sse-abrupt-disconnect-resources', resource_cycles)
     def ready():
         status, value = http(port, 'GET', '/health/ready')
@@ -251,6 +256,7 @@ def run(port, browser, report, resources, save=lambda: None):
     case('ready-after-faults', ready)
     report['passed'] = all(item['passed'] for item in report['checks'])
     if not report['passed']: raise BoundaryFailure()
+    report['phase'] = 'complete'
     return report
 
 
@@ -291,7 +297,9 @@ def main(argv=None):
     report = {'passed': False, 'syntheticOnly': True, 'externalNetwork': False, 'checks': []}
     def save(): target.write_text(json.dumps(report, indent=2)+'\n', encoding='utf-8')
     try:
+        report['phase'] = 'owned-listener'; save()
         resources = owned_listener(args.container, args.port, args.revision)
+        report['phase'] = 'web-cases'; save()
         from repro_runtime import browser_fixture
         run(args.port, browser_fixture(ROOT), report, resources, save)
     except Exception as error:

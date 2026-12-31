@@ -3,6 +3,7 @@ from pathlib import Path
 from contextlib import contextmanager
 import json
 import tempfile
+import io
 import sys
 import unittest
 from unittest.mock import patch
@@ -158,6 +159,22 @@ class DockerCleanup(unittest.TestCase):
             with self.assertRaises(OSError):
                 with docker.verification_report(Path('fixture')) as report:
                     report['passed']=True
+
+    def test_boundary_failure_prints_only_fixed_names_and_numeric_results(self):
+        private = 'synthetic private credential must never be copied'
+        with tempfile.TemporaryDirectory() as folder, patch('sys.stdout', new_callable=io.StringIO) as output:
+            with self.assertRaises(docker.BoundaryFailure):
+                with docker.verification_report(Path(folder)) as report:
+                    report['webBoundaries'] = {'passed':False, 'phase':'business-checks', 'body':private,
+                        'checks':[{'name':'concurrent-idempotency', 'passed':False, 'failure':'BoundaryFailure',
+                                   'actualStatus':500, 'milliseconds':17, 'cookie':private, 'status':private},
+                                  {'name':private, 'passed':False}]}
+                    raise docker.BoundaryFailure()
+            value = json.loads(output.getvalue())
+            self.assertNotIn(private, output.getvalue())
+            self.assertEqual(value['boundaryDiagnostics']['webBoundaries']['checks'], [
+                {'name':'concurrent-idempotency', 'passed':False, 'failure':'BoundaryFailure',
+                 'actualStatus':500, 'milliseconds':17}])
 
     def test_fleet_robot_and_operator_credentials_are_scoped_by_reference(self):
         captured={};executions=[];operator='a'*48;robot='b'*48

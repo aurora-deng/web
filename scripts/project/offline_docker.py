@@ -17,11 +17,51 @@ from contextlib import contextmanager
 from package_release import FLEET_PROGRAMS, ROOT, extract_payload
 from repro_runtime import browser_fixture, business_smoke, disposable_database, get_json, http_smoke, require
 from runtime_libs import LOADER, checksum, prepare
-from docker_boundaries import BoundaryFailure
+from docker_boundaries import BoundaryFailure, malformed_cases
 
 
 LOADER_COMMAND = (f"/runtime/{LOADER}", "--library-path", "/runtime")
 ENGINE = "docker"
+
+
+def boundary_failure_summary(report):
+    """Publish only fixed diagnostic names and bounded numbers, never payloads."""
+    web_names = {'http-' + name for name, _ in malformed_cases()} | {
+        'http-fragmented-valid', 'http-pipeline-valid-after-rejections',
+        'authentication-required-read', 'authentication-required-write', 'tampered-session-denied',
+        'scalar-json', 'array-json', 'truncated-json', 'duplicate-json-field', 'invalid-utf8',
+        'orphan-json-surrogate', 'flat-json-at-byte-limit', 'flat-json-over-byte-limit',
+        'empty-request-key', 'oversized-request-key', 'reserved-request-key', 'oversized-text',
+        'page-limit-0', 'page-limit-101', 'page-limit--1', 'page-limit-overflow', 'csrf-required',
+        'origin-required', 'cross-account-delete-denied', 'idempotent-repeat',
+        'idempotent-payload-conflict', 'unicode-at-published-limit', 'concurrent-idempotency',
+        'lost-response-body-idempotent-recovery', 'websocket-sse-abrupt-disconnect-resources',
+        'ready-after-faults'}
+    kinds = {'BoundaryFailure', 'TimeoutError', 'TimeoutExpired', 'PermissionError',
+             'FileNotFoundError', 'ProcessLookupError', 'ConnectionResetError', 'ConnectionRefusedError',
+             'BrokenPipeError', 'JSONDecodeError', 'UnicodeDecodeError', 'ValueError', 'OSError'}
+    numbers = {'milliseconds', 'status', 'actualStatus', 'requestBytes', 'responses', 'requests',
+               'distinctRecords', 'cycles', 'partialBodyDisconnects', 'webSocketDisconnects',
+               'sseDisconnects', 'fdBefore', 'fdAfter', 'threadsBefore', 'threadsAfter', 'grpcStatus'}
+    result = {'passed': False, 'boundaryDiagnostics': {}}
+    for key, names in (('webBoundaries', web_names),
+                       ('fleetBoundaries', {'operator-authentication', 'invalid-task-id', 'invalid-list-cursor'})):
+        value = report.get(key)
+        if not isinstance(value, dict): continue
+        summary = {'passed': value.get('passed') is True, 'checks': []}
+        if value.get('failure') in kinds: summary['failure'] = value['failure']
+        if value.get('phase') in {'owned-listener', 'web-cases', 'wire-checks', 'account-fixture',
+                                  'business-checks', 'resource-baseline', 'resource-checks', 'complete'}:
+            summary['phase'] = value['phase']
+        for item in value.get('checks', [])[:64]:
+            if not isinstance(item, dict) or item.get('name') not in names: continue
+            row = {'name': item['name'], 'passed': item.get('passed') is True}
+            if item.get('failure') in kinds: row['failure'] = item['failure']
+            row.update({name: number for name, number in item.items()
+                        if name in numbers and type(number) is int and -1 <= number <= 10**9})
+            summary['checks'].append(row)
+        result['boundaryDiagnostics'][key] = summary
+    return result
 
 
 def command(*args, env=None, timeout=90):
@@ -242,6 +282,8 @@ def verification_report(destination):
         report["failure"] = {"kind": type(error).__name__,
                              "cleanupUnconfirmed": any("cleanup was not confirmed" in note
                                                        for note in getattr(error, "__notes__", ()))}
+        if isinstance(error, BoundaryFailure):
+            print(json.dumps(boundary_failure_summary(report), sort_keys=True), flush=True)
         raise
     finally:
         try:
