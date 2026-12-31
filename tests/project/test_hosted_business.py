@@ -3,6 +3,8 @@ import json
 import hashlib
 import io
 import copy
+import http.server
+import threading
 from contextlib import redirect_stdout
 from pathlib import Path
 import subprocess
@@ -205,6 +207,77 @@ class HostedBusiness(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     hosted.archived_curl(lock,Path(directory),run,open_binary)
                 self.assertEqual(list(Path(directory).glob('*.deb')),[])
+
+    def test_curl_403_or_404_uses_only_the_identical_official_archive(self):
+        for status in (403,404):
+            lock,run,_=self.curl_fixture(installed=True)
+            calls=[]
+            def open_binary(url, **kwargs):
+                calls.append(url)
+                if url.startswith(hosted.CURL_SOURCE):
+                    raise hosted.urllib.error.HTTPError(url,status,'fixed availability failure',{},None)
+                self.assertTrue(url.startswith(hosted.CURL_ARCHIVE_MIRROR))
+                response=io.BytesIO(b'synthetic approved binary');response.geturl=lambda:url
+                return response
+            with tempfile.TemporaryDirectory() as directory,patch.object(Path,'is_file',return_value=True):
+                result=hosted.archived_curl(lock,Path(directory),run,open_binary)
+                self.assertEqual(len(result),3);self.assertEqual(len(calls),6)
+                self.assertEqual(len(list(Path(directory).glob('*.deb'))),3)
+                for row in result:
+                    self.assertEqual(row['primaryHttpStatus'],status)
+                    self.assertEqual(row['source'],hosted.CURL_ARCHIVE_MIRROR+'pool/main/c/curl/'+row['package']+'_'+row['version']+'_amd64.deb')
+                    self.assertEqual(row['sha256'],lock['curlSecurity']['archives'][row['package']]['sha256'])
+
+    def test_curl_authentication_rate_limit_and_redirect_errors_never_use_a_mirror(self):
+        for status in (401,429,500):
+            lock,run,_=self.curl_fixture()
+            def fail(url, **kwargs):raise hosted.urllib.error.HTTPError(url,status,'fixed failure',{},None)
+            opener=Mock(side_effect=fail)
+            with tempfile.TemporaryDirectory() as directory,patch.object(Path,'is_file',return_value=True):
+                with self.assertRaises(hosted.urllib.error.HTTPError):hosted.archived_curl(lock,Path(directory),run,opener)
+                self.assertEqual(list(Path(directory).glob('*.deb')),[])
+            self.assertEqual(opener.call_count,1)
+        lock,run,_=self.curl_fixture()
+        opener=Mock(side_effect=hosted.urllib.error.HTTPError('https://unrelated.invalid/archive',403,'fixed redirect failure',{},None))
+        with tempfile.TemporaryDirectory() as directory,patch.object(Path,'is_file',return_value=True):
+            with self.assertRaises(hosted.urllib.error.HTTPError):hosted.archived_curl(lock,Path(directory),run,opener)
+        self.assertEqual(opener.call_count,1)
+
+    def test_curl_mirror_rejects_bad_bytes_and_never_tries_a_third_source(self):
+        for mode in ('corrupt','redirect','denied'):
+            lock,run,_=self.curl_fixture();calls=[]
+            def open_binary(url, **kwargs):
+                calls.append(url)
+                if url.startswith(hosted.CURL_SOURCE) or mode=='denied':
+                    raise hosted.urllib.error.HTTPError(url,403,'fixed availability failure',{},None)
+                response=io.BytesIO(b'corrupt' if mode=='corrupt' else b'synthetic approved binary')
+                response.geturl=lambda:'https://unrelated.invalid/archive' if mode=='redirect' else url
+                return response
+            with tempfile.TemporaryDirectory() as directory,patch.object(Path,'is_file',return_value=True):
+                with self.assertRaises((RuntimeError,hosted.urllib.error.HTTPError)):
+                    hosted.archived_curl(lock,Path(directory),run,open_binary)
+                self.assertEqual(list(Path(directory).glob('*.deb')),[])
+            self.assertEqual(len(calls),2)
+
+    def test_real_http_redirect_is_rejected_before_the_second_request(self):
+        requests=[]
+        class Peer(http.server.BaseHTTPRequestHandler):
+            def log_message(self,*args):pass
+            def do_GET(self):
+                requests.append(self.path)
+                self.send_response(302)
+                self.send_header('Location','http://127.0.0.1:'+str(self.server.server_port)+'/must-not-be-read')
+                self.send_header('Content-Length','0');self.end_headers()
+        server=http.server.ThreadingHTTPServer(('127.0.0.1',0),Peer)
+        worker=threading.Thread(target=server.serve_forever,daemon=True);worker.start()
+        try:
+            with self.assertRaises(hosted.urllib.error.HTTPError) as failure:
+                hosted.open_curl_archive('http://127.0.0.1:'+str(server.server_port)+'/owned-start',timeout=2)
+            self.assertEqual(failure.exception.code,302)
+            self.assertEqual(requests,['/owned-start'])
+        finally:
+            server.shutdown();server.server_close();worker.join(timeout=2)
+        self.assertFalse(worker.is_alive())
 
     def test_unsafe_security_lock_is_refused_before_any_apt_operation(self):
         for change in ({'version':'unexpected'},{'archives':{}},
