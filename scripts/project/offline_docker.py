@@ -9,6 +9,7 @@ import secrets
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from contextlib import contextmanager
@@ -16,6 +17,7 @@ from contextlib import contextmanager
 from package_release import FLEET_PROGRAMS, ROOT, extract_payload
 from repro_runtime import browser_fixture, business_smoke, disposable_database, get_json, http_smoke, require
 from runtime_libs import LOADER, checksum, prepare
+from docker_boundaries import BoundaryFailure
 
 
 LOADER_COMMAND = (f"/runtime/{LOADER}", "--library-path", "/runtime")
@@ -101,7 +103,7 @@ def container(image, libraries, args, *, command_args=(), env=None):
                 failure.add_note("Docker validation cleanup was not confirmed; original failure preserved.")
 
 
-def verify_web(image, release, libraries, postgres, work, manifest):
+def verify_web(image, release, libraries, postgres, work, manifest, boundary_report=None):
     key = work / "token.key"
     key.touch(mode=0o600, exist_ok=False)
     key.write_text(secrets.token_hex(32), encoding="ascii")
@@ -134,6 +136,25 @@ def verify_web(image, release, libraries, postgres, work, manifest):
                 web = http_smoke(release, port, True)
                 ready = get_json(port, "/health/ready")
                 business_smoke(port, browser_fixture(ROOT))
+                path = work / 'web-boundaries.json'
+                boundary = {'passed': False, 'failure': 'report-missing'}
+                code, failure = 1, None
+                try:
+                    result = subprocess.run([sys.executable, str(ROOT / 'scripts/project/docker_boundaries.py'),
+                                             '--container', name, '--port', str(port),
+                                             '--revision', manifest['revision'], '--output', str(path)],
+                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+                    code = result.returncode
+                except (OSError, subprocess.TimeoutExpired) as error:
+                    failure = type(error).__name__
+                finally:
+                    if path.is_file() and path.stat().st_size <= 65536:
+                        boundary = json.loads(path.read_text(encoding='utf-8'))
+                    if failure: boundary.update(passed=False, failure=failure)
+                    if boundary_report is not None: boundary_report.update(boundary)
+                if code or not boundary.get('passed'): raise BoundaryFailure()
+            except BoundaryFailure:
+                raise
             except Exception as error:
                 log = subprocess.run([ENGINE, "logs", "--tail", "18", name], stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, text=True, timeout=5).stdout
@@ -145,7 +166,7 @@ def verify_web(image, release, libraries, postgres, work, manifest):
             "webSocket": True, "sse": True, "idempotentStory": True}
 
 
-def verify_fleet(image, libraries):
+def verify_fleet(image, libraries, boundary_report=None):
     operator, robot = secrets.token_hex(24), secrets.token_hex(24)
     env = dict(os.environ, NEBULA_FLEET_OPERATOR_TOKEN=operator, DEMO_EDGE_KEY=robot, NEBULA_FLEET_ROBOT_TOKEN=robot)
     args = ["--network", "none", "--tmpfs", "/state:uid=10001,gid=10001,mode=0700,size=24m",
@@ -177,6 +198,26 @@ def verify_fleet(image, libraries):
                                       "propose", "agent-smoke"))
         require(queued["phase"] == "queued" and proposal["proposal"]["skillId"] == "fleet.propose_sim_reschedule",
                 "Fleet Agent could not plan from queued evidence")
+        if boundary_report is not None:
+            boundary_report.update(passed=False, checks=[])
+            for label, options, override, expected in (
+                    ('operator-authentication', ('status', 'release-smoke'), {'NEBULA_FLEET_OPERATOR_TOKEN':'invalid-synthetic-token'}, 16),
+                    ('invalid-task-id', ('status', '../invalid'), {}, 3),
+                    ('invalid-list-cursor', ('list', '2', '../invalid'), {}, 3)):
+                owned_env = {**env, **override}
+                outcome = subprocess.run([ENGINE, 'exec', '--env', 'NEBULA_FLEET_OPERATOR_TOKEN', name,
+                                          *LOADER_COMMAND, '/app/nebula_fleet_ctl', address, *options],
+                                         env=owned_env, capture_output=True, text=True, timeout=8)
+                # Only a fixed numeric gRPC status leaves this process, never stderr text.
+                statuses = re.findall(r'(?m)^rpc_status=([0-9]{1,2})(?:\s|$)', outcome.stderr)
+                status = int(statuses[0]) if len(statuses) == 1 else None
+                passed = outcome.returncode == 2 and status == expected
+                boundary_report['checks'].append({'name':label,'passed':passed,'grpcStatus':status})
+                if not passed: raise BoundaryFailure()
+            observed = task('status', 'release-smoke')
+            require(observed['phase'] == final['phase'] and observed['traceId'] == final['traceId'],
+                    'Denied Fleet requests changed the completed task')
+            boundary_report.update(passed=True, deniedRequests=3, validReceiptUnchanged=True)
         return {"success": True, "persistentAckAndDeduplication": True, "agentProposal": True, "network": "none"}
 
 
@@ -242,9 +283,11 @@ def main():
                     "--build-arg", f"NEBULA_REVISION={manifest['revision']}", str(context), timeout=200)
             ids[name] = command("image", "inspect", "--format", "{{.Id}}", image)
         report["stage"] = "verify-web"
-        web = verify_web(images["web"], release, libraries["web"], args.postgres_prefix.resolve(), work, manifest)
+        report['webBoundaries'] = {'passed': False, 'checks': []}
+        web = verify_web(images["web"], release, libraries["web"], args.postgres_prefix.resolve(), work, manifest, report['webBoundaries'])
         report["stage"] = "verify-fleet"
-        fleet = verify_fleet(images["fleet"], libraries["fleet"])
+        report['fleetBoundaries'] = {'passed': False, 'checks': []}
+        fleet = verify_fleet(images["fleet"], libraries["fleet"], report['fleetBoundaries'])
         artifact = args.output / ("nebula-" + args.tag + "-docker-images-linux-amd64.tar.gz")
         report["stage"] = "export-and-reload"
         export_images(artifact, images.values())

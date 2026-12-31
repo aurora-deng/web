@@ -29,6 +29,11 @@ class HostedBusiness(unittest.TestCase):
             with self.subTest(change=change), patch.object(Path, 'read_text', return_value=json.dumps({**self.lock, **change})):
                 with self.assertRaises(ValueError): hosted.load_lock(Path('fixture'))
 
+    def test_curl_recovery_uses_the_exact_approved_snapshot_without_changing_http2(self):
+        self.assertEqual(hosted.CURL_ARCHIVE_MIRROR, 'https://snapshot.ubuntu.com/ubuntu/20261230T000000Z/')
+        self.assertEqual(hosted.HTTP2_SNAPSHOT, 'https://snapshot.ubuntu.com/ubuntu/20260703T000000Z/')
+        self.assertEqual(self.lock['curlSecurity']['version'], '8.5.0-2ubuntu10.18')
+
     def test_local_and_self_hosted_installation_are_refused(self):
         for env in ({}, {'GITHUB_ACTIONS':'true','RUNNER_ENVIRONMENT':'self-hosted'}):
             run = Mock()

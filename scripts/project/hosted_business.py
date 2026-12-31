@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 EXPECTED = {'libsodium-dev', 'libgtest-dev', 'libcurl4-openssl-dev', 'libnghttp2-dev'}
 HTTP2_SNAPSHOT = 'https://snapshot.ubuntu.com/ubuntu/20260703T000000Z/'
 CURL_SOURCE = 'https://security.ubuntu.com/ubuntu/'
-CURL_ARCHIVE_MIRROR = 'https://archive.ubuntu.com/ubuntu/'
+CURL_ARCHIVE_MIRROR = 'https://snapshot.ubuntu.com/ubuntu/20261230T000000Z/'
 CURL_PACKAGES = {'libcurl4-openssl-dev', 'libcurl4t64', 'curl', 'libcurl3t64-gnutls'}
 
 
@@ -138,7 +138,7 @@ def archived_curl(lock, cache, run, opener=open_curl_archive, checkpoint=lambda 
         try:
             response=opener(url, timeout=30)
         except urllib.error.HTTPError as error:
-            # 同一 Ubuntu 发布物的官方主归档，不更换索引、版本、摘要或认证方式。
+            # 用户已确认的同一 Ubuntu 发布物固定快照；索引、版本、摘要及认证方式保持。
             # 认证失败、限流、重定向、TLS 与摘要错误均不触发此回退。
             if error.code not in (403,404) or error.geturl()!=url:raise
             primary_status=error.code;error.close()
