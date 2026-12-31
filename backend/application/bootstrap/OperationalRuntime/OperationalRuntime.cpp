@@ -122,6 +122,23 @@ void OperationalRuntime::install(ServerRuntime&server,phase11::transport::Phase1
 #endif
              ](RequestContext &ctx, auto next)
             {
+        // 业务 API 在自己的适配器内恢复 Phase 11 Cookie 身份，不属于下方的
+        // Phase 9 运维路径；来源检查必须先于 protectedPath/无 Bearer 配置的早退。
+        // 业务适配器仍使用 Cookie，因此额外伪造 Authorization 头不能跳过此门禁。
+        const bool businessCookieWrite = ctx.request.path.starts_with("/api/") &&
+            ctx.request.headers.contains("cookie") && ctx.request.method != "GET" &&
+            ctx.request.method != "HEAD";
+        if (businessCookieWrite)
+        {
+            const auto origin = ctx.request.headers.find("origin");
+            if (origin == ctx.request.headers.end() || origin->second.empty() || origin->second == "null" ||
+                (!allowedOrigins->empty() && !allowedOrigins->contains(origin->second)))
+            {
+                operationalMetrics->recordOriginRejected();
+                reject(ctx, 403, "Forbidden", "origin is not allowed");
+                return;
+            }
+        }
         if (!protectedPath(ctx.request.path))
         {
             next();

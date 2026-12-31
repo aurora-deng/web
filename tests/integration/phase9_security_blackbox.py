@@ -94,6 +94,18 @@ def run_checks() -> None:
     header, _ = request("/health/live")
     expect_status(header, 200)
 
+    # 普通业务 API 不经过运维身份恢复，但 Cookie 写入仍必须先检查来源。
+    # 用不存在的路径保证 403 来自公共门禁；合法请求应继续到路由的 404。
+    cookie = {"Cookie": "phase11_session=synthetic-cookie"}
+    for extra in ({}, {"Origin":"https://unapproved.invalid"}, {"Origin":"null"}, {"Origin":""},
+                  {"Origin":"https://unapproved.invalid", "Authorization":"Bearer " + operations}):
+        header, _ = request("/api/owned-origin-probe", {**cookie, **extra}, method="POST")
+        expect_status(header, 403)
+    for headers, method in (({**cookie,"Origin":ORIGIN},"POST"),
+                            ({"Authorization":"Bearer " + operations},"POST"), (cookie,"GET")):
+        header, _ = request("/api/owned-origin-probe", headers, method=method)
+        expect_status(header, 404)
+
     header, _ = request("/events?uid=42", {"Origin": ORIGIN})
     expect_status(header, 401)
 

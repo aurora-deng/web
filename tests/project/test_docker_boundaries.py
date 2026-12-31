@@ -25,6 +25,19 @@ class DockerBoundaries(unittest.TestCase):
         self.assertEqual(headers['X-CSRF-Token'],'synthetic-csrf')
         connection.close.assert_called_once()
 
+    def test_origin_bypass_probe_keeps_cookie_csrf_and_bearer_together(self):
+        response=SimpleNamespace(status=403, read=lambda limit:b'{}')
+        connection=Mock(); connection.getresponse.return_value=response
+        client=SimpleNamespace(cookie='synthetic-cookie',csrf='synthetic-csrf')
+        with patch.object(boundary.http_client,'HTTPConnection',return_value=connection):
+            boundary.http(40000,'POST','/api/tree/posts',{},client,
+                          origin='https://unapproved.invalid',authorization='Bearer invalid-synthetic-token')
+        headers=connection.request.call_args.args[3]
+        self.assertEqual(headers['Authorization'],'Bearer invalid-synthetic-token')
+        self.assertEqual(headers['Cookie'],'synthetic-cookie')
+        self.assertEqual(headers['X-CSRF-Token'],'synthetic-csrf')
+        self.assertEqual(headers['Origin'],'https://unapproved.invalid')
+
     def test_invalid_targets_are_refused_before_any_connection(self):
         with patch.object(boundary.http_client, 'HTTPConnection') as connect, patch.object(boundary.socket, 'create_connection') as raw:
             for port in (None, True, 0, 22, -1, 65536):

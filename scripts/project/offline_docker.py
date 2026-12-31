@@ -35,7 +35,8 @@ def boundary_failure_summary(report):
         'json-invalid-utf8-ignored-field', 'json-invalid-utf8-key',
         'empty-request-key', 'oversized-request-key', 'reserved-request-key', 'oversized-text',
         'page-limit-0', 'page-limit-101', 'page-limit--1', 'page-limit-overflow', 'csrf-required',
-        'origin-required', 'origin-missing', 'origin-null', 'cross-account-delete-denied', 'idempotent-repeat',
+        'origin-required', 'origin-missing', 'origin-null', 'origin-cannot-bypass-with-bearer',
+        'cross-account-delete-denied', 'idempotent-repeat',
         'idempotent-payload-conflict', 'unicode-at-published-limit', 'concurrent-idempotency',
         'lost-response-body-idempotent-recovery', 'websocket-sse-abrupt-disconnect-resources',
         'ready-after-faults'}

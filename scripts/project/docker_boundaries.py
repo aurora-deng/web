@@ -33,18 +33,19 @@ def require(value, status=None):
     if not value: raise BoundaryFailure(status)
 
 
-def http(port, method, path, body=None, client=None, *, csrf=True, origin='http://localhost'):
+def http(port, method, path, body=None, client=None, *, csrf=True, origin='http://localhost', authorization=None):
     require(type(port) is int and 1024 <= port <= 65535)
     require(isinstance(path, str) and path.startswith('/') and not path.startswith('//'))
     raw = json.dumps(body, ensure_ascii=False, separators=(',', ':')).encode() if body is not None else b''
-    return raw_http(port, method, path, raw, client, csrf=csrf, origin=origin)
+    return raw_http(port, method, path, raw, client, csrf=csrf, origin=origin, authorization=authorization)
 
 
-def raw_http(port, method, path, body, client=None, *, csrf=True, origin='http://localhost'):
+def raw_http(port, method, path, body, client=None, *, csrf=True, origin='http://localhost', authorization=None):
     require(type(port) is int and 1024 <= port <= 65535 and isinstance(body, bytes) and len(body) <= 65536)
     require(isinstance(path, str) and path.startswith('/') and not path.startswith('//') and '\r' not in path and '\n' not in path)
     headers = {'Content-Type': 'application/json'}
     if origin is not None: headers['Origin'] = origin
+    if authorization is not None: headers['Authorization'] = authorization
     if client:
         headers['Cookie'] = client.cookie
         if csrf: headers['X-CSRF-Token'] = client.csrf
@@ -213,6 +214,8 @@ def run(port, browser, report, resources, save=lambda: None):
     case('origin-required', lambda: (expect('POST', '/api/tree/posts', base, 403, origin='https://unapproved.invalid'), None)[1])
     case('origin-missing', lambda: (expect('POST', '/api/tree/posts', base, 403, origin=None), None)[1])
     case('origin-null', lambda: (expect('POST', '/api/tree/posts', base, 403, origin='null'), None)[1])
+    case('origin-cannot-bypass-with-bearer', lambda: (expect('POST', '/api/tree/posts', base, 403,
+         origin='https://unapproved.invalid', authorization='Bearer invalid-synthetic-token'), None)[1])
     case('cross-account-delete-denied', lambda: (expect('DELETE', post_path, None, 403, client=other), expect('GET', post_path, None, 200), None)[2])
     case('idempotent-repeat', lambda: require(expect('POST', '/api/tree/posts', base, 201)['id'] == post['id']))
     case('idempotent-payload-conflict', lambda: (expect('POST', '/api/tree/posts', {**base, 'body': 'Different synthetic content'}, 409), None)[1])
