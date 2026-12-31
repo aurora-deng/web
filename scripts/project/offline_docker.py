@@ -35,7 +35,7 @@ def boundary_failure_summary(report):
         'json-invalid-utf8-ignored-field', 'json-invalid-utf8-key',
         'empty-request-key', 'oversized-request-key', 'reserved-request-key', 'oversized-text',
         'page-limit-0', 'page-limit-101', 'page-limit--1', 'page-limit-overflow', 'csrf-required',
-        'origin-required', 'cross-account-delete-denied', 'idempotent-repeat',
+        'origin-required', 'origin-missing', 'origin-null', 'cross-account-delete-denied', 'idempotent-repeat',
         'idempotent-payload-conflict', 'unicode-at-published-limit', 'concurrent-idempotency',
         'lost-response-body-idempotent-recovery', 'websocket-sse-abrupt-disconnect-resources',
         'ready-after-faults'}
@@ -156,11 +156,12 @@ def verify_web(image, release, libraries, postgres, work, manifest, boundary_rep
         socket = parameters["host"]
         parameters["host"] = "/pg"
         env = dict(os.environ, WEB_PHASE11_REQUIRED="1", WEB_FUNCTION3_ENABLE="1",
+                   WEB_ALLOWED_ORIGINS="http://localhost",
                    WEB_PHASE11_DATABASE=" ".join(f"{name}={value}" for name, value in parameters.items()),
                    WEB_PHASE11_TOKEN_KEY_FILE="/token.key", WEB_PHASE11_FILE_ROOT="/state/files",
                    WEB_FUNCTION3_MEDIA_ROOT="/state/media")
         names = tuple(name for name in env if name.startswith("WEB_") and name in {
-            "WEB_PHASE11_REQUIRED", "WEB_FUNCTION3_ENABLE", "WEB_PHASE11_DATABASE", "WEB_PHASE11_TOKEN_KEY_FILE",
+            "WEB_PHASE11_REQUIRED", "WEB_FUNCTION3_ENABLE", "WEB_ALLOWED_ORIGINS", "WEB_PHASE11_DATABASE", "WEB_PHASE11_TOKEN_KEY_FILE",
             "WEB_PHASE11_FILE_ROOT", "WEB_FUNCTION3_MEDIA_ROOT"})
         args = ["--user", identity, "--publish", "127.0.0.1::8080", "--tmpfs", scratch,
                 "--volume", f"{socket}:/pg:ro,Z", "--volume", f"{key}:/token.key:ro,Z"]

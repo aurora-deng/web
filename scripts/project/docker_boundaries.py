@@ -43,7 +43,8 @@ def http(port, method, path, body=None, client=None, *, csrf=True, origin='http:
 def raw_http(port, method, path, body, client=None, *, csrf=True, origin='http://localhost'):
     require(type(port) is int and 1024 <= port <= 65535 and isinstance(body, bytes) and len(body) <= 65536)
     require(isinstance(path, str) and path.startswith('/') and not path.startswith('//') and '\r' not in path and '\n' not in path)
-    headers = {'Content-Type': 'application/json', 'Origin': origin}
+    headers = {'Content-Type': 'application/json'}
+    if origin is not None: headers['Origin'] = origin
     if client:
         headers['Cookie'] = client.cookie
         if csrf: headers['X-CSRF-Token'] = client.csrf
@@ -210,6 +211,8 @@ def run(port, browser, report, resources, save=lambda: None):
              lambda limit=limit: (expect('GET', '/api/tree/posts?limit='+limit, None, 400), None)[1])
     case('csrf-required', lambda: (expect('POST', '/api/tree/posts', base, 403, csrf=False), None)[1])
     case('origin-required', lambda: (expect('POST', '/api/tree/posts', base, 403, origin='https://unapproved.invalid'), None)[1])
+    case('origin-missing', lambda: (expect('POST', '/api/tree/posts', base, 403, origin=None), None)[1])
+    case('origin-null', lambda: (expect('POST', '/api/tree/posts', base, 403, origin='null'), None)[1])
     case('cross-account-delete-denied', lambda: (expect('DELETE', post_path, None, 403, client=other), expect('GET', post_path, None, 200), None)[2])
     case('idempotent-repeat', lambda: require(expect('POST', '/api/tree/posts', base, 201)['id'] == post['id']))
     case('idempotent-payload-conflict', lambda: (expect('POST', '/api/tree/posts', {**base, 'body': 'Different synthetic content'}, 409), None)[1])

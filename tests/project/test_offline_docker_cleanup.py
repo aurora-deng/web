@@ -176,6 +176,34 @@ class DockerCleanup(unittest.TestCase):
                 {'name':'concurrent-idempotency', 'passed':False, 'failure':'BoundaryFailure',
                  'actualStatus':500, 'milliseconds':17}])
 
+    def test_web_boundary_fixture_passes_exact_origin_allowlist_by_environment_name(self):
+        captured={}
+        @contextmanager
+        def database(*args): yield 'host=/fixture dbname=synthetic',44
+        @contextmanager
+        def instance(image,libraries,args,**options):
+            captured.update(args=args,**options); yield self.name
+        def execute(*args,**options):
+            return '127.0.0.1:40000' if args[0]=='port' else 'true'
+        with tempfile.TemporaryDirectory() as folder:
+            work=Path(folder)
+            def child(*args,**kwargs):
+                (work/'web-boundaries.json').write_text(json.dumps({'passed':True,'checks':[]}))
+                return type('Result',(),{'returncode':0})()
+            stamp={'revision':'a'*12,'sourceFingerprint':'synthetic-fingerprint','requiredMigration':44}
+            with patch.object(docker,'disposable_database',database),patch.object(docker,'container',instance), \
+                    patch.object(docker,'command',side_effect=execute),patch.object(docker,'http_smoke',return_value=stamp), \
+                    patch.object(docker,'get_json',side_effect=lambda port,path:{'status':'alive' if path.endswith('live') else 'ready'}), \
+                    patch.object(docker,'browser_fixture'),patch.object(docker,'business_smoke'), \
+                    patch.object(docker.os,'getuid',return_value=10001,create=True), \
+                    patch.object(docker.os,'getgid',return_value=10001,create=True), \
+                    patch.object(docker.subprocess,'run',side_effect=child):
+                docker.verify_web('fixture-image',Path('fixture-release'),Path('fixture-libraries'),
+                                  Path('fixture-postgres'),work,{'revision':'a'*40,'sourceFingerprint':'synthetic-fingerprint','migration':44})
+        self.assertEqual(captured['env']['WEB_ALLOWED_ORIGINS'],'http://localhost')
+        self.assertIn('WEB_ALLOWED_ORIGINS',captured['args'])
+        self.assertNotIn('http://localhost',captured['args'])
+
     def test_fleet_robot_and_operator_credentials_are_scoped_by_reference(self):
         captured={};executions=[];operator='a'*48;robot='b'*48
         @contextmanager
