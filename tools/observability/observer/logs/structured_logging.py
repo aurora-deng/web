@@ -29,6 +29,7 @@ class DiagnosticLogger:
         self.logs, self.console = logs, console
         self.queue = queue.Queue(capacity)
         self.done = threading.Event()
+        self.admission = threading.Lock()
         self.dropped = 0
         self.written = 0
         self.output_dir=Path(output_dir) if output_dir else None
@@ -60,10 +61,14 @@ class DiagnosticLogger:
         row = {"schemaVersion": 1, "recordId": secrets.token_hex(16), "timeUnixNano": str(time.time_ns()),
                "level": level, "component": "observer", "code": code, "processId": os.getpid(),
                "threadId": str(threading.get_ident()), **fields}
-        try:
-            self.queue.put_nowait(row)
-        except queue.Full:
-            self.dropped += 1
+        with self.admission:
+            if self.done.is_set():
+                self.dropped += 1
+                return
+            try:
+                self.queue.put_nowait(row)
+            except queue.Full:
+                self.dropped += 1
 
     def work(self):
         while not self.done.is_set() or not self.queue.empty():
@@ -107,8 +112,11 @@ class DiagnosticLogger:
         return {"queued": self.queue.qsize(), "written": self.written, "dropped": self.dropped,"fileDropped":self.file_dropped}
 
     def close(self):
-        self.done.set()
-        self.worker.join(timeout=2)
+        # 先原子地停止接收，再排空有限队列；不能把 join 超时当成已经释放数据库。
+        # 不持有接收锁等待写入，存储沿用既有 SQLite 截止时间和关闭连接范围。
+        with self.admission:
+            self.done.set()
+        self.worker.join()
 
 
 class LogTail:

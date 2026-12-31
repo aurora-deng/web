@@ -574,6 +574,32 @@ class ObserverContract(unittest.TestCase):
             self.assertGreaterEqual(logger.dropped,18)
         finally:release.set();logger.close()
 
+    def test_diagnostic_close_drains_current_write_before_reporting_closed(self):
+        started,release,closed=threading.Event(),threading.Event(),threading.Event()
+        class HeldSink:
+            def append(self,*_):
+                started.set()
+                if not release.wait(5):raise AssertionError('owned sink was not released')
+        logger=DiagnosticLogger(HeldSink(),capacity=2)
+        closer=threading.Thread(target=lambda:(logger.close(),closed.set()))
+        try:
+            logger.emit('observer.internal_error')
+            self.assertTrue(started.wait(1))
+            closer.start()
+            self.assertTrue(logger.done.wait(1))
+            self.assertFalse(closed.wait(2.2),'close returned while its database writer was still active')
+            logger.emit('observer.internal_error')
+            self.assertEqual(logger.dropped,1)
+            release.set();closer.join(2)
+            self.assertTrue(closed.is_set())
+            self.assertFalse(logger.worker.is_alive())
+            self.assertTrue(logger.queue.empty())
+            logger.close()
+        finally:
+            release.set()
+            if closer.ident is not None:closer.join(6)
+            logger.close()
+
     def test_owned_log_files_rotate_without_deleting_unrelated_files(self):
         root=Path(self.temp.name)/"structured"
         root.mkdir()
