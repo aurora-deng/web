@@ -14,7 +14,8 @@ using FlatStringObject = std::unordered_map<std::string, std::string>;
  *
  * Phase 11 的认证请求只有少量文本字段，先用这个边界清晰的小解析器，避免在尚未获准
  * 安装依赖时偷偷引入 JSON 库。它仍会完整检查转义、Unicode surrogate pair、重复键和
- * 尾随垃圾；数组、嵌套对象、数字、布尔和 null 会被明确拒绝。
+ * 尾随垃圾，原始 UTF-8 的标量边界以及 JSON 规定的四种空白；这些检查也覆盖被业务忽略的字段。
+ * 数组、嵌套对象、数字、布尔和 null 会被明确拒绝。
  */
 [[nodiscard]] FlatStringObject parseFlatStringObject(std::string_view json);
 

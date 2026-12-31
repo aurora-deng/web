@@ -1,6 +1,5 @@
 #include "backend/application/modules/shared/transport/FlatJson/FlatJson.h"
 
-#include <cctype>
 #include <cstdint>
 #include <stdexcept>
 
@@ -84,9 +83,33 @@ public:
 private:
     void skipWhitespace()
     {
-        while (position_ < input_.size() &&
-               std::isspace(static_cast<unsigned char>(input_[position_])))
+        // JSON 只允许这四种空白，不能接受 C locale 额外认可的纵向制表/换页符。
+        while (position_ < input_.size() && (input_[position_] == ' ' || input_[position_] == '\t' ||
+               input_[position_] == '\r' || input_[position_] == '\n'))
             ++position_;
+    }
+
+    void rawUtf8(std::string &out, unsigned char first)
+    {
+        std::uint32_t point{};
+        std::uint32_t minimum{};
+        unsigned int following{};
+        if (first >= 0xc2U && first <= 0xdfU) { point = first & 31U; minimum = 0x80U; following = 1; }
+        else if (first >= 0xe0U && first <= 0xefU) { point = first & 15U; minimum = 0x800U; following = 2; }
+        else if (first >= 0xf0U && first <= 0xf4U) { point = first & 7U; minimum = 0x10000U; following = 3; }
+        else throw std::invalid_argument("invalid JSON UTF-8 lead byte");
+        if (input_.size() - position_ < following)
+            throw std::invalid_argument("truncated JSON UTF-8");
+        while (following--) {
+            const auto next = static_cast<unsigned char>(input_[position_++]);
+            if ((next & 0xc0U) != 0x80U)
+                throw std::invalid_argument("invalid JSON UTF-8 continuation");
+            point = (point << 6U) | (next & 63U);
+        }
+        if (point < minimum)
+            throw std::invalid_argument("overlong JSON UTF-8");
+        // 与转义序列共用标量边界，拒绝代理项和大于 U+10FFFF 的编码。
+        appendCodePoint(out, point);
     }
 
     bool consume(char wanted)
@@ -129,6 +152,11 @@ private:
                 return result;
             if (current < 0x20U)
                 throw std::invalid_argument("unescaped JSON control character");
+            if (current >= 0x80U)
+            {
+                rawUtf8(result, current);
+                continue;
+            }
             if (current != '\\')
             {
                 result.push_back(static_cast<char>(current));

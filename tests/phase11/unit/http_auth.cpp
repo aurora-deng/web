@@ -28,6 +28,7 @@
 #include <iostream>
 #include <mutex>
 #include <string>
+#include <vector>
 
 using namespace webserver::phase11;
 using namespace webserver::phase11::transport;
@@ -203,6 +204,27 @@ void verifyFlatJsonBoundary()
         rejected = true;
     }
     CHECK(rejected);
+
+    // 未使用的键和值也必须由解析层验证，不能依赖各业务字段再检查。
+    for (const auto &invalid : std::vector<std::string>{
+            "\v{\"x\":\"y\"}", "{\f\"x\":\"y\"}", "{\"x\":\"y\"}\v",
+            std::string("{\"ignored\":\"") + char(0xff) + "\"}",
+            std::string("{\"") + char(0xff) + "\":\"value\"}",
+            std::string("{\"ignored\":\"") + "\xc0\xaf" + "\"}",
+            std::string("{\"ignored\":\"") + "\xc2" + "\"}",
+            std::string("{\"ignored\":\"") + "\xe0\x80\xaf" + "\"}",
+            std::string("{\"ignored\":\"") + "\xed\xa0\x80" + "\"}",
+            std::string("{\"ignored\":\"") + "\xf4\x90\x80\x80" + "\"}"}) {
+        bool invalidRejected = false;
+        try { (void)parseFlatStringObject(invalid); }
+        catch (const std::invalid_argument &) { invalidRejected = true; }
+        CHECK(invalidRejected);
+    }
+    for (const auto &valid : std::vector<std::string>{"\xc2\x80", "\xdf\xbf", "\xe0\xa0\x80",
+            "\xed\x9f\xbf", "\xee\x80\x80", "\xef\xbf\xbf", "\xf0\x90\x80\x80", "\xf4\x8f\xbf\xbf"}) {
+        const auto boundary = parseFlatStringObject(" \t\r\n{\"" + valid + "\":\"" + valid + "\"} \t\r\n");
+        CHECK(boundary.at(valid) == valid);
+    }
 }
 
 class PrivateTestModel final:public IPrivateInference {

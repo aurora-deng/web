@@ -31,6 +31,8 @@ def boundary_failure_summary(report):
         'authentication-required-read', 'authentication-required-write', 'tampered-session-denied',
         'scalar-json', 'array-json', 'truncated-json', 'duplicate-json-field', 'invalid-utf8',
         'orphan-json-surrogate', 'flat-json-at-byte-limit', 'flat-json-over-byte-limit',
+        'json-vertical-tab-prefix', 'json-formfeed-member', 'json-vertical-tab-suffix',
+        'json-invalid-utf8-ignored-field', 'json-invalid-utf8-key',
         'empty-request-key', 'oversized-request-key', 'reserved-request-key', 'oversized-text',
         'page-limit-0', 'page-limit-101', 'page-limit--1', 'page-limit-overflow', 'csrf-required',
         'origin-required', 'cross-account-delete-denied', 'idempotent-repeat',

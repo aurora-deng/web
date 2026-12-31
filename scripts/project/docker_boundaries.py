@@ -179,8 +179,14 @@ def run(port, browser, report, resources, save=lambda: None):
     duplicate = b'{"requestId":"synthetic-duplicate",' + json.dumps(base).encode()[1:]
     invalid_utf8 = json.dumps({**base, 'requestId': base['requestId']+'-utf8', 'body':'BAD_UTF8'}).encode().replace(b'BAD_UTF8', b'\xff')
     orphan = json.dumps({**base, 'requestId': base['requestId']+'-orphan', 'body':'\ud800'}).encode()
+    valid_json = json.dumps(base).encode()
+    ignored_invalid = json.dumps({**base, 'padding':'BAD_UTF8'}).encode().replace(b'BAD_UTF8', b'\xff')
+    key_invalid = valid_json[:-1] + b',"\xff":"synthetic"}'
     for label, raw in [('scalar-json', b'null'), ('array-json', b'[]'), ('truncated-json', b'{"body":'),
-                       ('duplicate-json-field', duplicate), ('invalid-utf8', invalid_utf8), ('orphan-json-surrogate', orphan)]:
+                       ('duplicate-json-field', duplicate), ('invalid-utf8', invalid_utf8), ('orphan-json-surrogate', orphan),
+                       ('json-vertical-tab-prefix', b'\v'+valid_json), ('json-formfeed-member', b'{\f'+valid_json[1:]),
+                       ('json-vertical-tab-suffix', valid_json+b'\v'), ('json-invalid-utf8-ignored-field', ignored_invalid),
+                       ('json-invalid-utf8-key', key_invalid)]:
         def malformed(raw=raw):
             status, _ = raw_http(port, 'POST', '/api/tree/posts', raw, owner)
             require(status == 400, status); return {'status': status}
