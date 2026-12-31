@@ -161,17 +161,24 @@ OFFICE = [
     }),
 ]
 BROWSER = [
-    definition('inspect_page', '本机页面结构检查', '在隔离浏览器中读取 Windows 18090 入口上的页面标题与可访问结构。', {
+    definition('inspect_page', '本机页面结构检查', '在隔离浏览器中读取当前客户端页面的标题与可访问结构；不共享日常登录资料。', {
         'path': {'type': 'string', 'maxLength': 200, 'description': '相对根路径，例如 /phase11/。'},
     }),
 ]
+
+
+def inspection_origin(value):
+    match=re.fullmatch(r'http://localhost:([1-9][0-9]{3,4})',value) if isinstance(value,str) else None
+    return bool(match and 1024<=int(match[1])<=65535)
 
 
 def browser_preconditions():
     # Discovery checks only registered files. It never imports the SDK, starts a
     # browser, reads a profile or attempts to install a missing dependency.
     reason = '页面检查需要可访问的 Node、Playwright 模块和浏览器程序，请核对登记路径。'
-    paths = sys.argv[2:]
+    if len(sys.argv)!=6 or not inspection_origin(sys.argv[-1]):
+        return False, '当前客户端页面入口未绑定，请从配套桌面客户端启动此工具。'
+    paths = sys.argv[2:5]
     if len(paths) != 3:
         return False, reason
     try:
@@ -208,13 +215,13 @@ def run_browser(params):
     ready, reason = browser_preconditions()
     if not ready:
         raise ValueError(reason)
-    node, library, browser = sys.argv[2:]
+    node, library, browser, origin = sys.argv[2:]
     script = Path(__file__).with_name('browser_inspect.cjs')
     try:
-        result = subprocess.run([node, str(script), library, browser, pathname], stdin=subprocess.DEVNULL,
+        result = subprocess.run([node, str(script), library, browser, pathname, origin], stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=40, check=True)
     except (OSError, subprocess.SubprocessError):
-        raise ValueError('无法完成本机页面验收，请检查登记的浏览器、Playwright 和 18090 服务。') from None
+        raise ValueError('无法完成本机页面验收，请检查登记的浏览器、Playwright 和当前客户端入口。') from None
     result = json.loads(result.stdout)
     return {'isError': False, 'content': [{'type': 'text', 'text': '已读取本机页面标题与可访问结构。'}],
             'structuredContent': result}
@@ -275,7 +282,7 @@ def main():
         'public-page': ([PUBLIC_PAGE], run_crawler, 2),
         'documents': (DOCUMENTS, run_documents, 3),
         'office': (OFFICE, run_office, 2),
-        'browser-inspection': (BROWSER, run_browser, 5),
+        'browser-inspection': (BROWSER, run_browser, 6),
     }
     if len(sys.argv)<2 or sys.argv[1] not in adapters:
         return

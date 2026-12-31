@@ -3,12 +3,27 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const origin = 'http://127.0.0.1:18090';
 const allowedPage = /^(?:\/phase11\/(?:[A-Za-z0-9_-]+\/)*(?:[A-Za-z0-9_-]+\.html)?|\/(?:chat|study|career|community|search|read|tools|tasks|agent|me|settings\/mcp))$/;
 const allowedAsset = /^\/phase11\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.(?:js|css|png|svg|jpe?g|woff2?)$/;
 
-async function inspect(library, executable, pathname) {
+function inspectionOrigin(value) {
+  const match=typeof value==='string' && /^http:\/\/localhost:([1-9][0-9]{3,4})$/.exec(value);
+  return Boolean(match && Number(match[1])>=1024 && Number(match[1])<=65535);
+}
+
+function approvedRequest(origin, pathname, request) {
+  if (!inspectionOrigin(origin) || typeof pathname!=='string' || !allowedPage.test(pathname) || request.method()!=='GET') return false;
+  let url;try{url=new URL(request.url());}catch{return false;}
+  const isPage=request.resourceType()==='document' && url.pathname===pathname && !url.search && !url.hash;
+  const isAsset=['stylesheet','script','image','font'].includes(request.resourceType()) && allowedAsset.test(url.pathname);
+  return url.origin===origin && !url.username && !url.password && (isPage||isAsset);
+}
+
+async function inspect(library, executable, pathname, origin) {
+  if (!inspectionOrigin(origin) || typeof pathname!=='string' || pathname.length>200 || !allowedPage.test(pathname))
+    throw new Error('Current client inspection target is not bound');
   if (!path.isAbsolute(library) || !path.isAbsolute(executable) || !/\.exe$/i.test(executable) ||
+      [library,executable].some(value=>value.startsWith('\\\\') || value.startsWith('//') || value.includes('\0')) ||
       !fs.statSync(library).isFile() || !fs.statSync(executable).isFile() ||
       pathname.length > 200 || !allowedPage.test(pathname) || pathname.startsWith('//')) {
     throw new Error('Invalid browser inspection configuration');
@@ -21,10 +36,7 @@ async function inspect(library, executable, pathname) {
     await context.route('**/*', async route=>{
       try {
         const request=route.request();
-        const url=new URL(request.url());
-        const isPage=request.resourceType()==='document' && url.pathname===pathname;
-        const isAsset=['stylesheet','script','image','font'].includes(request.resourceType()) && allowedAsset.test(url.pathname);
-        if (url.origin!==origin || request.method()!=='GET' || (!isPage&&!isAsset)) {
+        if (!approvedRequest(origin,pathname,request)) {
           await route.abort();
           return;
         }
@@ -51,7 +63,8 @@ async function inspect(library, executable, pathname) {
   } finally { await browser.close(); }
 }
 
-inspect(...process.argv.slice(2)).then(result=>process.stdout.write(JSON.stringify(result))).catch(()=>{
+if (require.main===module) inspect(...process.argv.slice(2)).then(result=>process.stdout.write(JSON.stringify(result))).catch(()=>{
   // The return channel carries only bounded page metadata, never browser logs.
   process.exitCode=1;
 });
+module.exports={inspect,inspectionOrigin,approvedRequest};

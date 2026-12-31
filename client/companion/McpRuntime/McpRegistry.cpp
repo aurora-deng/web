@@ -1,6 +1,7 @@
 #include "McpRegistry.h"
 
 #include <algorithm>
+#include <charconv>
 #include <fstream>
 #include <stdexcept>
 
@@ -92,7 +93,16 @@ bool mcpName(std::string_view value,std::size_t maximum) {
 }
 
 ServerCatalog loadMcpRegistry(const std::filesystem::path& path,const std::filesystem::path& python,
-                              const std::filesystem::path& runtimeDirectory) {
+                              const std::filesystem::path& runtimeDirectory,std::string_view inspectionOrigin) {
+    // 空值表示宿主尚未绑定入口，不能回退到日常服务或登记文件里的任意地址。
+    if(!inspectionOrigin.empty()){
+        constexpr std::string_view prefix="http://localhost:";
+        if(!inspectionOrigin.starts_with(prefix))throw std::runtime_error("页面验收仅接受当前客户端的本机入口。");
+        const auto text=inspectionOrigin.substr(prefix.size());unsigned port{};
+        const auto [end,error]=std::from_chars(text.data(),text.data()+text.size(),port);
+        if(error!=std::errc{}||end!=text.data()+text.size()||port<1024||port>65535||text!=std::to_string(port))
+            throw std::runtime_error("页面验收本机端口无效。");
+    }
     ServerCatalog result;
     const auto builtin=runtimeDirectory/L"builtin_server.py";
     const bool ready=python.is_absolute()&&std::filesystem::is_regular_file(builtin);
@@ -132,6 +142,7 @@ ServerCatalog loadMcpRegistry(const std::filesystem::path& path,const std::files
     }
     if (const auto* browser=value.as_object().if_contains("browserInspection")) {
         if (!browser->is_object()) throw std::runtime_error("本机页面验收登记无效。");
+        if(browser->as_object().contains("origin"))throw std::runtime_error("页面验收地址由当前客户端绑定，不能在登记文件覆盖。");
         j::array paths;
         for (const auto* field:{"node","playwright","browser"}) {
             const auto entry=required(browser->as_object(),field,2048);
@@ -141,6 +152,7 @@ ServerCatalog loadMcpRegistry(const std::filesystem::path& path,const std::files
                 throw std::runtime_error("页面验收需要已登记的本机程序绝对路径。");
             paths.push_back(j::value(entry));
         }
+        paths.push_back(j::value(inspectionOrigin));
         add("browser-inspection","本机页面验收",L"browser_inspect.cjs",
             {j::object{{"name","inspect_page"},{"effect","read"}}},std::move(paths));
     }

@@ -124,11 +124,11 @@ struct McpService::Impl {
 
     Impl(const std::filesystem::path& directory,UpstreamTransport& upstream,McpConfiguration settings)
         :root(directory),upstream(upstream),configuration(std::move(settings)),
-         servers(loadMcpRegistry({},configuration.python,configuration.runtimeDirectory)),
+         servers(loadMcpRegistry({},configuration.python,configuration.runtimeDirectory,configuration.inspectionOrigin)),
          storeOwner(root),store(root/L"tasks.sqlite3") {
         if(!configuration.registry.empty()){
             try {
-                servers=loadMcpRegistry(configuration.registry,configuration.python,configuration.runtimeDirectory);
+                servers=loadMcpRegistry(configuration.registry,configuration.python,configuration.runtimeDirectory,configuration.inspectionOrigin);
             } catch(const std::exception&) {
                 configurationWarning="自定义 MCP 登记无效。请检查登记格式，再重启本机客户端。";
             }

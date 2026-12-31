@@ -83,16 +83,32 @@ int wmain(int argc,wchar_t**argv){try{
             {"tools",j::array{j::object{{"name","synthetic_read"},{"effect","read"}}}}}}},
             {"browserInspection",j::object{{"node",utf8(node)},{"playwright",utf8(root/L"index.js")},{"browser",utf8(browser)}}}};
         {std::ofstream file(caseRegistry,std::ios::binary);file<<j::serialize(record);}
-        return loadMcpRegistry(caseRegistry,configuration.python,configuration.runtimeDirectory);
+        return loadMcpRegistry(caseRegistry,configuration.python,configuration.runtimeDirectory,"http://localhost:37127");
     };
     for(const auto* suffix:{L".exe",L".EXE",L".ExE"})for(int changed=0;changed<3;++changed){
         const auto catalog=registryCase(suffix,changed);
         check(catalog.contains("extension-case")&&catalog.contains("browser-inspection"),"Windows executable suffix casing lost a registered tool");
+        check(catalog.at("browser-inspection").connection.at("args").as_array().back()=="http://localhost:37127","Browser inspection did not bind the native proxy origin");
     }
     for(const auto* suffix:{L".cmd",L".exe.cmd",L".EXE.bat"})for(int changed=0;changed<3;++changed){
         bool rejected=false;
         try{registryCase(suffix,changed);}catch(const std::runtime_error&){rejected=true;}
         check(rejected,"Non-executable registry path was accepted");
+    }
+    {
+        const auto catalog=registryCase(L".exe",0);
+        const auto bound=loadMcpRegistry(caseRegistry,configuration.python,configuration.runtimeDirectory,"http://localhost:37128");
+        check(j::serialize(catalog.at("browser-inspection").connection)!=j::serialize(bound.at("browser-inspection").connection),"Changing native origin did not invalidate the grant configuration digest");
+        const auto unbound=loadMcpRegistry(caseRegistry,configuration.python,configuration.runtimeDirectory);
+        check(unbound.at("browser-inspection").connection.at("args").as_array().back()=="","Unbound inspection silently selected a legacy target");
+        for(const auto* origin:{"http://localhost:0","http://localhost:1023","http://localhost:65536", "http://localhost:037127", "http://localhost:37127/", "https://localhost:37127", "http://127.0.0.1:37127", "http://user@localhost:37127", "http://unapproved.invalid:37127"}){
+            bool rejected=false;try{loadMcpRegistry(caseRegistry,configuration.python,configuration.runtimeDirectory,origin);}catch(const std::runtime_error&){rejected=true;}
+            check(rejected,"Untrusted browser inspection origin was accepted");
+        }
+        j::object injected{{"servers",j::array{}},{"browserInspection",j::object{{"node",utf8(root/L"node.exe")},{"playwright",utf8(root/L"pw.cjs")},{"browser",utf8(root/L"browser.exe")},{"origin","http://localhost:18090"}}}};
+        {std::ofstream file(caseRegistry,std::ios::binary);file<<j::serialize(injected);}
+        bool rejected=false;try{loadMcpRegistry(caseRegistry,configuration.python,configuration.runtimeDirectory,"http://localhost:37127");}catch(const std::runtime_error&){rejected=true;}
+        check(rejected,"Registry overrode the native browser inspection destination");
     }
     {
         McpService service(root/L"state",upstream,configuration);Fixture fixture{service,identity};

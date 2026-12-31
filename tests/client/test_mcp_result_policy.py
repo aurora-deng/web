@@ -41,7 +41,7 @@ class ResultPolicy(unittest.TestCase):
                 for index,path in enumerate(paths):
                     if index != missing:path.write_bytes(b'synthetic non-executable fixture')
                 process=subprocess.run([sys.executable,'-I','-B',str(ROOT/'client/companion/McpRuntime/builtin_server.py'),
-                                        'browser-inspection',*[str(path) for path in paths]],
+                                        'browser-inspection',*[str(path) for path in paths],'http://localhost:37127'],
                     input=('\n'.join(json.dumps(value) for value in messages)+'\n').encode(),
                     stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=10,check=True)
                 reply=next(json.loads(line) for line in process.stdout.splitlines() if json.loads(line).get('id')==2)
@@ -53,7 +53,7 @@ class ResultPolicy(unittest.TestCase):
     def test_browser_call_with_missing_files_never_starts_node(self):
         builtin=self.builtin()
         with tempfile.TemporaryDirectory() as folder, patch.object(sys,'argv',
-                ['builtin','browser-inspection',*[str(Path(folder)/name) for name in ('node.exe','pw.cjs','edge.exe')]]), \
+                ['builtin','browser-inspection',*[str(Path(folder)/name) for name in ('node.exe','pw.cjs','edge.exe')],'http://localhost:37127']), \
                 patch.object(builtin.subprocess,'run') as launch:
             with self.assertRaisesRegex(ValueError,'登记路径'):
                 builtin.run_browser({'name':'inspect_page','arguments':{'path':'/tools'}})
@@ -64,7 +64,7 @@ class ResultPolicy(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             paths=[Path(folder)/name for name in ('node.exe','pw.cjs','edge.exe')]
             for path in paths:path.write_bytes(b'synthetic fixture; presence is not live acceptance')
-            with patch.object(sys,'argv',['builtin','browser-inspection',*[str(path) for path in paths]]), \
+            with patch.object(sys,'argv',['builtin','browser-inspection',*[str(path) for path in paths],'http://localhost:37127']), \
                     patch.object(builtin.subprocess,'run') as launch:
                 self.assertEqual(builtin.browser_preconditions(),(True,''))
                 launch.assert_not_called()
@@ -78,18 +78,55 @@ class ResultPolicy(unittest.TestCase):
         builtin=self.builtin()
         for value in (r'\\unapproved.invalid\share\node.exe','//unapproved.invalid/share/node.exe'):
             with self.subTest(path_kind=value[:2]), patch.object(sys,'argv',
-                    ['builtin','browser-inspection',value,value,value]), patch.object(Path,'is_file') as probe:
+                    ['builtin','browser-inspection',value,value,value,'http://localhost:37127']), patch.object(Path,'is_file') as probe:
                 self.assertFalse(builtin.browser_preconditions()[0])
                 probe.assert_not_called()
 
     def test_browser_mapped_network_drive_is_rejected_before_file_probe(self):
         builtin=self.builtin()
         with tempfile.TemporaryDirectory() as folder, patch.object(sys,'platform','win32'), \
-                patch.object(sys,'argv',['builtin','browser-inspection',folder,folder,folder]), \
+                patch.object(sys,'argv',['builtin','browser-inspection',folder,folder,folder,'http://localhost:37127']), \
                 patch.object(ctypes,'WinDLL',create=True) as library, patch.object(Path,'is_file') as probe:
             library.return_value.GetDriveTypeW.return_value=4
             self.assertFalse(builtin.browser_preconditions()[0])
             probe.assert_not_called()
+
+    def test_browser_unbound_or_invalid_origin_never_probes_program_paths(self):
+        builtin=self.builtin()
+        for origin in ('','http://localhost:0','http://localhost:1023','http://localhost:65536',
+                       'http://localhost:037127','http://127.0.0.1:37127','https://localhost:37127',
+                       'http://localhost:37127/','http://localhost:37127?x=1',
+                       'http://unapproved.invalid:37127','http://user@localhost:37127'):
+            with self.subTest(origin=origin), patch.object(sys,'argv',
+                    ['builtin','browser-inspection','not-probed','not-probed','not-probed',origin]), \
+                    patch.object(Path,'is_file') as probe, patch.object(builtin.subprocess,'run') as launch:
+                ready,reason=builtin.browser_preconditions()
+                self.assertFalse(ready)
+                self.assertIn('未绑定',reason)
+                probe.assert_not_called();launch.assert_not_called()
+
+    def test_browser_legacy_launch_without_current_origin_is_unavailable(self):
+        builtin=self.builtin()
+        with patch.object(sys,'argv',['builtin','browser-inspection','node.exe','pw.cjs','edge.exe']), \
+                patch.object(Path,'is_file') as probe:
+            self.assertFalse(builtin.browser_preconditions()[0])
+            probe.assert_not_called()
+
+    def test_browser_passes_native_origin_and_rejects_argument_override(self):
+        builtin=self.builtin()
+        with tempfile.TemporaryDirectory() as folder:
+            paths=[Path(folder)/name for name in ('node.exe','pw.cjs','edge.exe')]
+            for path in paths:path.write_bytes(b'owned presence fixture; never executed')
+            with patch.object(sys,'argv',['builtin','browser-inspection',*[str(path) for path in paths],'http://localhost:37127']), \
+                    patch.object(builtin.subprocess,'run') as launch:
+                launch.return_value.stdout=b'{"path":"/tools","status":200,"title":"synthetic","items":[]}'
+                result=builtin.run_browser({'name':'inspect_page','arguments':{'path':'/tools'}})
+                self.assertFalse(result['isError'])
+                self.assertEqual(launch.call_args.args[0][-2:],['/tools','http://localhost:37127'])
+                launch.reset_mock()
+                with self.assertRaises(ValueError):
+                    builtin.run_browser({'name':'inspect_page','arguments':{'path':'/tools','origin':'http://localhost:18090'}})
+                launch.assert_not_called()
 
     @unittest.skipUnless(os.name=='nt','Companion stdio process adapter targets Windows')
     def test_project_office_server_roundtrip_uses_standard_library_only(self):
