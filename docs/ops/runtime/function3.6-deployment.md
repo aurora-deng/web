@@ -52,6 +52,8 @@ done
 docker image inspect --format '{{.Id}}' nebula-web:function3.6 nebula-fleet:function3.6
 ```
 
+使用新版候选制品时，请从同一次验收下载 Docker 归档及对应的 Linux 业务运行包。以 `delivery-verification.json` 中的 `imageTags` 为准，为每个角色的 `prepare-runtime-libs.py` 命令追加 `--image` 和对应的本地镜像标签。例如 Web 使用 `--role web --image nebula-web:<候选标签>`，Fleet 使用 `--role fleet --image nebula-fleet:<候选标签>`。脚本会比较镜像记录的程序摘要与解包后的二进制，能识别同一源码提交在不同环境构建的包。若提示程序不匹配，请重新选择同一次验收的两份制品。通过此检查后，仍需目标 Linux x86-64 主机提供兼容动态库。
+
 给 Web 容器准备独立状态目录、签名密钥和专用数据库。以下例子使用主机现有 PostgreSQL Unix 套接字。把 `PG_SOCKET_DIR` 设成允许 Web 进程访问的套接字目录，`TOKEN_KEY_FILE` 指向私有密钥，两个变量都用绝对路径；`WEB_PHASE11_DATABASE` 的容器内连接串放入权限 0600 的 `web.env`，例如 `host=/pg port=5432 dbname=nebula user=nebula connect_timeout=5`。正式库如使用密码认证，按现有凭据机制注入。
 
 ```bash

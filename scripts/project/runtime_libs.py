@@ -17,6 +17,7 @@ PROGRAMS = (
     "fleet/nebula_fleet_agent",
 )
 LOADER = "ld-linux-x86-64.so.2"
+PROGRAM_SET_LABEL = "org.nebula.runtime.program-set-sha256"
 
 
 def checksum(path):
@@ -49,17 +50,47 @@ def libraries(binary):
     return resolved
 
 
-def prepare(root, output, role="web"):
+def program_identity(root, role):
+    """Bind the role to the actual compiled files, even across builds of the same revision."""
+    if role not in ("web", "fleet"):
+        raise ValueError("Invalid runtime role")
+    manifest = json.loads((root / "release.json").read_text(encoding="utf-8"))
+    programs = PROGRAMS[:1] if role == "web" else PROGRAMS[1:]
+    revision = manifest.get("revision")
+    if not isinstance(revision, str) or not re.fullmatch(r"[a-f0-9]{40}", revision):
+        raise ValueError("Invalid runtime source revision")
+    identity = sha256(f"nebula-docker-program-set-v1\n{role}\n{revision}\n".encode("ascii"))
+    for program in programs:
+        digest = checksum(root / program)
+        if digest != manifest["files"].get(program):
+            raise ValueError(f"Release checksum mismatch for {program}")
+        identity.update(f"{program} {digest}\n".encode("ascii"))
+    return revision, identity.hexdigest()
+
+
+def verify_image(image, role, program_set):
+    if not re.fullmatch(rf"(?:sha256:[a-f0-9]{{64}}|nebula-{role}:[a-z0-9][a-z0-9._-]{{0,127}})", image):
+        raise ValueError("Use a local NEBULA image tag for the selected role or an immutable image ID")
+    template = '{{.Os}}/{{.Architecture}} {{index .Config.Labels "' + PROGRAM_SET_LABEL + '"}}'
+    reply = subprocess.run(["docker", "image", "inspect", "--format", template, image],
+                           capture_output=True, text=True, timeout=10)
+    if reply.returncode != 0:
+        raise ValueError("The selected NEBULA image is not available locally")
+    if reply.stdout.strip() != f"linux/amd64 {program_set}":
+        raise ValueError("Docker image and runtime programs differ")
+
+
+def prepare(root, output, role="web", image=None):
     if not sys.platform.startswith("linux") or platform.machine() != "x86_64":
         raise ValueError("Use a Linux x86-64 host with the compatible local runtime libraries")
-    manifest = json.loads((root / "release.json").read_text(encoding="utf-8"))
+    revision, program_set = program_identity(root, role)
+    if image is not None:
+        verify_image(image, role, program_set)
     sources = {}
     hashes = {}
     programs = PROGRAMS[:1] if role == "web" else PROGRAMS[1:]
     for program in programs:
         binary = root / program
-        if checksum(binary) != manifest["files"].get(program):
-            raise ValueError(f"Release checksum mismatch for {program}")
         for name, source in libraries(binary).items():
             digest = checksum(source)
             if name in hashes and hashes[name] != digest:
@@ -75,7 +106,8 @@ def prepare(root, output, role="web"):
         if checksum(target) != hashes[name]:
             raise ValueError(f"Library changed during preparation: {name}")
         target.chmod(0o555 if name == LOADER else 0o444)
-    report = {"architecture": "linux/amd64", "revision": manifest["revision"], "role": role, "libraries": hashes}
+    report = {"architecture": "linux/amd64", "revision": revision, "role": role, "libraries": hashes,
+              "programSetSha256": program_set, "imageProgramSetVerified": image is not None}
     (output / "libraries.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return report
 
@@ -85,9 +117,10 @@ def main():
     parser.add_argument("--root", type=Path, required=True, help="Extracted, verified NEBULA Linux release")
     parser.add_argument("--role", choices=("web", "fleet"), default="web")
     parser.add_argument("--output", type=Path, required=True, help="New mount directory for local libraries")
+    parser.add_argument("--image", help="Verify a local Docker image against this role's compiled programs")
     args = parser.parse_args()
     try:
-        report = prepare(args.root.resolve(), args.output.resolve(), args.role)
+        report = prepare(args.root.resolve(), args.output.resolve(), args.role, args.image)
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Cannot prepare the compatible local runtime: {error}\n")
     print(f"Prepared {len(report['libraries'])} compatible libraries for {report['revision']}")

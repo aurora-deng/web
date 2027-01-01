@@ -16,6 +16,7 @@ sys.path.insert(0,str(ROOT))
 from runtime_inventory import inventory,WORKERS,NATIVE
 from package_release import members, write_archive, runtime_path, bundle_payload, runtime_payload
 from release_preflight import check, launch_command, bundled_linkage
+import runtime_libs
 from tools.observability.observer.http.access_preflight import metrics_access,private_file,prometheus_baseline
 from tools.observability.lifecycle.retention import mark, prune
 
@@ -31,6 +32,53 @@ class Delivery(unittest.TestCase):
         (self.root/'CMakeCache.txt').write_text('\n'.join('WEBSERVER_ENABLE_'+key+':BOOL=ON' for key in flags))
         for file in ('webserver',*WORKERS.values()):
             path=self.root/file;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(b'fixture-program')
+
+    def test_runtime_image_pairing_rejects_another_build_of_the_same_revision(self):
+        release = self.root / 'release'
+        release.mkdir()
+        binary = release / 'webserver'
+        manifest_path = release / 'release.json'
+        revision = 'a' * 40
+
+        def build(content):
+            binary.write_bytes(content)
+            manifest_path.write_text(json.dumps({'revision': revision, 'files': {
+                'webserver': hashlib.sha256(content).hexdigest(),
+            }}), encoding='utf-8')
+            return runtime_libs.program_identity(release, 'web')[1]
+
+        published_identity = build(b'first compatible build')
+        new_identity = build(b'other compiled build')
+        self.assertNotEqual(published_identity, new_identity)
+        loader = self.root / 'loader-fixture'
+        loader.write_bytes(b'fixture loader')
+        output = self.root / 'runtime-mount'
+        image = 'nebula-web:function382-fixture'
+        with patch.object(runtime_libs.platform, 'machine', return_value='x86_64'), \
+                patch.object(runtime_libs.sys, 'platform', 'linux'), \
+                patch.object(runtime_libs, 'libraries', return_value={runtime_libs.LOADER: loader}) as resolve, \
+                patch.object(runtime_libs.subprocess, 'run') as inspect:
+            inspect.return_value = subprocess.CompletedProcess([], 0, 'linux/amd64 ' + published_identity, '')
+            with self.assertRaisesRegex(ValueError, 'programs differ'):
+                runtime_libs.prepare(release, output, 'web', image)
+            self.assertFalse(output.exists())
+            resolve.assert_not_called()
+            inspect.assert_called_once()
+            self.assertEqual(inspect.call_args.args[0][:3], ['docker', 'image', 'inspect'])
+            self.assertEqual(inspect.call_args.args[0][-1], image)
+
+            inspect.return_value.stdout = 'linux/amd64 ' + new_identity
+            staged = runtime_libs.prepare(release, output, 'web', image)
+            self.assertEqual(staged['programSetSha256'], new_identity)
+            self.assertTrue(staged['imageProgramSetVerified'])
+            self.assertEqual((output / runtime_libs.LOADER).read_bytes(), loader.read_bytes())
+
+    def test_invalid_image_reference_cannot_run_docker(self):
+        for value in ('--help', 'registry.invalid/image:tag', 'nebula-fleet:wrong-role'):
+            with self.subTest(value=value), patch.object(runtime_libs.subprocess, 'run') as docker:
+                with self.assertRaises(ValueError):
+                    runtime_libs.verify_image(value, 'web', 'a' * 64)
+                docker.assert_not_called()
 
     def test_explicit_runtime_bundle_binds_revision_hashes_and_license_files(self):
         libs=self.root/'runtime-libs';libs.mkdir()

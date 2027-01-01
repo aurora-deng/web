@@ -16,7 +16,7 @@ from contextlib import contextmanager
 
 from package_release import FLEET_PROGRAMS, ROOT, extract_payload
 from repro_runtime import browser_fixture, business_smoke, disposable_database, get_json, http_smoke, require
-from runtime_libs import LOADER, checksum, prepare
+from runtime_libs import LOADER, PROGRAM_SET_LABEL, checksum, program_identity
 from docker_boundaries import BoundaryFailure, malformed_cases
 
 
@@ -332,6 +332,21 @@ def reload_delivery(artifact, images, build_refs, ids):
                 "Image archive did not restore the expected tag and ID")
 
 
+def prepare_loaded_image_runtime(release, output, role, image, mismatched_image, identity):
+    args = [sys.executable, "-I", "-B", str(release / "prepare-runtime-libs.py"),
+            "--root", str(release), "--output", str(output), "--role", role, "--image"]
+    rejected = subprocess.run([*args, mismatched_image], capture_output=True, text=True, timeout=45)
+    require(rejected.returncode == 1 and not output.exists()
+            and rejected.stderr.strip() == "Cannot prepare the compatible local runtime: Docker image and runtime programs differ",
+            "The delivered runtime helper failed to reject the other image before staging libraries")
+    subprocess.run([*args, image], check=True, stdout=subprocess.DEVNULL, timeout=90)
+    receipt = json.loads((output / "libraries.json").read_text(encoding="utf-8"))
+    require(receipt.get("role") == role and receipt.get("revision") == identity[0]
+            and receipt.get("programSetSha256") == identity[1] and receipt.get("imageProgramSetVerified") is True,
+            "The staged runtime does not match the loaded image")
+    return receipt
+
+
 @contextmanager
 def verification_report(destination):
     report = {"passed": False, "stage": "initialization", "verifiedCapabilities": [],
@@ -382,8 +397,7 @@ def main():
         manifest = extract_payload(args.archive.resolve(), release)
         report["revision"] = manifest["revision"]
         require(FLEET_PROGRAMS.keys() <= manifest["files"].keys(), "Linux release must include the tested Fleet programs")
-        report["stage"] = "stage-libraries"
-        library_report = {name: prepare(release, path, name) for name, path in libraries.items()}
+        identities = {name: program_identity(release, name) for name in images}
         stage_context(release, context)
         for tag in (*images.values(), *build_refs.values()):
             require(not image_tags(tag), "Refusing to replace an existing Docker tag")
@@ -392,12 +406,19 @@ def main():
             report["stage"] = "build-" + name
             command("build", "--network=none", "--pull=false", "--target", name, "--tag", image,
                     "--tag", build_refs[name],
+                    "--label", f"{PROGRAM_SET_LABEL}={identities[name][1]}",
                     "--build-arg", f"NEBULA_REVISION={manifest['revision']}", str(context), timeout=200)
             ids[name] = image_id(image)
         artifact = args.output / ("nebula-" + args.tag + "-docker-images-linux-amd64.tar.gz")
         report["stage"] = "export-and-reload"
         reload_delivery(artifact, images, build_refs, ids)
         report["loadedArchive"] = True
+        report["stage"] = "prepare-loaded-image-runtime"
+        library_report = {
+            name: prepare_loaded_image_runtime(release, libraries[name], name, ids[name], ids[other], identities[name])
+            for name, other in (("web", "fleet"), ("fleet", "web"))
+        }
+        report["mismatchedImageRejected"] = True
         # All functional gates now run from the references restored by the archive.
         report["stage"] = "verify-web"
         report['webBoundaries'] = {'passed': False, 'checks': []}
