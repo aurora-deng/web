@@ -64,6 +64,16 @@ class NativeDependencies(unittest.TestCase):
         self.assertEqual(prefix.name, "fixture")
         self.assertEqual((prefix / "include/sdk.h").read_bytes(), b"fixture")
 
+    def test_exact_rocketmq_submodule_links_are_omitted_to_allow_verified_protocol_copies(self):
+        source = self.archive([("fixture/cpp/CMakeLists.txt", tarfile.REGTYPE, b"fixture"),
+                               *(("fixture/" + path.as_posix(), tarfile.SYMTYPE, target)
+                                 for path, target in native.ROCKET_PROTOCOL_LINKS.items())])
+        prefix = native.extract(source, self.root / "source", detached_links=native.ROCKET_PROTOCOL_LINKS)
+        self.assertTrue((prefix / "cpp/CMakeLists.txt").is_file())
+        self.assertFalse((prefix / "cpp/proto").exists())
+        with self.assertRaisesRegex(ValueError, "must target a sibling"):
+            native.extract(source, self.root / "generic")
+
     def test_extract_rejects_invalid_paths_and_links_before_writing(self):
         destination = self.root / "extracted"
         for rows in (

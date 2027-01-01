@@ -153,6 +153,7 @@ def main():
         report["stage"] = "verify-native-archive"
         manifest = extract_payload(args.archive.resolve(), release)
         require("native-runtime.json" in manifest["files"], "The tested archive must include the Native build")
+        report["revision"] = manifest["revision"]
         context = work / "context"
         context.mkdir()
         shutil.copy2(ROOT / "Dockerfile", context / "Dockerfile")
@@ -191,9 +192,10 @@ def main():
             prepare_loaded_image_runtime(release, libraries, role, ids[role], ids[other], identities[role])
             checks[role] = []
             run(images[role], libraries, fixture, checks[role], models[role])
-        report.update(passed=True, stage="complete", revision=manifest["revision"], network="none",
+        report.update(passed=True, stage="complete", network="none",
                       nativeWorkerProcessesVerified=True, textGenerationVerified=models[WORKERS[0]] is not None,
                       speechSynthesisVerified=models[WORKERS[1]] is not None,
+                      nativeWorkersVerified=all(model is not None for model in models.values()),
                       loadedArchive=True, mismatchedImageRejected=True, archiveSha256=checksum(archive),
                       runtimeArchiveSha256=checksum(args.archive))
     print(json.dumps(report, sort_keys=True))

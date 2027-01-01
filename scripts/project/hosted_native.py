@@ -32,6 +32,10 @@ ROCKET_PROTOCOL = {
     "definition.proto": "060a2ff553216ccaeab4b9a0331ce3a28cd8a60c",
     "service.proto": "b58ac41c936e098bc337295beb7bea14359485ec",
 }
+ROCKET_PROTOCOL_LINKS = {
+    PurePosixPath("cpp/proto/apache/rocketmq/v2") / name: "../../../../../protos/apache/rocketmq/v2/" + name
+    for name in ROCKET_PROTOCOL
+}
 ARCHIVE_HOSTS = {"github.com", "release-assets.githubusercontent.com", "codeload.github.com",
                  "raw.githubusercontent.com"}
 ONNX_FIXTURE_COMMIT = "1d67be30e5b1ed0c264f6f41c598f85157e8288b"
@@ -80,18 +84,31 @@ def download(url, archive, limit, expected=None, opener=None):
     return {"bytes": total, "sha256": digest}
 
 
-def extract(archive, destination):
+def extract(archive, destination, *, detached_links=None):
     """Unpack one archive root, allowing only relative links to sibling library files."""
     roots = set()
     paths = {}
+    seen_paths = set()
+    skipped_links = set()
+    detached_links = detached_links or {}
     size = 0
     with tarfile.open(archive, "r:*") as bundle:
         for item in bundle:
             path = PurePosixPath(item.name)
             if (not path.parts or path.is_absolute() or {"..", ".git"}.intersection(path.parts)
-                    or any(char in item.name for char in "\\:\x00\r\n") or path in paths):
+                    or any(char in item.name for char in "\\:\x00\r\n") or path in seen_paths):
                 raise ValueError("Invalid or repeated Native SDK archive path")
+            seen_paths.add(path)
             roots.add(path.parts[0])
+            size += item.size
+            if len(seen_paths) > 20000 or size > 512 * 1024**2 or len(roots) != 1:
+                raise ValueError("Native SDK archive exceeds its entry, size or layout bounds")
+            relative = PurePosixPath(*path.parts[1:])
+            if relative in detached_links:
+                if not item.issym() or item.linkname != detached_links[relative]:
+                    raise ValueError("RocketMQ protocol link differs from its fixed source commit")
+                skipped_links.add(relative)
+                continue
             if not (item.isfile() or item.isdir() or item.issym()):
                 raise ValueError("Unsupported Native SDK archive member")
             if item.issym() and (
@@ -100,10 +117,9 @@ def extract(archive, destination):
                 or not re.fullmatch(r"[A-Za-z0-9._+-]+\.so(?:\.[0-9]+)*", item.linkname)
             ):
                 raise ValueError("Native SDK link must target a sibling shared library")
-            size += item.size
             paths[path] = item
-            if len(paths) > 20000 or size > 512 * 1024**2 or len(roots) != 1:
-                raise ValueError("Native SDK archive exceeds its entry, size or layout bounds")
+        if skipped_links != detached_links.keys():
+            raise ValueError("Fixed RocketMQ protocol link set is incomplete")
         if not paths or any(
             parent in paths and not paths[parent].isdir()
             for path in paths for parent in path.parents
@@ -186,7 +202,8 @@ def prepare(root, report):
                                               archive, 32 * 1024**2)
         report["archives"][name]["commit"] = commit
         report["stage"] = "extract-" + name
-        sources.append(extract(archive, root / name))
+        sources.append(extract(archive, root / name,
+                               detached_links=ROCKET_PROTOCOL_LINKS if name == "rocketmq-clients" else None))
     report["stage"] = "build-rocketmq"
     prefixes["rocketmq"] = root / "rocketmq-install"
     prepare_rocket_clients(*sources, prefixes["rocketmq"], root / "rocketmq-build")
