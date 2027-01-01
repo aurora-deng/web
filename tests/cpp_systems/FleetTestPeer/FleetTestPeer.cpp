@@ -104,14 +104,20 @@ grpc::Status loseAcceptanceEcho(v1::Fleet::Stub& stub, const char* robot, Sqlite
     while (stream->Write(frame) && stream->Read(&response)) {
         if (response.has_command()) {
             edge.stage(decode(response.command()));
-            encode(*edge.pendingReceipt(), *frame.mutable_receipt());
+            const auto receipt = edge.pendingReceipt();
+            require(receipt.has_value() && receipt->phase == Phase::accepted, "test peer has no pending acceptance");
+            encode(*receipt, *frame.mutable_receipt());
             require(stream->Write(frame), "test peer did not send ACCEPTED");
-            // The parent kills this process after the coordinator commits
-            // acceptance. The echo stays unread in the abandoned stream.
-            std::cout << "ACCEPTED_SENT" << std::endl;
-            std::this_thread::sleep_for(3s);
-            context.TryCancel();
-            stream->Finish();
+            require(stream->WritesDone(), "test peer could not close its write side");
+            require(stream->Read(&response) && response.version() == protocolVersion && response.has_confirmed(),
+                    "coordinator did not confirm acceptance");
+            const auto echoed = decode(response.confirmed());
+            require(echoed.taskId == receipt->taskId && echoed.epoch == receipt->epoch &&
+                        echoed.phase == receipt->phase && echoed.outcome == receipt->outcome,
+                    "coordinator confirmed another receipt");
+            // Discard the echo before edge.confirm() so restart must replay the pending receipt.
+            require(!stream->Read(&response), "test peer received an unexpected response");
+            require(stream->Finish().ok(), "test peer could not drain its stream");
             return grpc::Status::OK;
         }
         frame.mutable_heartbeat();

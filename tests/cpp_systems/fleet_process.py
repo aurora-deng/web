@@ -104,15 +104,12 @@ class Lab:
     def drop_acceptance_echo(self, task_id):
         env = dict(self.env, NEBULA_FLEET_ROBOT_TOKEN=self.robots["alpha"])
         peer, log = self.spawn(self.args.peer, self.address, "alpha", "alpha.sqlite", env=env)
-
-        def accepted():
-            if peer.poll() is not None:
-                raise AssertionError(f"fault peer stopped before acceptance was lost: {log.read_text(encoding='utf-8')}")
-            task = self.call("status", task_id)
-            return task if task["phase"] == "accepted" else None
-
-        task = wait_until(accepted, f"{task_id} to persist acceptance")
-        self.stop(peer)
+        if peer.wait(timeout=10) != 0:
+            raise AssertionError(f"fault peer failed to discard confirmed acceptance: {log.read_text(encoding='utf-8')}")
+        task = self.call("status", task_id)
+        assert task["phase"] == "accepted", task
+        assert ledger_rows(self.directory / "alpha.sqlite",
+                           "SELECT reported, starts FROM inbox WHERE task_id = ?", (task_id,)) == [(0, 0)]
         return task
 
     def call(self, *command, denied=False, credential=None):
@@ -150,11 +147,11 @@ class Lab:
         return json.loads(result.stdout), result.stderr
 
 
-def ledger_rows(path, query):
+def ledger_rows(path, query, parameters=()):
     # The owning process must have stopped before opening its private ledger.
     connection = sqlite3.connect(path)
     try:
-        return connection.execute(query).fetchall()
+        return connection.execute(query, parameters).fetchall()
     finally:
         connection.close()
 
