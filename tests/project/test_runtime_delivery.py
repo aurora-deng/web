@@ -33,6 +33,29 @@ class Delivery(unittest.TestCase):
         for file in ('webserver',*WORKERS.values()):
             path=self.root/file;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(b'fixture-program')
 
+    def test_native_genai_requires_the_selected_runtime_even_when_ldd_reports_no_missing_libraries(self):
+        self.fixture()
+        onnx = (self.root / 'onnx-sdk' / 'libonnxruntime.so.1').resolve()
+        sherpa = (self.root / 'speech-sdk' / 'libonnxruntime.so.1').resolve()
+        with (self.root / 'CMakeCache.txt').open('a') as cache:
+            cache.write(f'\nWEBSERVER_ONNX_RUNTIME_LIBRARY:FILEPATH={onnx}\n')
+
+        for selected, should_pass in ((onnx, True), (None, False), (sherpa, False)):
+            def resolve(path):
+                candidate = sherpa if path.name == 'function3-tts-worker' else selected
+                return {'checked': True, 'resolved': True, 'dependencies': [] if candidate is None else [
+                    {'soname': 'libonnxruntime.so.1', 'path': str(candidate)},
+                ]}
+
+            with self.subTest(selected=selected), patch('runtime_inventory.linkage', side_effect=resolve):
+                report = inventory(self.root, 'native', {})
+                self.assertEqual(report['passed'], should_pass)
+                if not should_pass:
+                    self.assertEqual(report['buildProblems'], [
+                        'selected ONNX Runtime not resolved: webserver',
+                        'selected ONNX Runtime not resolved: webserver-onnx-worker',
+                    ])
+
     def test_runtime_image_pairing_rejects_another_build_of_the_same_revision(self):
         release = self.root / 'release'
         release.mkdir()

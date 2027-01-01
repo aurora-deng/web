@@ -47,6 +47,15 @@ def linkage(path):
             'missing':missing,'dependencies':dependencies}
 
 
+def uses_selected_onnx_runtime(link, library):
+    if not library:
+        return False
+    # These are the Linux names that GenAI can reuse through dlopen(RTLD_NOLOAD).
+    resolved = {Path(dependency['path']) for dependency in link.get('dependencies', [])
+                if dependency['soname'] in ('libonnxruntime.so', 'libonnxruntime.so.1')}
+    return resolved == {Path(library).resolve()}
+
+
 def inventory(build,profile,environment=None,check_linkage=True):
     build=Path(build).resolve();env=os.environ if environment is None else environment
     cache=cache_values(build/'CMakeCache.txt');problems=[]
@@ -70,6 +79,9 @@ def inventory(build,profile,environment=None,check_linkage=True):
             problems.append('runtime linkage was not checked: '+relative)
         if link.get('checked') and not link.get('resolved'):
             problems.append('unresolved runtime libraries: '+relative)
+        if (profile == 'native' and name in ('server', 'onnx') and link.get('resolved')
+                and not uses_selected_onnx_runtime(link, cache.get('WEBSERVER_ONNX_RUNTIME_LIBRARY'))):
+            problems.append('selected ONNX Runtime not resolved: '+relative)
         binaries[name]={'path':relative,'sha256':digest(path),'linkage':link}
     configured={key:bool(env.get(key)) for key in ('WEB_PHASE11_DATABASE','WEB_PHASE11_TOKEN_KEY_FILE',
         'WEB_PHASE11_ONNX_MODEL_ROOT','WEB_PHASE11_ONNX_GRPC_TARGET','WEB_FUNCTION3_TTS_WORKER',

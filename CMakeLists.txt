@@ -349,9 +349,18 @@ if(WEBSERVER_ENABLE_PHASE11)
         target_include_directories(webserver_ai PUBLIC
             ${WEBSERVER_ONNX_RUNTIME_INCLUDE_DIR}
             ${WEBSERVER_ONNX_GENAI_INCLUDE_DIR})
+        set(onnx_runtime_link ${WEBSERVER_ONNX_RUNTIME_LIBRARY})
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            # GenAI loads ORT via dlopen. Retain the approved runtime as a direct
+            # ELF dependency so the loader and offline packaging both see it.
+            set(onnx_runtime_link
+                "-Wl,--push-state,--no-as-needed"
+                ${WEBSERVER_ONNX_RUNTIME_LIBRARY}
+                "-Wl,--pop-state")
+        endif()
         target_link_libraries(webserver_ai PUBLIC
             ${WEBSERVER_ONNX_GENAI_LIBRARY}
-            ${WEBSERVER_ONNX_RUNTIME_LIBRARY}
+            ${onnx_runtime_link}
             OpenSSL::Crypto)
         target_compile_definitions(webserver_ai PUBLIC WEBSERVER_HAS_ONNX_GENAI=1)
 
