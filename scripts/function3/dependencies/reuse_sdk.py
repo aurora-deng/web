@@ -24,7 +24,7 @@ for entry in manifest:
     target=source/entry['path']
     assert target.resolve().is_relative_to(source.resolve())
     actual=sha(target)
-    if actual==entry['installedSourceSha256']:states.append('patched')
+    if actual in (entry['installedSourceSha256'], entry.get('installedLfSha256')):states.append('patched')
     elif actual==entry['upstreamSha256']:states.append('upstream')
     else:raise RuntimeError('Different SDK source; preserved without modification: '+str(target))
 if set(states)=={'upstream'}:
@@ -33,7 +33,7 @@ if set(states)=={'upstream'}:
     subprocess.run(['git','apply',str(patch)],cwd=source,check=True)
 elif set(states)!={'patched'}:
     raise RuntimeError('Mixed SDK source states; inspect before proceeding')
-for entry in manifest:assert sha(source/entry['path'])==entry['installedSourceSha256']
+for entry in manifest:assert sha(source/entry['path']) in (entry['installedSourceSha256'], entry.get('installedLfSha256'))
 # Protocol definitions come from the separately approved, already present source.
 for name in ('admin.proto','definition.proto','service.proto'):
     target=source/'cpp/proto/apache/rocketmq/v2'/name

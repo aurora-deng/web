@@ -533,7 +533,10 @@ if(WEBSERVER_ENABLE_GRPC)
     # 与 gRPC 官方 C++ 示例一致，要求已安装的 CMake package，并使用 protoc
     # 与 grpc_cpp_plugin 在构建目录生成代码，不提交生成文件。
     set(protobuf_MODULE_COMPATIBLE TRUE)
-    find_package(Protobuf CONFIG REQUIRED)
+    find_package(Protobuf CONFIG QUIET)
+    if(NOT Protobuf_FOUND)
+        find_package(Protobuf MODULE REQUIRED)
+    endif()
     find_package(gRPC CONFIG REQUIRED)
     include("${PROJECT_SOURCE_DIR}/cmake/GrpcTlsCompatibility.cmake")
     webserver_require_compatible_grpc_tls()

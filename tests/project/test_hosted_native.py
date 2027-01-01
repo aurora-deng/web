@@ -110,6 +110,14 @@ class NativeDependencies(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checksum mismatch"):
             program_identity(self.root, "speech-worker")
 
+    def test_fifo_policy_manifest_has_exact_lf_and_legacy_crlf_identities(self):
+        patches = ROOT / "scripts/function3/dependencies/patches"
+        manifest = json.loads((patches / "SdkCompatibility/rocketmq-sdk-compat.json").read_text())
+        entry = next(row for row in manifest if row["path"] == "cpp/source/rocketmq/FifoProducerPartition.cpp")
+        lf = (patches / "FifoProducerPartition/FifoProducerPartition.cpp").read_bytes().replace(b"\r\n", b"\n")
+        self.assertEqual(hashlib.sha256(lf).hexdigest(), entry["installedLfSha256"])
+        self.assertEqual(hashlib.sha256(lf.replace(b"\n", b"\r\n")).hexdigest(), entry["installedSourceSha256"])
+
     def test_changed_onnx_test_fixture_stops_before_patching_or_downloading_speech(self):
         def altered_download(_url, output, _limit):
             output.write_bytes(b"synthetic unopened fixture")

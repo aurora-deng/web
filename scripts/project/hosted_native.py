@@ -144,19 +144,24 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def prepare_rocket_clients(source, protocols, prefix, build, run=subprocess.run):
+def prepare_rocket_clients(source, protocols, prefix, build, checkpoint, run=subprocess.run):
     patch_dir = ROOT / "scripts/function3/dependencies/patches/SdkCompatibility"
     manifest = json.loads((patch_dir / "rocketmq-sdk-compat.json").read_text(encoding="utf-8"))
+    checkpoint("rocketmq-upstream-checksums")
     for row in manifest:
         if digest(source / row["path"]) != row["upstreamSha256"]:
             raise ValueError("RocketMQ upstream source differs from the reviewed patch")
     patch = patch_dir / "rocketmq-sdk-compat.patch"
+    checkpoint("rocketmq-apply-patch")
     run(["git", "-c", "init.templateDir=", "init", "--quiet"], cwd=source, check=True, timeout=20)
     run(["git", "apply", "--check", str(patch)], cwd=source, check=True, timeout=20)
     run(["git", "apply", str(patch)], cwd=source, check=True, timeout=20)
+    checkpoint("rocketmq-installed-checksums")
     for row in manifest:
-        if digest(source / row["path"]) != row["installedSourceSha256"]:
+        expected = row.get("installedLfSha256", row["installedSourceSha256"])
+        if digest(source / row["path"]) != expected:
             raise ValueError("RocketMQ patched source differs from the reviewed policy")
+    checkpoint("rocketmq-fixed-protocols")
     target = source / "cpp/proto/apache/rocketmq/v2"
     target.mkdir(parents=True, exist_ok=True)
     for name, commit_blob in ROCKET_PROTOCOL.items():
@@ -170,10 +175,20 @@ def prepare_rocket_clients(source, protocols, prefix, build, run=subprocess.run)
                 raise ValueError("RocketMQ client archive contains a different protocol file")
         else:
             shutil.copyfile(original, target / name)
+    # Ubuntu publishes the protobuf development files via CMake's FindProtobuf.
+    # Keep the reviewed SDK sources exact and adapt its config-only lookup in the job directory.
+    protobuf_config = build.parent / "protobuf-package"
+    protobuf_config.mkdir()
+    (protobuf_config / "protobuf-config.cmake").write_text(
+        "find_package(Protobuf MODULE REQUIRED)\n", encoding="ascii")
+    checkpoint("rocketmq-configure")
     run(["cmake", "-S", str(source / "cpp"), "-B", str(build), "-DCMAKE_BUILD_TYPE=Release",
          "-DBUILD_EXAMPLES=OFF", "-DBUILD_TESTS=OFF", "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
-         "-DCMAKE_INSTALL_LIBDIR=lib", f"-DCMAKE_INSTALL_PREFIX={prefix}"], check=True, timeout=120)
+         "-DCMAKE_INSTALL_LIBDIR=lib", f"-DCMAKE_INSTALL_PREFIX={prefix}",
+         f"-Dprotobuf_DIR={protobuf_config}"], check=True, timeout=120)
+    checkpoint("rocketmq-build")
     run(["cmake", "--build", str(build), "--parallel", "2"], check=True, timeout=780)
+    checkpoint("rocketmq-install")
     run(["cmake", "--install", str(build)], check=True, timeout=60)
     policy = prefix / "share/function3-sdk-policy.json"
     policy.parent.mkdir(parents=True, exist_ok=True)
@@ -204,9 +219,9 @@ def prepare(root, report):
         report["stage"] = "extract-" + name
         sources.append(extract(archive, root / name,
                                detached_links=ROCKET_PROTOCOL_LINKS if name == "rocketmq-clients" else None))
-    report["stage"] = "build-rocketmq"
     prefixes["rocketmq"] = root / "rocketmq-install"
-    prepare_rocket_clients(*sources, prefixes["rocketmq"], root / "rocketmq-build")
+    prepare_rocket_clients(*sources, prefixes["rocketmq"], root / "rocketmq-build",
+                           lambda stage: report.update(stage=stage))
     cache = root / "native-cache.cmake"
     names = {"onnx": "ONNX_RUNTIME", "genai": "ONNX_GENAI", "sherpa": "SHERPA", "rocketmq": "ROCKETMQ"}
     cache.write_text("".join(

@@ -32,7 +32,8 @@
   {
     "path": "cpp/source/rocketmq/FifoProducerPartition.cpp",
     "upstreamSha256": "fd641a5604d7ce06c2d71e0f449423af4b97882e5b66fe8ab03e5c25ed8d3e73",
-    "installedSourceSha256": "3a1b31b6ccc31af5b178c7c92451caa5ad5c4dcd9861b3484b3f3ca73187f14e"
+    "installedSourceSha256": "3a1b31b6ccc31af5b178c7c92451caa5ad5c4dcd9861b3484b3f3ca73187f14e",
+    "installedLfSha256": "d4a7acaab1e24bd1a00f2baca1f299c9175813480f7f5745db3c59cdcb3470de"
   },
   {
     "path": "cpp/source/rocketmq/include/ClientImpl.h",
