@@ -219,7 +219,8 @@ def main():
             return state['tools'][0]
 
         matlab = discover('matlab', 'polynomial')
-        matlab_available = matlab.get('available') is True
+        # Native discovery omits the field for ready tools and sets it to false for missing prerequisites.
+        matlab_available = matlab.get('available', True) is True
         if not matlab_available:
             checked(matlab.get('available') is False and 'MATLAB Engine' in matlab.get('unavailableReason', '')
                     and str(run) not in matlab['unavailableReason'], 'matlab_native_dependency_message')
@@ -233,7 +234,7 @@ def main():
                 'matlab_missing_dependency_has_no_grant_or_task')
 
         public = discover('public-page', 'collect_public_page')
-        checked(public.get('available') is True, 'public_page_builtin_available')
+        checked(public.get('available', True) is True, 'public_page_builtin_available')
         identity = {'server': 'public-page', 'tool': 'collect_public_page'}
         # The only candidate address belongs to the synthetic peer in this test.
         preview = {**identity, 'arguments': {
