@@ -621,6 +621,12 @@ if(WEBSERVER_ENABLE_GRPC)
         target_link_libraries(webserver-onnx-worker PRIVATE
             webserver_phase11_grpc_onnx)
 
+        if(BUILD_TESTING)
+            add_executable(nebula_onnx_worker_probe
+                tests/function3/integration/OnnxWorkerProbe/OnnxWorkerProbe.cpp)
+            target_link_libraries(nebula_onnx_worker_probe PRIVATE webserver_grpc)
+        endif()
+
         target_compile_definitions(webserver PRIVATE
             WEBSERVER_HAS_PHASE11_GRPC_ONNX=1)
         target_link_libraries(webserver PRIVATE

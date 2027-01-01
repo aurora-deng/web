@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -50,6 +51,16 @@ class HostedPreflight(unittest.TestCase):
             self.assertEqual([call.args[0][-1] for call in command.call_args_list], ['grpc++', 'protobuf', 'sqlite3'])
             command.return_value.returncode = 1
             self.assertFalse(hosted.collect('fleet', {})['passed'])
+
+    def test_native_runner_checks_disk_and_tools_without_assuming_installed_sdks(self):
+        usage = SimpleNamespace(free=10 * 1024**3)
+        with patch.object(hosted.sys, 'platform', 'linux'), patch.object(hosted.shutil, 'which', return_value='/fixture/tool'), \
+                patch.object(hosted.shutil, 'disk_usage', return_value=usage), patch.object(hosted.subprocess, 'run') as command:
+            result = hosted.collect('native-runner', {})
+        self.assertTrue(result['passed'])
+        self.assertTrue(result['checks']['docker'])
+        self.assertEqual(result['prerequisiteStates'], {})
+        command.assert_not_called()
 
     def test_windows_explicit_roots_do_not_leak_in_result(self):
         env = {'WEB_CI_BOOST_ROOT': '/private/fixture/boost', 'WEB_CI_WEBVIEW2_SDK_ROOT': '/private/fixture/sdk'}

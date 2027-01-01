@@ -23,6 +23,7 @@
       "inputs": {
         "run_business": "boolean",
         "run_native": "boolean",
+        "run_native_models": "boolean",
         "run_fleet": "boolean",
         "run_windows": "boolean",
         "run_centos": "boolean",

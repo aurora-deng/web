@@ -25,6 +25,12 @@ def collect(lane, environment=None):
             and '#define BOOST_VERSION 109200' in (Path(boost) / 'boost/version.hpp').read_text(encoding='utf-8'))
         checks['webview2-sdk'] = bool(sdk and all((Path(sdk) / name).is_file() for name in
             ('build/native/include/WebView2.h', 'build/native/x64/WebView2Loader.dll', 'Microsoft.Web.WebView2.nuspec')))
+    elif lane == "native-runner":
+        checks["linux"] = sys.platform.startswith("linux")
+        for tool in ("git", "ctest", "docker", "pkg-config"):
+            checks[tool] = bool(shutil.which(tool))
+        resources["freeDiskBytes"] = shutil.disk_usage(ROOT).free
+        checks["native-disk-budget"] = resources["freeDiskBytes"] >= 8 * 1024**3
     else:
         checks['linux'] = sys.platform.startswith('linux')
         pkg = shutil.which('pkg-config')
@@ -35,7 +41,7 @@ def collect(lane, environment=None):
             checks[package] = bool(pkg and subprocess.run([pkg, '--exists', package], timeout=15,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0)
         if lane == 'native':
-            for name in ('ONNX', 'SHERPA', 'ROCKETMQ'):
+            for name in ('ONNX', 'GENAI', 'SHERPA', 'ROCKETMQ'):
                 prefix = env.get('WEB_CI_' + name + '_ROOT')
                 key = name.lower() + '-sdk-root'
                 checks[key] = bool(prefix and (Path(prefix) / 'include').is_dir()
@@ -64,7 +70,7 @@ def collect(lane, environment=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--lane', choices=('windows', 'native', 'fleet'), required=True)
+    parser.add_argument('--lane', choices=('windows', 'native-runner', 'native', 'fleet'), required=True)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     if os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted':

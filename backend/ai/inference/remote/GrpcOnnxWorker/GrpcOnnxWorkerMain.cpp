@@ -6,7 +6,7 @@
 #include <pthread.h>
 #include <signal.h>
 
-#include <cerrno>
+#include <charconv>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -16,6 +16,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace
 {
@@ -25,14 +26,14 @@ std::size_t environmentSize(const char *name, std::size_t fallback,
 {
     const char *raw = std::getenv(name);
     if (!raw) return fallback;
-    char *end = nullptr;
-    errno = 0;
-    const auto value = std::strtoull(raw, &end, 10);
-    if (errno != 0 || end == raw || *end != '\0' ||
+    const std::string_view input(raw);
+    std::size_t value{};
+    const auto [end, error] = std::from_chars(input.data(), input.data() + input.size(), value);
+    if (error != std::errc{} || end != input.data() + input.size() ||
         value < minimum || value > maximum)
         throw std::invalid_argument(std::string(name) +
                                     " is outside the allowed range");
-    return static_cast<std::size_t>(value);
+    return value;
 }
 
 bool environmentFlag(const char *name)

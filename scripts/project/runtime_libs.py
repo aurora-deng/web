@@ -16,6 +16,12 @@ PROGRAMS = (
     "fleet/nebula_fleet_ctl",
     "fleet/nebula_fleet_agent",
 )
+PROGRAMS_BY_ROLE = {
+    "web": PROGRAMS[:1],
+    "fleet": PROGRAMS[1:],
+    "onnx-worker": ("workers/webserver-onnx-worker",),
+    "speech-worker": ("workers/function3-tts-worker",),
+}
 LOADER = "ld-linux-x86-64.so.2"
 PROGRAM_SET_LABEL = "org.nebula.runtime.program-set-sha256"
 
@@ -52,10 +58,10 @@ def libraries(binary):
 
 def program_identity(root, role):
     """Bind the role to the actual compiled files, even across builds of the same revision."""
-    if role not in ("web", "fleet"):
+    if role not in PROGRAMS_BY_ROLE:
         raise ValueError("Invalid runtime role")
     manifest = json.loads((root / "release.json").read_text(encoding="utf-8"))
-    programs = PROGRAMS[:1] if role == "web" else PROGRAMS[1:]
+    programs = PROGRAMS_BY_ROLE[role]
     revision = manifest.get("revision")
     if not isinstance(revision, str) or not re.fullmatch(r"[a-f0-9]{40}", revision):
         raise ValueError("Invalid runtime source revision")
@@ -88,7 +94,7 @@ def prepare(root, output, role="web", image=None):
         verify_image(image, role, program_set)
     sources = {}
     hashes = {}
-    programs = PROGRAMS[:1] if role == "web" else PROGRAMS[1:]
+    programs = PROGRAMS_BY_ROLE[role]
     for program in programs:
         binary = root / program
         for name, source in libraries(binary).items():
@@ -115,7 +121,7 @@ def prepare(root, output, role="web", image=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True, help="Extracted, verified NEBULA Linux release")
-    parser.add_argument("--role", choices=("web", "fleet"), default="web")
+    parser.add_argument("--role", choices=PROGRAMS_BY_ROLE, default="web")
     parser.add_argument("--output", type=Path, required=True, help="New mount directory for local libraries")
     parser.add_argument("--image", help="Verify a local Docker image against this role's compiled programs")
     args = parser.parse_args()

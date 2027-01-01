@@ -52,6 +52,12 @@ class Acceptance(unittest.TestCase):
         self.results['native-preflight']['result'] = 'success'
         self.assertFalse(self.check('workflow_dispatch', {'run_native': True})['passed'])
 
+    def test_native_model_selection_requires_the_native_lane(self):
+        self.assertFalse(self.check('workflow_dispatch', {'run_native_models': True})['passed'])
+        self.results['native-preflight']['result'] = 'success'
+        self.results['native']['result'] = 'success'
+        self.assertTrue(self.check('workflow_dispatch', {'run_native_models': True, 'run_native': True})['passed'])
+
     def test_business_is_automatic_and_fleet_still_requires_dispatch(self):
         self.assertTrue(self.check('workflow_dispatch', {'run_business': False})['passed'])
         self.assertFalse(self.check('workflow_dispatch', {'run_fleet': True})['passed'])

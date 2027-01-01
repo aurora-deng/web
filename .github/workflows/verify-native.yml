@@ -15,34 +15,58 @@ jobs:
     environment: isolated-ci
     timeout-minutes: 45
     env:
-      PG_PREFIX: ${{ vars.WEB_CI_POSTGRES_PREFIX }}
-      NATIVE_CACHE: ${{ vars.WEB_CI_NATIVE_CACHE }}
-      WEB_CI_ONNX_ROOT: ${{ vars.WEB_CI_ONNX_ROOT }}
-      WEB_CI_SHERPA_ROOT: ${{ vars.WEB_CI_SHERPA_ROOT }}
-      WEB_CI_ROCKETMQ_ROOT: ${{ vars.WEB_CI_ROCKETMQ_ROOT }}
       CI_BUILD: build/ci-native-${{ github.run_id }}-${{ github.run_attempt }}
       CI_DELIVERY: build/ci-native-delivery-${{ github.run_id }}-${{ github.run_attempt }}
+      CI_NATIVE_SDK: build-function3/ci-native-sdk-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Fail promptly on missing native dependencies without installing
+      - name: Prepare reviewed Ubuntu build dependencies in this job
+        run: python3 scripts/project/hosted_business.py --install-approved
+      - name: Prepare reviewed gRPC and Protobuf dependencies in this job
+        shell: bash
+        run: |
+          python3 scripts/project/ci_resource_guard.py python3 scripts/project/hosted_fleet.py --install-approved
+          printf 'NEBULA_CI_BASELINE_FREE=%s\n' "$NEBULA_CI_BASELINE_FREE" >> "$GITHUB_ENV"
+      - name: Prepare fixed native SDKs without models
+        run: python3 scripts/project/ci_resource_guard.py python3 scripts/project/hosted_native.py --install-approved --directory "$CI_NATIVE_SDK"
+      - name: Verify the installed native prerequisites
         run: python3 scripts/project/hosted_preflight.py --lane native --output build-function3/native-preflight.json
+      - name: Prepare the explicitly selected test fixtures
+        if: github.event.inputs.run_native_models == 'true'
+        run: python3 scripts/project/ci_resource_guard.py python3 scripts/project/hosted_native.py --approved-fixtures --directory "${CI_NATIVE_SDK}-models"
       - name: Native build and real isolated regression
         shell: bash
         run: |
-          python3 scripts/project/reproduce.py native --build-dir "$CI_BUILD" \
-            --postgres-prefix "${PG_PREFIX:?Configure the existing PostgreSQL prefix}" \
-            --initial-cache "${NATIVE_CACHE:?Configure the installed dependency cache}"
-          python3 scripts/project/package_release.py --revision "$GITHUB_SHA" package \
+          python3 scripts/project/ci_resource_guard.py python3 scripts/project/reproduce.py native --build-dir "$CI_BUILD" \
+            --postgres-prefix "${PG_PREFIX:?PostgreSQL prefix is required}" \
+            --initial-cache "${NATIVE_CACHE:?The prepared SDK cache is required}" --curl-root /usr --sodium-prefix /usr
+          python3 scripts/project/ci_resource_guard.py python3 scripts/project/package_release.py --revision "$GITHUB_SHA" package \
             --build "$CI_BUILD" --output "$CI_DELIVERY"
-          python3 scripts/project/package_release.py --revision "$GITHUB_SHA" verify \
+          (cd "$CI_DELIVERY" && sha256sum --check SHA256SUMS)
+          python3 scripts/project/ci_resource_guard.py python3 scripts/project/package_release.py --revision "$GITHUB_SHA" verify \
             "$CI_DELIVERY"/nebula-linux-*.tar.gz --postgres-prefix "$PG_PREFIX"
+      - name: Re-import and verify both Native Worker images offline
+        shell: bash
+        run: |
+          model_args=()
+          if [[ '${{ github.event.inputs.run_native_models }}' == 'true' ]]; then
+            model_args=(--onnx-fixture "${WEB_CI_ONNX_FIXTURE:?Missing ONNX fixture}" --speech-fixture "${WEB_CI_SPEECH_FIXTURE:?Missing speech fixture}")
+          fi
+          python3 scripts/project/ci_resource_guard.py python3 scripts/project/native_worker_docker.py \
+            "$CI_DELIVERY"/nebula-linux-*.tar.gz --probe "$CI_BUILD/nebula_onnx_worker_probe" \
+            --output "$CI_DELIVERY/workers-docker" --tag "function382-${GITHUB_SHA:0:12}-${GITHUB_RUN_ATTEMPT}" "${model_args[@]}"
+          (cd "$CI_DELIVERY/workers-docker" && sha256sum *.tar.gz > SHA256SUMS && sha256sum --check SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: native-evidence-${{ github.run_attempt }}
           path: |
+            build-function3/hosted-business-preflight.json
+            build-function3/hosted-fleet-dependencies.json
+            build-function3/hosted-native-dependencies.json
+            build-function3/hosted-native-fixtures.json
             build-function3/native-preflight.json
             ${{ env.CI_BUILD }}/reproduction.json
             ${{ env.CI_BUILD }}/ctest.xml

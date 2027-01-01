@@ -22,3 +22,19 @@ COPY fleet/ /app/
 USER 10001:10001
 ENTRYPOINT ["/runtime/ld-linux-x86-64.so.2", "--library-path", "/runtime"]
 CMD ["/app/nebula_fleet_ctl"]
+
+FROM scratch AS onnx-worker
+ARG NEBULA_REVISION
+LABEL org.opencontainers.image.revision="${NEBULA_REVISION}" \
+      org.opencontainers.image.title="NEBULA ONNX Worker"
+COPY onnx-worker/ /app/
+USER 10001:10001
+ENTRYPOINT ["/runtime/ld-linux-x86-64.so.2", "--library-path", "/runtime", "/app/webserver-onnx-worker"]
+
+FROM scratch AS speech-worker
+ARG NEBULA_REVISION
+LABEL org.opencontainers.image.revision="${NEBULA_REVISION}" \
+      org.opencontainers.image.title="NEBULA Speech Worker"
+COPY speech-worker/ /app/
+USER 10001:10001
+ENTRYPOINT ["/runtime/ld-linux-x86-64.so.2", "--library-path", "/runtime", "/app/function3-tts-worker"]

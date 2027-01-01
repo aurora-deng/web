@@ -1,6 +1,6 @@
 # Native / Fleet 托管依赖接续方案
 
-状态：**第一阶段已按用户对具体两项方案的继续指令接续；安装与真实进程结果以本轮托管报告为准**。全部安装限于一次性 GitHub Ubuntu 24.04 x64 Runner。Windows 与原 VM 不安装 SDK，不改系统、代理、防火墙或原数据库；不下载模型、用户声音样本或视频素材。第二阶段 Native SDK 尚未准入。
+状态：Fleet 已有托管运行证据。Native 已准备接入代码和离线回归，固定 SDK 准入及真实执行以本轮批准和托管报告为准。全部新增依赖限于一次性 GitHub Ubuntu 24.04 x64 Runner。原 VM 继续用于最终验收。
 
 ## 第一阶段：Fleet gRPC
 
@@ -20,7 +20,7 @@
 
 ## 第二阶段：Native SDK（独立准入）
 
-源码已有开关和 SDK 获取脚本，当前托管作业却只有检查、没有所需初始配置。需要在新作业中复用已批准的 PostgreSQL、sodium、curl、HTTP/2 事务，同时准备 SDK 前缀和 CMake 初始缓存。以下是官方发布资产的已核对元数据，尚未下载或执行：
+原托管作业只检查预装 SDK。新流程由早期关卡读取 Runner 工具与空间，再由真正编译的独立作业准备所需依赖。复用已批准的 PostgreSQL、sodium、curl、HTTP/2、gRPC 和 Protobuf 事务，由 `hosted_native.py` 在 `build-function3/ci-native-sdk-…` 中创建 SDK 前缀和 CMake 初始缓存。以下为本轮复核的官方资产元数据，尚未下载或执行。
 
 | SDK | 固定资产 | 压缩字节 | SHA-256 |
 |---|---|---:|---|
@@ -30,7 +30,18 @@
 
 来源为 Microsoft 的 ONNX Runtime / GenAI 和 k2-fsa 的 Sherpa ONNX 官方 GitHub Release。三包压缩合计 30,754,716 字节；展开大小与相互 ABI 兼容性尚未验证，不能声称安装后必然通过。
 
-RocketMQ C++ 5.1.1 继续使用项目已固定的 Apache 源码提交：clients `da8271b572b41b627bcbbdfb5b3310c0c5e4736b`，apis `bc8e1845a8b0a1b5ec828690324401a323244354`。还需先完成归档大小/摘要核验、离线依赖清单及既有兼容补丁的原文件摘要核对，才提供该阶段的最终安装事务。**第一阶段批准不授权第二阶段安装。**
+RocketMQ C++ 5.1.1 继续使用项目已锁定的 Apache 源码提交，clients 为 `da8271b572b41b627bcbbdfb5b3310c0c5e4736b`，apis 为 `bc8e1845a8b0a1b5ec828690324401a323244354`。每包最多 32 MiB，只从 GitHub 官方 codeload 获取。记录实际归档摘要，按项目记录核对补丁前后的 18 个文件，并用官方 Git 对象标识核对三份协议文件。SDK 关闭示例、第三方测试和依赖自动获取。整作业最多 45 分钟、临时增量上限 8 GiB，只新增作业专用目录。**第一阶段批准不授权第二阶段安装。**
+
+## 两个 Native Worker 的验收范围
+
+Native 包独立解包后，从同一份制品生成 ONNX、Speech 两个容器镜像。两者各自核对编译程序摘要和共享库，拒绝交叉配对。归档重导入后启动只读、无外网、无附加能力的容器。ONNX 运行真实本地 RPC，检查启动环境、数值范围、TLS 配置、鉴权、已授权的结构化响应和退出。Speech 检查无效语速、超长文本、缺失资料以及允许的边界。
+
+真正生成文字或音频需要显式传入独立作业中已核验的测试模型。驱动支持 `--onnx-fixture`、`--speech-fixture`，保存条件、数值和结果状态。无模型报告中的 `textGenerationVerified` 与 `speechSynthesisVerified` 为 false。
+
+`run_native_models` 默认关闭，且必须与 `run_native` 同时选择。所选作业验证两个模型的固定摘要后才挂入容器。模型、生成文字和生成音频均不进入制品，Speech 的模型用例单独使用 1024 MiB 容器内存上限。只在一次性 GitHub Ubuntu Runner 获取这两份公开夹具。
+
+- ONNX 候选使用 [Microsoft GenAI v0.17.0 的小型 CPU 测试模型](https://github.com/microsoft/onnxruntime-genai/tree/1d67be30e5b1ed0c264f6f41c598f85157e8288b/test/models/hf-internal-testing/tiny-random-gpt2-fp32)，5 个文件共 3,499,202 字节。使用合成提示，检查模型校验、流式输出和终态。测试专用对话模板应与下载物摘要分开记录。
+- [Sherpa 官方 Kokoro 同名归档](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models)当前资产为 147,082,503 字节，官方 SHA-256 为 `6ea79a9e7384721688b715d0fd4075a057559ca98e82b17760ead993918c777c`。项目原有校验固定 `a1e94694…`，两者按不同资产处理。原包可用时优先复用，使用新归档前需单独准入。语音测试使用合成文本和已有内置音色，只验证 PCM 格式、时长和音频样本，测试音频不进交付包或报告。
 
 ## Docker 完整验收
 

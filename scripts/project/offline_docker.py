@@ -134,7 +134,7 @@ def stage_context(release, context):
 
 
 @contextmanager
-def container(image, libraries, args, *, command_args=(), env=None):
+def container(image, libraries, args, *, command_args=(), env=None, memory="384m"):
     name = "nebula-release-" + secrets.token_hex(6)
     failure = None
     try:
@@ -143,7 +143,7 @@ def container(image, libraries, args, *, command_args=(), env=None):
         command("run", "--pull=never", "--detach", "--name", name,
                 "--label", "org.nebula.validation-owner=" + name,
                 "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
-                "--memory=384m", "--pids-limit=128", "--volume", f"{libraries}:/runtime:ro,Z",
+                f"--memory={memory}", "--pids-limit=128", "--volume", f"{libraries}:/runtime:ro,Z",
                 *args, image, *command_args, env=env)
         yield name
     except BaseException as error:

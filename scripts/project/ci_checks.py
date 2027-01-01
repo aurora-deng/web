@@ -58,6 +58,7 @@ def source_checks(report, observer_http):
         ('offlineDockerCleanup', 'tests/project/test_offline_docker_cleanup.py'),
         ('offlineDockerBoundaries', 'tests/project/test_docker_boundaries.py'),
         ('hostedFleet', 'tests/project/test_hosted_fleet.py'),
+        ('hostedNative', 'tests/project/test_hosted_native.py'),
         ('centosDependencies', 'tests/project/test_centos_dependency_gate.py'),
         ('toolUiContract', 'tests/project/test_tool_ui_contract.py'),
         ('boundaries', 'scripts/project/check_boundaries.py'),

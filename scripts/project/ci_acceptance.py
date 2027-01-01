@@ -21,6 +21,8 @@ def evaluate(catalog, results, event, inputs):
         inputs = {}
     if set(inputs) - set(entry['inputs']):
         errors.append('Unknown dispatch input')
+    if inputs.get('run_native_models') and not inputs.get('run_native'):
+        errors.append('Native model verification requires the Native lane')
     rows = []
     for name in sorted(expected):
         policy = lanes[name]
