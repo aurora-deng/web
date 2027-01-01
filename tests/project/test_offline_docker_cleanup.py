@@ -176,6 +176,73 @@ class DockerCleanup(unittest.TestCase):
                 {'name':'concurrent-idempotency', 'passed':False, 'failure':'BoundaryFailure',
                  'actualStatus':500, 'milliseconds':17}])
 
+    def complete_probe(self):
+        return {'schema': 1, 'passed': True, 'phase': 'complete', 'syntheticOnly': True,
+                'externalNetwork': False, 'checks': [
+                    {'name': name, 'passed': True} for name in sorted(docker.WEB_BOUNDARY_NAMES)]}
+
+    def test_incomplete_or_duplicate_web_checks_cannot_pass_even_with_success_flag(self):
+        valid = self.complete_probe()
+        self.assertEqual(len(valid['checks']), 50)
+        self.assertTrue(docker.complete_web_boundaries(valid))
+        for change in (
+            {'checks': []},
+            {'checks': valid['checks'][1:]},
+            {'checks': [valid['checks'][1], *valid['checks'][1:]]},
+            {'checks': [{'name': valid['checks'][0]['name'], 'passed': 1}, *valid['checks'][1:]]},
+            {'phase': 'resource-checks'},
+        ):
+            with self.subTest(field=next(iter(change))):
+                self.assertFalse(docker.complete_web_boundaries({**valid, **change}))
+
+    def test_reload_proves_both_delivery_tags_were_absent_and_restored(self):
+        images = {'web': 'nebula-web:fixture', 'fleet': 'nebula-fleet:fixture'}
+        builds = {name: tag + '-build-owned' for name, tag in images.items()}
+        ids = {'web': 'sha256:' + 'a' * 64, 'fleet': 'sha256:' + 'b' * 64}
+        original_tags = {tag: ids[name] for refs in (images, builds) for name, tag in refs.items()}
+        for result in ('restored', 'no-op-import', 'changed-before-removal', 'wrong-import-id'):
+            with self.subTest(result=result), tempfile.TemporaryDirectory() as folder:
+                tags = original_tags.copy()
+                artifact = Path(folder) / 'fixture.tar.gz'
+                removed = []
+
+                def save(destination, references):
+                    self.assertEqual(destination, artifact)
+                    self.assertEqual(list(references), list(images.values()))
+                    if result == 'changed-before-removal':
+                        tags[images['fleet']] = 'sha256:' + 'c' * 64
+
+                def commands(*args, **kwargs):
+                    if args[:2] == ('image', 'inspect'):
+                        return tags[args[-1]]
+                    if args[:2] == ('image', 'ls'):
+                        tag = args[3].removeprefix('reference=')
+                        return tag if tag in tags else ''
+                    if args[:2] == ('image', 'rm'):
+                        self.assertEqual(args[2], '--no-prune')
+                        removed.append(args[3])
+                        tags.pop(args[3])
+                        return ''
+                    if args[:2] == ('image', 'load'):
+                        self.assertEqual(args[3], str(artifact.resolve()))
+                        self.assertTrue(all(tag not in tags for tag in images.values()))
+                        if result != 'no-op-import':
+                            tags.update({tag: ids[name] for name, tag in images.items()})
+                        if result == 'wrong-import-id':
+                            tags[images['fleet']] = 'sha256:' + 'c' * 64
+                        return ''
+                    raise AssertionError('Unexpected Docker operation')
+
+                with patch.object(docker, 'export_images', side_effect=save), \
+                        patch.object(docker, 'command', side_effect=commands):
+                    if result == 'restored':
+                        docker.reload_delivery(artifact, images, builds, ids)
+                    else:
+                        with self.assertRaises(RuntimeError):
+                            docker.reload_delivery(artifact, images, builds, ids)
+                self.assertTrue(all(tags[tag] == ids[name] for name, tag in builds.items()))
+                self.assertEqual(removed, [] if result == 'changed-before-removal' else list(images.values()))
+
     def test_web_boundary_fixture_passes_exact_origin_allowlist_by_environment_name(self):
         captured={}
         @contextmanager
@@ -188,7 +255,7 @@ class DockerCleanup(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             work=Path(folder)
             def child(*args,**kwargs):
-                (work/'web-boundaries.json').write_text(json.dumps({'passed':True,'checks':[]}))
+                (work/'web-boundaries.json').write_text(json.dumps(self.complete_probe()))
                 return type('Result',(),{'returncode':0})()
             stamp={'revision':'a'*12,'sourceFingerprint':'synthetic-fingerprint','requiredMigration':44}
             with patch.object(docker,'disposable_database',database),patch.object(docker,'container',instance), \

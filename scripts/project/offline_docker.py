@@ -24,30 +24,51 @@ LOADER_COMMAND = (f"/runtime/{LOADER}", "--library-path", "/runtime")
 ENGINE = "docker"
 
 
+WEB_BOUNDARY_NAMES = {'http-' + name for name, _ in malformed_cases()} | {
+    'http-fragmented-valid', 'http-pipeline-valid-after-rejections',
+    'authentication-required-read', 'authentication-required-write', 'tampered-session-denied',
+    'scalar-json', 'array-json', 'truncated-json', 'duplicate-json-field', 'invalid-utf8',
+    'orphan-json-surrogate', 'flat-json-at-byte-limit', 'flat-json-over-byte-limit',
+    'json-vertical-tab-prefix', 'json-formfeed-member', 'json-vertical-tab-suffix',
+    'json-invalid-utf8-ignored-field', 'json-invalid-utf8-key',
+    'empty-request-key', 'oversized-request-key', 'reserved-request-key', 'oversized-text',
+    'page-limit-0', 'page-limit-101', 'page-limit--1', 'page-limit-overflow', 'csrf-required',
+    'origin-required', 'origin-missing', 'origin-null', 'origin-cannot-bypass-with-bearer',
+    'cross-account-delete-denied', 'idempotent-repeat',
+    'idempotent-payload-conflict', 'unicode-at-published-limit', 'concurrent-idempotency',
+    'lost-response-body-idempotent-recovery', 'websocket-sse-abrupt-disconnect-resources',
+    'ready-after-faults',
+}
+
+
+def complete_web_boundaries(report):
+    if not isinstance(report, dict) or type(report.get('schema')) is not int or report['schema'] != 1:
+        return False
+    checks = report.get('checks')
+    return (
+        report.get('passed') is True
+        and report.get('phase') == 'complete'
+        and report.get('syntheticOnly') is True
+        and report.get('externalNetwork') is False
+        and isinstance(checks, list)
+        and len(checks) == len(WEB_BOUNDARY_NAMES)
+        and all(isinstance(row, dict) and isinstance(row.get('name'), str) and row.get('passed') is True
+                for row in checks)
+        and {row['name'] for row in checks} == WEB_BOUNDARY_NAMES
+    )
+
+
 def boundary_failure_summary(report):
     """Publish only fixed diagnostic names and bounded numbers, never payloads."""
-    web_names = {'http-' + name for name, _ in malformed_cases()} | {
-        'http-fragmented-valid', 'http-pipeline-valid-after-rejections',
-        'authentication-required-read', 'authentication-required-write', 'tampered-session-denied',
-        'scalar-json', 'array-json', 'truncated-json', 'duplicate-json-field', 'invalid-utf8',
-        'orphan-json-surrogate', 'flat-json-at-byte-limit', 'flat-json-over-byte-limit',
-        'json-vertical-tab-prefix', 'json-formfeed-member', 'json-vertical-tab-suffix',
-        'json-invalid-utf8-ignored-field', 'json-invalid-utf8-key',
-        'empty-request-key', 'oversized-request-key', 'reserved-request-key', 'oversized-text',
-        'page-limit-0', 'page-limit-101', 'page-limit--1', 'page-limit-overflow', 'csrf-required',
-        'origin-required', 'origin-missing', 'origin-null', 'origin-cannot-bypass-with-bearer',
-        'cross-account-delete-denied', 'idempotent-repeat',
-        'idempotent-payload-conflict', 'unicode-at-published-limit', 'concurrent-idempotency',
-        'lost-response-body-idempotent-recovery', 'websocket-sse-abrupt-disconnect-resources',
-        'ready-after-faults'}
     kinds = {'BoundaryFailure', 'TimeoutError', 'TimeoutExpired', 'PermissionError',
              'FileNotFoundError', 'ProcessLookupError', 'ConnectionResetError', 'ConnectionRefusedError',
-             'BrokenPipeError', 'JSONDecodeError', 'UnicodeDecodeError', 'ValueError', 'OSError'}
+             'BrokenPipeError', 'JSONDecodeError', 'UnicodeDecodeError', 'ValueError', 'OSError',
+             'report-missing', 'incomplete-report'}
     numbers = {'milliseconds', 'status', 'actualStatus', 'requestBytes', 'responses', 'requests',
                'distinctRecords', 'cycles', 'partialBodyDisconnects', 'webSocketDisconnects',
                'sseDisconnects', 'fdBefore', 'fdAfter', 'threadsBefore', 'threadsAfter', 'grpcStatus'}
     result = {'passed': False, 'boundaryDiagnostics': {}}
-    for key, names in (('webBoundaries', web_names),
+    for key, names in (('webBoundaries', WEB_BOUNDARY_NAMES),
                        ('fleetBoundaries', {'operator-authentication', 'invalid-task-id', 'invalid-list-cursor'})):
         value = report.get(key)
         if not isinstance(value, dict): continue
@@ -56,7 +77,8 @@ def boundary_failure_summary(report):
         if value.get('phase') in {'owned-listener', 'web-cases', 'wire-checks', 'account-fixture',
                                   'business-checks', 'resource-baseline', 'resource-checks', 'complete'}:
             summary['phase'] = value['phase']
-        for item in value.get('checks', [])[:64]:
+        checks = value.get('checks')
+        for item in checks[:64] if isinstance(checks, list) else ():
             if not isinstance(item, dict) or item.get('name') not in names: continue
             row = {'name': item['name'], 'passed': item.get('passed') is True}
             if item.get('failure') in kinds: row['failure'] = item['failure']
@@ -193,10 +215,18 @@ def verify_web(image, release, libraries, postgres, work, manifest, boundary_rep
                     failure = type(error).__name__
                 finally:
                     if path.is_file() and path.stat().st_size <= 65536:
-                        boundary = json.loads(path.read_text(encoding='utf-8'))
+                        try:
+                            loaded = json.loads(path.read_text(encoding='utf-8'))
+                            if isinstance(loaded, dict):
+                                boundary = loaded
+                        except (OSError, ValueError) as error:
+                            failure = failure or type(error).__name__
                     if failure: boundary.update(passed=False, failure=failure)
                     if boundary_report is not None: boundary_report.update(boundary)
-                if code or not boundary.get('passed'): raise BoundaryFailure()
+                if code or not complete_web_boundaries(boundary):
+                    if boundary_report is not None:
+                        boundary_report.update(passed=False, failure=failure or boundary.get('failure', 'incomplete-report'))
+                    raise BoundaryFailure()
             except BoundaryFailure:
                 raise
             except Exception as error:
@@ -275,6 +305,33 @@ def export_images(destination, images):
                 raise RuntimeError("Docker image save failed")
 
 
+def image_tags(tag):
+    return command("image", "ls", "--filter", f"reference={tag}",
+                   "--format", "{{.Repository}}:{{.Tag}}", timeout=10).splitlines()
+
+
+def image_id(tag):
+    value = command("image", "inspect", "--format", "{{.Id}}", tag, timeout=10)
+    require(re.fullmatch(r"sha256:[a-f0-9]{64}", value), "Expected an immutable Docker image ID")
+    return value
+
+
+def reload_delivery(artifact, images, build_refs, ids):
+    export_images(artifact, images.values())
+    # Keep a separate build reference to the same ID. Removing only each new
+    # delivery tag makes the import prove it restored both archive references.
+    for name, image in images.items():
+        require(image_id(build_refs[name]) == image_id(image) == ids[name],
+                "Refusing to remove a delivery tag whose image changed")
+    for image in images.values():
+        command("image", "rm", "--no-prune", image, timeout=15)
+        require(not image_tags(image), "Delivery tag remained present before import")
+    command("image", "load", "--input", str(artifact.resolve()), timeout=180)
+    for name, image in images.items():
+        require(image_tags(image) == [image] and image_id(image) == ids[name],
+                "Image archive did not restore the expected tag and ID")
+
+
 @contextmanager
 def verification_report(destination):
     report = {"passed": False, "stage": "initialization", "verifiedCapabilities": [],
@@ -303,14 +360,18 @@ def verification_report(destination):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("archive", type=Path, help="Verified Linux ZIP including the Fleet binaries")
+    parser.add_argument("archive", type=Path, help="Verified Linux archive including the Fleet binaries")
     parser.add_argument("--postgres-prefix", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--tag", default="function3.6")
     args = parser.parse_args()
     require(re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,48}", args.tag), "Choose a plain Docker tag")
     images = {name: f"nebula-{name}:{args.tag}" for name in ("web", "fleet")}
-    require(os.getuid() != 0, "Use a normal Linux account with access to Docker and a disposable PostgreSQL")
+    nonce = secrets.token_hex(6)
+    build_refs = {name: f"{image}-build-{nonce}" for name, image in images.items()}
+    require(sys.platform == "linux" and os.environ.get("GITHUB_ACTIONS") == "true"
+            and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted" and os.geteuid() != 0,
+            "Docker delivery verification requires an ephemeral Linux runner")
     args.output.mkdir(parents=True, exist_ok=False)
     with verification_report(args.output) as report, tempfile.TemporaryDirectory(prefix="nebula-offline-") as directory:
         work = Path(directory)
@@ -324,28 +385,30 @@ def main():
         report["stage"] = "stage-libraries"
         library_report = {name: prepare(release, path, name) for name, path in libraries.items()}
         stage_context(release, context)
+        for tag in (*images.values(), *build_refs.values()):
+            require(not image_tags(tag), "Refusing to replace an existing Docker tag")
         ids = {}
         for name, image in images.items():
             report["stage"] = "build-" + name
             command("build", "--network=none", "--pull=false", "--target", name, "--tag", image,
+                    "--tag", build_refs[name],
                     "--build-arg", f"NEBULA_REVISION={manifest['revision']}", str(context), timeout=200)
-            ids[name] = command("image", "inspect", "--format", "{{.Id}}", image)
+            ids[name] = image_id(image)
+        artifact = args.output / ("nebula-" + args.tag + "-docker-images-linux-amd64.tar.gz")
+        report["stage"] = "export-and-reload"
+        reload_delivery(artifact, images, build_refs, ids)
+        report["loadedArchive"] = True
+        # All functional gates now run from the references restored by the archive.
         report["stage"] = "verify-web"
         report['webBoundaries'] = {'passed': False, 'checks': []}
         web = verify_web(images["web"], release, libraries["web"], args.postgres_prefix.resolve(), work, manifest, report['webBoundaries'])
         report["stage"] = "verify-fleet"
         report['fleetBoundaries'] = {'passed': False, 'checks': []}
         fleet = verify_fleet(images["fleet"], libraries["fleet"], report['fleetBoundaries'])
-        artifact = args.output / ("nebula-" + args.tag + "-docker-images-linux-amd64.tar.gz")
-        report["stage"] = "export-and-reload"
-        export_images(artifact, images.values())
-        command("image", "load", "--input", str(artifact.resolve()), timeout=180)
-        for name, image in images.items():
-            require(command("image", "inspect", "--format", "{{.Id}}", image) == ids[name], "Image export changed")
         report.update({"passed": True, "stage": "complete", "revision": manifest["revision"], "platform": "linux/amd64", "buildNetwork": "none",
                   "verifiedCapabilities": ["business", "fleet-grpc"], "nativeWorkersVerified": False,
                   "externalDependenciesDownloaded": False, "imageTags": images, "imageIds": ids,
-                  "loadedArchive": True, "web": web, "fleet": fleet, "runtimeMount": library_report,
+                  "runtimeVerifiedAfterLoad": True, "web": web, "fleet": fleet, "runtimeMount": library_report,
                   "dockerArchiveSha256": checksum(artifact), "runtimeZipSha256": checksum(args.archive)})
     print(json.dumps(report, sort_keys=True))
 
