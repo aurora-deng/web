@@ -30,6 +30,8 @@
 
 来源为 Microsoft 的 ONNX Runtime / GenAI 和 k2-fsa 的 Sherpa ONNX 官方 GitHub Release。三包压缩合计 30,754,716 字节；展开大小与相互 ABI 兼容性尚未验证，不能声称安装后必然通过。
 
+Sherpa 官发布的 `shared-lib` 资产只含库。构建脚本另从 [同版本固定提交](https://github.com/k2-fsa/sherpa-onnx/blob/11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf/sherpa-onnx/c-api/c-api.h) 核对和补齐 167,657 字节的 C API 头文件。动态库版本和原固定归档保持一致。
+
 RocketMQ C++ 5.1.1 继续使用项目已锁定的 Apache 源码提交，clients 为 `da8271b572b41b627bcbbdfb5b3310c0c5e4736b`，apis 为 `bc8e1845a8b0a1b5ec828690324401a323244354`。每包最多 32 MiB，只从 GitHub 官方 codeload 获取。记录实际归档摘要，按项目记录核对补丁前后的 18 个文件，并用官方 Git 对象标识核对三份协议文件。SDK 关闭示例、第三方测试和依赖自动获取。整作业最多 45 分钟、临时增量上限 8 GiB，只新增作业专用目录。**第一阶段批准不授权第二阶段安装。**
 
 ## 两个 Native Worker 的验收范围

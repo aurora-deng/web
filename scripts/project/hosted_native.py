@@ -48,6 +48,10 @@ ONNX_FIXTURE = {
 }
 SPEECH_FIXTURE = ("kokoro-int8-multi-lang-v1_1.tar.bz2", 147082503,
                   "6ea79a9e7384721688b715d0fd4075a057559ca98e82b17760ead993918c777c")
+SHERPA_HEADER = (
+    "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf/sherpa-onnx/c-api/c-api.h",
+    167657, "5fe0813c603dac768bce00fadd2e15b0a23b7b73",
+)
 
 
 def trusted_url(url):
@@ -144,6 +148,15 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def download_source_blob(url, path, size, blob):
+    receipt = download(url, path, size)
+    actual = subprocess.check_output(["git", "hash-object", "--no-filters", str(path)],
+                                     text=True, timeout=10).strip()
+    if receipt["bytes"] != size or actual != blob:
+        raise ValueError("File differs from the reviewed source")
+    return receipt
+
+
 def prepare_rocket_clients(source, protocols, prefix, build, checkpoint, run=subprocess.run):
     patch_dir = ROOT / "scripts/function3/dependencies/patches/SdkCompatibility"
     manifest = json.loads((patch_dir / "rocketmq-sdk-compat.json").read_text(encoding="utf-8"))
@@ -209,6 +222,12 @@ def prepare(root, report):
                                               archive, size, digest_value)
         report["stage"] = "extract-" + role
         prefixes[role] = extract(archive, root / role)
+    # The publisher's *-shared-lib archive intentionally contains only the shared objects.
+    report["stage"] = "sherpa-fixed-c-api-header"
+    include = prefixes["sherpa"] / "include/sherpa-onnx/c-api"
+    include.mkdir(parents=True, exist_ok=True)
+    url, size, blob = SHERPA_HEADER
+    report["archives"]["sherpa-c-api-header"] = download_source_blob(url, include / "c-api.h", size, blob)
     sources = []
     for name, commit in (("rocketmq-clients", ROCKET_CLIENTS), ("rocketmq-apis", ROCKET_APIS)):
         report["stage"] = "download-" + name
@@ -241,18 +260,12 @@ def prepare_models(root, report):
                 + "/test/models/hf-internal-testing/tiny-random-gpt2-fp32/")
     for name, (size, blob) in ONNX_FIXTURE.items():
         report["stage"] = "download-onnx-fixture/" + name
-        path = onnx / name
-        receipt = download(upstream + name, path, size)
-        actual = subprocess.check_output(["git", "hash-object", "--no-filters", str(path)],
-                                         text=True, timeout=10).strip()
-        if receipt["bytes"] != size or actual != blob:
-            raise ValueError("ONNX test fixture differs from the reviewed source")
-        report["archives"][name] = receipt
+        report["archives"][name] = download_source_blob(upstream + name, onnx / name, size, blob)
     # This random model provides a tokenizer rather than a chat format.
     # Give the synthetic user messages a deterministic single-line projection.
     config = onnx / "tokenizer_config.json"
     tokenizer = json.loads(config.read_text(encoding="utf-8"))
-    tokenizer["chat_template"] = "{% for message in messages %}{{ message['content'] }} {% endfor %}"
+    tokenizer["chat_template"] = "{% for message in messages %}{{ message['content'] }}{% endfor %}"
     config.write_text(json.dumps(tokenizer, ensure_ascii=False) + "\n", encoding="utf-8")
     report["fixtureTokenizerConfigSha256"] = digest(config)
 

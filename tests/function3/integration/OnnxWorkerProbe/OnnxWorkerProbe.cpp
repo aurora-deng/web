@@ -64,7 +64,8 @@ int main(int argc, char** argv) {
     generation.set_max_output_tokens(12);
     auto* prompt = generation.add_messages();
     prompt->set_role("user");
-    prompt->set_content("A short synthetic test.");
+    // The test decoder has only 1000 embedding rows. Use its low-ID ASCII input.
+    prompt->set_content("A");
     grpc::ClientContext context;
     context.set_deadline(std::chrono::system_clock::now() + 22s);
     context.AddMetadata("authorization", std::string("Bearer ") + token);
