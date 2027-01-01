@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 from contextlib import redirect_stdout
+from importlib.machinery import PathFinder
 import importlib.util
 import json
 import math
@@ -74,6 +75,18 @@ def sibling_module(name):
     sys.modules[spec.name]=module
     spec.loader.exec_module(module)
     return module
+
+
+def matlab_engine_available() -> bool:
+    # Looking up a dotted name with util.find_spec can import its parent package.
+    # Locate the Engine on the parent package's search path without loading either.
+    try:
+        package = importlib.util.find_spec('matlab')
+        locations = package.submodule_search_locations if package is not None else None
+        engine = PathFinder.find_spec('engine', locations) if locations else None
+        return engine is not None and engine.loader is not None
+    except (ImportError, ValueError, AttributeError, OSError):
+        return False
 
 
 def run_matlab(params):
@@ -325,20 +338,17 @@ def main():
         elif not initialized:
             respond(identifier,error={'code':-32002,'message':'Not initialized'})
         elif method=='tools/list':
-            dependencies={'polynomial':('matlab.engine','未检测到本机 MATLAB Engine 模块')}
             advertised=[]
             for item in definitions:
-                status=dependencies.get(item['name'])
                 if item['name'] == 'inspect_page':
                     ready, reason = browser_preconditions()
                 elif item['name'] in {'list_documents','read_document'} and sys.platform!='win32':
                     ready, reason = False, WINDOWS_DOCUMENT_REASON
+                elif item['name'] == 'polynomial':
+                    ready = matlab_engine_available()
+                    reason = '' if ready else '未检测到本机 MATLAB Engine 模块'
                 else:
-                    try:
-                        ready=not status or importlib.util.find_spec(status[0]) is not None
-                    except (ImportError,ValueError,AttributeError):
-                        ready=False
-                    reason='' if ready else status[1]
+                    ready, reason = True, ''
                 advertised.append(dict(item,_meta={'nebula':{'available':ready,
                     'unavailableReason':reason}}))
             # Availability checks inspect the configured interpreter's modules only.

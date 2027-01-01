@@ -131,11 +131,15 @@ def main():
                          'phase11_session=synthetic-' + account + '; Path=/; HttpOnly')
 
         def do_GET(self):
+            if self.path.split('?', 1)[0] in ('/robots.txt', '/synthetic-mcp-public-page'):
+                page_requested.set()
+                return self.respond(404, {})
             cookie = self.headers.get('Cookie', '')
             if self.path != '/api/me' or cookie not in ('phase11_session=synthetic-101', 'phase11_session=synthetic-102'):
                 return self.respond(401, {})
             self.respond(200, {'user': {'id': cookie[-3:]}, 'csrfToken': 'synthetic-only'})
 
+    page_requested = threading.Event()
     peer = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Peer)
     peer.daemon_threads = True
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -205,6 +209,64 @@ def main():
             time.sleep(.05)
         raise RuntimeError('owned_office_task_timed_out')
 
+    def check_remaining_builtins(session):
+        # Both tests use the exact packaged built-in stdio server reached via native HTTP.
+        def discover(server, name):
+            session.call('POST', PREFIX + '/discover', {'server': server, 'confirmed': True})
+            state = next(row for row in session.call('GET', PREFIX)['servers'] if row['id'] == server)
+            checked(state['connected'] and state['trustedBuiltin']
+                    and [tool['name'] for tool in state['tools']] == [name], server + '_native_discovery')
+            return state['tools'][0]
+
+        matlab = discover('matlab', 'polynomial')
+        matlab_available = matlab.get('available') is True
+        if not matlab_available:
+            checked(matlab.get('available') is False and 'MATLAB Engine' in matlab.get('unavailableReason', '')
+                    and str(run) not in matlab['unavailableReason'], 'matlab_native_dependency_message')
+            identity = {'server': 'matlab', 'tool': 'polynomial'}
+            session.call('POST', PREFIX + '/authorize', {**identity, 'confirmed': True, 'mode': 'once'}, expected=400)
+            denied = session.call('POST', PREFIX + '/preview', {**identity, 'arguments': {}}, expected=400)
+            checked('前置依赖未就绪' in denied['message'], 'matlab_missing_dependency_blocks_authorize_and_preview')
+            state = next(row for row in session.call('GET', PREFIX)['servers'] if row['id'] == 'matlab')
+            checked(not state['tools'][0]['authorized'] and not any(
+                row['server'] == 'matlab' for row in session.call('GET', PREFIX + '/tasks')['items']),
+                'matlab_missing_dependency_has_no_grant_or_task')
+
+        public = discover('public-page', 'collect_public_page')
+        checked(public.get('available') is True, 'public_page_builtin_available')
+        identity = {'server': 'public-page', 'tool': 'collect_public_page'}
+        # The only candidate address belongs to the synthetic peer in this test.
+        preview = {**identity, 'arguments': {
+            'url': f'https://127.0.0.1:{peer.server_port}/synthetic-mcp-public-page',
+            'approvedHost': '127.0.0.1', 'acknowledged': True, 'engine': 'builtin',
+        }}
+        session.call('POST', PREFIX + '/preview', preview, expected=400)
+        checked(True, 'public_page_requires_an_explicit_grant')
+        session.call('POST', PREFIX + '/authorize', {**identity, 'confirmed': True, 'mode': 'once'})
+        draft = session.call('POST', PREFIX + '/preview', preview)
+        confirmation = {'id': draft['id'], 'digest': draft['digest']}
+        session.call('POST', PREFIX + '/confirm', confirmation, expected=202)
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            receipt = session.call('GET', PREFIX + '/tasks/' + draft['id'])
+            if receipt['state'] not in ('queued', 'running'):
+                break
+            time.sleep(.05)
+        else:
+            raise RuntimeError('public_page_policy_receipt_timed_out')
+        result = receipt.get('result', {})
+        checked(receipt['state'] == 'failed' and result.get('isError') is True
+                and '仅允许显式批准的 HTTPS 公网域名' in result['content'][0]['text']
+                and 'structuredContent' not in result, 'public_page_disallowed_target_returns_native_policy_failure')
+        checked(not page_requested.is_set(), 'public_page_disallowed_target_never_reaches_owned_peer')
+        repeated = session.call('POST', PREFIX + '/confirm', confirmation)
+        checked(repeated['state'] == 'failed', 'public_page_repeat_confirmation_keeps_failure')
+        session.call('POST', PREFIX + '/preview', preview, expected=400)
+        checked(True, 'public_page_failure_consumes_once_grant')
+        return {'matlab': {'dependencyReady': matlab_available, 'unavailableGuardVerified': not matlab_available,
+                           'calculationRun': False},
+                'publicPage': {'disallowedTargetRejected': True, 'requestsReceivedByPeer': 0, 'publicPageRead': False}}
+
     try:
         session = start(False)
         login(session)
@@ -268,6 +330,7 @@ def main():
         login(session)
         checked({item['id'] for item in session.call('GET', PREFIX + '/tasks')['items']} == set(retained),
                 'owner_receipts_survive_native_restart')
+        report['additionalBuiltinGuards'] = check_remaining_builtins(session)
         stop_current()
 
         if args.lifecycle:

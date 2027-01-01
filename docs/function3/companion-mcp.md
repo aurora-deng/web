@@ -72,3 +72,5 @@ stdio 用 UTF-8 换行分隔 JSON-RPC。Streamable HTTP 向固定 HTTPS 端点 P
 外部本机程序沿用当前 Windows 用户权限。上述限制不等于操作系统沙箱，也无法完整限制外部程序自行联网。真实外部服务接入仍需单独授权与验收。
 
 本批已用项目自有 Office stdio 进程生成合成 DOCX/XLSX 并核对内容，尚未操作实际 Office 窗口。真实 MATLAB、外部 MCP 与其他原有联调条件分项保留，详见 [本轮开发记录](next-plan-development-report.md)。
+
+MATLAB 工具清单检查只在配置的 Python 中定位 Engine 模块。执行计算仍须 Engine 正常加载并通过 MATLAB 许可检查。桌面候选验收覆盖 Engine 缺失时拒绝授权，以及在真实 MCP 调用中拒绝采集本机测试地址。网页采集的拒绝回执与公网正文读取分开记录。

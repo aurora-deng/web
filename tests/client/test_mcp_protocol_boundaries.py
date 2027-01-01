@@ -130,6 +130,39 @@ class ProtocolBoundaries(unittest.TestCase):
                 self.assertNotIn(str(self.root),tools[0]['_meta']['nebula']['unavailableReason'])
                 self.assertEqual(counts['dispatches'],0)
 
+    def test_matlab_discovery_locates_engine_without_importing_parent_or_child(self):
+        bootstrap = '''
+import runpy
+import sys
+script, packages = sys.argv[1:]
+sys.path.insert(0, packages)
+sys.argv = [script, 'matlab']
+runpy.run_path(script, run_name='__main__')
+assert 'matlab' not in sys.modules and 'matlab.engine' not in sys.modules
+'''
+        frames = [*self.initialized(), request(2, 'tools/list'), request(99, 'ping')]
+        source = "raise RuntimeError('A discovery probe must not import this module')\n"
+        for has_engine in (True, False):
+            with self.subTest(has_engine=has_engine):
+                packages = self.root / f'packages-{has_engine}'
+                matlab = packages / 'matlab'
+                matlab.mkdir(parents=True)
+                (matlab / '__init__.py').write_text(source, encoding='utf-8')
+                if has_engine:
+                    (matlab / 'engine.py').write_text(source, encoding='utf-8')
+                else:
+                    (matlab / 'engine').mkdir()  # An empty namespace has no Engine implementation.
+                process = subprocess.run(
+                    [sys.executable, '-I', '-B', '-c', bootstrap, str(self.runtime / 'builtin_server.py'), str(packages)],
+                    input=b''.join((json.dumps(frame) + '\n').encode() for frame in frames),
+                    capture_output=True, timeout=12, cwd=self.root)
+                self.assertEqual(process.returncode, 0, 'Discovery executed synthetic package code')
+                replies = [json.loads(line) for line in process.stdout.splitlines()]
+                self.assertEqual([row['id'] for row in replies], [1, 2, 99])
+                state = replies[1]['result']['tools'][0]['_meta']['nebula']
+                self.assertIs(state['available'], has_engine)
+                self.assertEqual(bool(state['unavailableReason']), not has_engine)
+
     def test_invalid_identifier_types_are_not_reflected(self):
         for value in (None,False,[],{},.5,2**60):
             with self.subTest(kind=type(value).__name__):
