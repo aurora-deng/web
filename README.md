@@ -45,8 +45,8 @@ NEBULA 以 Linux C++20 服务承载聊天、社区、研途学习和模型调用
 ## 验证进度
 
 - `6276fe0b` 的 14 个 GitHub Actions 作业通过。Linux 业务通过 132 项 CTest，Web 和 Fleet 的 53 项 Docker 边界通过，两个 Native Worker 在托管 Docker 中通过 22 项检查。
-- 原 CentOS 虚拟机通过同源业务包的启动、迁移至 `044`、运行库、前端资源及未登录访问检查。Windows 候选的本机隔离运行通过 43 项进程检查。
-- 原机 Native Worker 的完整模型实跑、真实跨网视频、招聘实站投递闭环和真实机器人执行各自按实测验收。[详细验证范围](docs/architecture-overview.md#验收范围)
+- 原 CentOS 虚拟机通过同源业务包的启动、迁移至 `044`、运行库、前端资源及未登录访问检查。两个 Worker 在原机用只读模型完成了 22 项复测，包括 Phi-3 文字生成和 Kokoro 语音合成。
+- Windows 候选的本机隔离运行通过 43 项进程检查。真实跨网视频、招聘实站投递闭环和真实机器人执行待各自验收。[详细验证范围](docs/architecture-overview.md#验收范围)
 
 ## 参与与许可
 
